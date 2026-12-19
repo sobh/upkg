@@ -190,6 +190,8 @@ func TestGolden(t *testing.T) {
 			got := fmt.Sprintf("$ upkg %s\nexit %d\n--- stdout\n%s--- stderr\n%s",
 				strings.Join(tc.args, " "), code, stdout.String(), stderr.String())
 			got = temporary.ReplaceAllString(got, "TMP")
+			// The version changes with every release and local build.
+			got = strings.ReplaceAll(got, "upkg "+version+"\n", "upkg VERSION\n")
 			file := filepath.Join("testdata", "golden", tc.name)
 			if *rewrite {
 				os.MkdirAll(filepath.Dir(file), 0o755)

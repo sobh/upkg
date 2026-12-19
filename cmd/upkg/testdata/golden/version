@@ -1,5 +1,5 @@
 $ upkg -V
 exit 0
 --- stdout
-upkg 0.3.0
+upkg VERSION
 --- stderr
