@@ -225,6 +225,8 @@ SYNC_TIMER=upkg-sync.timer
 PKGSTATS_URL=https://pkgstats.archlinux.de/api/packages
 AUR_META_URL=https://aur.archlinux.org/packages-meta-v1.json.gz
 POPULARITY_DAYS=7
+# The most rows a table asks the package manager about for their links.
+LINK_LOOKUPS=200
 # Debian's popularity contest: installs and regular users of each package.
 POPCON_URL=https://popcon.debian.org/by_inst.gz
 # Minutes after which a sync's lock counts as left behind.
@@ -810,38 +812,126 @@ render_table() {
 	'
 }
 
+# Print every package this system can install with its page on its
+# repository's site, where only the package manager knows it, and its
+# homepage: name, page, homepage. The AUR's come from its dump.
+all_homepages() {
+	case $system in
+	arch)
+		LC_ALL=C pacman -Si 2>/dev/null | awk -v OFS='\t' '
+			/^Repository/ { repo = $3 }
+			/^Name/ { name = $3 }
+			/^Architecture/ { arch = $3 }
+			/^URL/ {
+				url = $3 == "None" ? "" : $3
+				print name, "https://archlinux.org/packages/" repo "/" arch "/" name "/", url
+			}
+		'
+		;;
+	void)
+		xbps-query -Rs '' -p homepage 2>/dev/null | awk -v OFS='\t' '{
+			sub(/:$/, "", $1)
+			print $1, $2
+		}' | split_pkgver | awk -F'\t' -v OFS='\t' '{ print $1, "", $3 }'
+		;;
+	debian)
+		LC_ALL=C apt-cache dumpavail 2>/dev/null | awk -v OFS='\t' '
+			/^Package:/ { name = $2 }
+			/^Homepage:/ && !(name in seen) { seen[name] = 1; print name, "", $2 }
+		'
+		;;
+	fedora)
+		dnf repoquery --quiet --qf "%{name}$TAB$TAB%{url}\n" 2>/dev/null | sort -u
+		;;
+	esac
+}
+
+# Print each package's page on its repository's site, where only the
+# package manager knows it, and its homepage: name, page, homepage. On Arch,
+# from pacman, and the AUR's API for the others.
+# $@: packages
+package_homepages() {
+	case $system in
+	arch)
+		found=$(LC_ALL=C pacman -Si -- "$@" 2>/dev/null | awk -v OFS='\t' '
+			/^Repository/ { repo = $3 }
+			/^Name/ { name = $3 }
+			/^Architecture/ { arch = $3 }
+			/^URL/ {
+				url = $3 == "None" ? "" : $3
+				print name, "https://archlinux.org/packages/" repo "/" arch "/" name "/", url
+			}
+		')
+		[ -z "$found" ] || printf '%s\n' "$found"
+		# The others from the AUR, in one request.
+		query=$(printf '%s\n' "$@" | awk -v found="$found" '
+			BEGIN { count = split(found, line, "\n"); for (i = 1; i <= count; i++) { split(line[i], f, "\t"); known[f[1]] = 1 } }
+			!($0 in known) { gsub(/\+/, "%2B"); printf "&arg%%5B%%5D=%s", $0 }
+		')
+		[ -n "$query" ] && command -v curl >/dev/null 2>&1 &&
+			command -v jq >/dev/null 2>&1 &&
+			curl -fsS -A "$USER_AGENT" \
+				"https://aur.archlinux.org/rpc/v5/info?${query#&}" 2>/dev/null |
+			jq -r '.results // [] | .[] | [.Name, "", (.URL // "")] | @tsv' \
+				2>/dev/null
+		;;
+	void)
+		for package; do
+			printf '%s\t\t%s\n' "$package" \
+				"$(xbps-query -R -p homepage "$package" 2>/dev/null | head -n 1)"
+		done
+		;;
+	debian)
+		LC_ALL=C apt-cache show --no-all-versions -- "$@" 2>/dev/null | awk -v OFS='\t' '
+			/^Package:/ { name = $2 }
+			/^Homepage:/ { print name, "", $2 }
+		'
+		;;
+	fedora)
+		dnf repoquery --quiet --latest-limit 1 --qf "%{name}$TAB$TAB%{url}\n" \
+			-- "$@" 2>/dev/null
+		;;
+	esac
+}
+
 # In human output, add the links: _url, each row's website, else its source
 # repository, and _src, its source repository, from the catalog, found by
-# the row's id, name, or package as a catalog id or this system's name; and
-# _pkg, its page on its repository's site, for rows with a repository.
+# the row's id, name, or package as a catalog id or this system's name, else
+# from the package manager's homepage; and _pkg, its page on its
+# repository's site, for rows with a repository.
 add_links() {
 	if [ -z "$C_LINKS" ]; then
 		cat
 		return
 	fi
 	records=$(cat)
-	# On Arch, a package's page names its repository and architecture.
+	# Each package's page and homepage, from the package manager, for up to
+	# LINK_LOOKUPS rows: name, page, homepage.
+	names=$(printf '%s\n' "$records" | awk -F'\t' -v most="$LINK_LOOKUPS" '
+		NR == 1 {
+			for (i = 1; i <= NF; i++)
+				if (!key && ($i == "name" || $i == "package")) key = i
+			next
+		}
+		key && NR <= most + 1 && $key != "" && !seen[$key]++ { print $key }
+	')
 	pages=""
-	if [ "$system" = arch ]; then
-		names=$(printf '%s\n' "$records" | awk -F'\t' '
-			NR == 1 {
-				for (i = 1; i <= NF; i++) {
-					if (!key && ($i == "name" || $i == "package")) key = i
-					if ($i == "repository") repo = i
-				}
-				next
-			}
-			key && repo && $repo != "" && $repo != "aur" { print $key }
+	if [ -n "$names" ]; then
+		# The index's links, which catalog sync keeps: name, page, homepage,
+		# and source repository.
+		index="$(popularity_dir)/index.tsv"
+		[ -r "$index" ] && pages=$(awk -F'\t' -v OFS='\t' -v names="$names" '
+			BEGIN { count = split(names, list, "\n"); for (i = 1; i <= count; i++) wanted[list[i]] = 1 }
+			$1 in wanted { print $1, $11, $9, $10 }
+		' "$index")
+		# The package manager for the others, as without an index.
+		missing=$(printf '%s\n' "$names" | awk -v found="$pages" '
+			BEGIN { count = split(found, line, "\n"); for (i = 1; i <= count; i++) { split(line[i], f, "\t"); known[f[1]] = 1 } }
+			!($0 in known)
 		')
-		if [ -n "$names" ]; then
+		if [ -n "$missing" ]; then
 			# shellcheck disable=SC2086 # split intended: one name per word
-			pages=$(LC_ALL=C pacman -Si -- $names 2>/dev/null | awk '
-				/^Repository/ { repo = $3 }
-				/^Name/ { name = $3 }
-				/^Architecture/ {
-					print name "\thttps://archlinux.org/packages/" repo "/" $3 "/" name "/"
-				}
-			')
+			pages=$(printf '%s\n%s\n' "$pages" "$(package_homepages $missing)")
 		fi
 	fi
 	{
@@ -871,7 +961,21 @@ add_links() {
 				}
 			next
 		}
-		section == 1 { if (NF == 2) page[$1] = $2; next }
+		section == 1 {
+			if ($2 != "") page[$1] = $2
+			if ($3 != "") home[$1] = $3
+			if ($4 != "") code_home[$1] = $4
+			next
+		}
+		# A forge'\''s repository, from a url on one, else nothing.
+		function forge_repository(url) {
+			if (match(url, /^https?:\/\/(github\.com|gitlab\.com|codeberg\.org|git\.sr\.ht)\/[^\/]+\/[^\/#?]+/)) {
+				url = substr(url, RSTART, RLENGTH)
+				sub(/\.git$/, "", url)
+				return url
+			}
+			return ""
+		}
 		# The package page of a repository: the system'\''s own, else the AUR'\''s.
 		function package_page(name, repository) {
 			if (repository == "aur") return "https://aur.archlinux.org/packages/" name
@@ -891,10 +995,13 @@ add_links() {
 			print $0, "_url", "_src", "_pkg"
 			next
 		}
+		# The catalog'\''s links first, then the package manager'\''s homepage.
 		{
 			name = key ? $key : ""
-			print $0, (name in site) ? site[name] : "", (name in source) ? source[name] : "",
-				(repo && $repo != "") ? package_page(name, $repo) : ""
+			url = (name in site) ? site[name] : home[name]
+			code = (name in source) ? source[name] : \
+				(name in code_home) ? code_home[name] : forge_repository(home[name])
+			print $0, url, code, (repo && $repo != "") ? package_page(name, $repo) : ""
 		}
 	'
 }
@@ -3364,9 +3471,9 @@ fetch_popcon() {
 	mv "$1/popcon.raw" "$1/popcon.tsv"
 }
 
-# Write aur.tsv: each AUR package's name, votes, popularity, version, and
-# "flagged" when flagged out of date, from the AUR's dump, one package a
-# line.
+# Write aur.tsv: each AUR package's name, votes, popularity, version,
+# "flagged" when flagged out of date, and homepage, from the AUR's dump, one
+# package a line.
 # $1: directory
 fetch_aur() {
 	curl -fsSL -A "$USER_AGENT" "$AUR_META_URL" 2>/dev/null | gzip -dc 2>/dev/null |
@@ -3383,7 +3490,12 @@ fetch_aur() {
 				if (match($0, /"Version":"[^"]*"/))
 					version = substr($0, RSTART + 11, RLENGTH - 12)
 				flagged = ($0 ~ /"OutOfDate":[0-9]/) ? "flagged" : ""
-				print name, votes, popularity, version, flagged
+				url = ""
+				if (match($0, /"URL":"[^"]*"/)) {
+					url = substr($0, RSTART + 7, RLENGTH - 8)
+					gsub(/\\\//, "/", url)
+				}
+				print name, votes, popularity, version, flagged, url
 			}
 		' >"$1/aur.raw"
 	[ -s "$1/aur.raw" ] || return 1
@@ -3391,10 +3503,10 @@ fetch_aur() {
 }
 
 # Download the popularity sources when they are older than POPULARITY_DAYS,
-# or with force; a source that fails keeps its last download.
+# or with sync -f; a source that fails keeps its last download.
 # $1: directory
 refresh_popularity() {
-	if [ "$force" = false ] &&
+	if [ "${download_anyway:-false}" = false ] &&
 		[ -n "$(find "$1/stamp" -mtime "-$POPULARITY_DAYS" 2>/dev/null)" ]; then
 		return 0
 	fi
@@ -3421,9 +3533,10 @@ refresh_popularity() {
 # each with its popularity fields. A name maps to Arch's, Debian's, and the
 # AUR's through the catalog, else as it is, with python- on Arch for
 # python3- elsewhere. Sections: pkgstats, popcon, its total, the AUR, the
-# packages behind upstream, then the catalog, which gives stars; the names
-# follow. Its last field is why the version is out of date, from the AUR's
-# flag and Repology.
+# packages behind upstream, the package manager's homepages and pages, then
+# the catalog, which gives stars and links; the names follow. popularity()
+# ends with why the version is out of date, from the AUR's flag and
+# Repology; links() gives the homepage, source, and page.
 #
 # The rank, from 0 to 100, grows 20 for each tenfold share of systems with
 # the package installed: 100 at all of them, 80 at a tenth, 60 at a
@@ -3445,6 +3558,12 @@ POPULARITY_AWK='
 		aur_votes[$1] = $2
 		aur_popularity[$1] = $3
 		if ($5 != "") aur_flagged[$1] = 1
+		if ($6 != "") aur_home[$1] = $6
+		next
+	}
+	FILENAME == homepages_file {
+		if ($2 != "") page[$1] = $2
+		if ($3 != "") home[$1] = $3
 		next
 	}
 	FILENAME == upstream_file { behind[$1] = 1; next }
@@ -3459,8 +3578,31 @@ POPULARITY_AWK='
 			to_debian[name] = first($col["debian"])
 			to_aur[name] = first($col["aur"])
 			stars[name] = $col["stars"]
+			catalog_url[name] = $col["url"]
+			catalog_repo[name] = $col["repo"]
 		}
 		next
+	}
+	# A forge'\''s repository, from a url on one, else nothing.
+	function forge_repository(url) {
+		if (match(url, /^https?:\/\/(github\.com|gitlab\.com|codeberg\.org|git\.sr\.ht)\/[^\/]+\/[^\/#?]+/)) {
+			url = substr(url, RSTART, RLENGTH)
+			sub(/\.git$/, "", url)
+			return url
+		}
+		return ""
+	}
+	# A package'\''s homepage, source repository, and page: the catalog'\''s,
+	# else the package manager'\''s or the AUR'\''s homepage, and the
+	# repository on a forge it names.
+	function links(name,   url, source) {
+		url = catalog_url[name]
+		if (url == "") url = home[name]
+		if (url == "") url = aur_home[name]
+		source = catalog_repo[name]
+		if (source == "") source = forge_repository(url)
+		if (source == "") source = forge_repository(home[name])
+		return url OFS source OFS page[name]
 	}
 	function popularity(name,   a, d, u, sum, shares, debian_share, rank, outdated) {
 		if (name in mapped) {
@@ -3508,16 +3650,18 @@ build_popularity_index() {
 		[ -e "$1/$file" ] || : >"$1/$file"
 	done
 	behind_upstream "$1/catalog.tsv" >"$1/upstream" || : >"$1/upstream"
+	all_homepages >"$1/homepages" || : >"$1/homepages"
 	awk -F'\t' -v OFS='\t' -v os_column="$system" \
 		-v pkgstats_file="$1/pkgstats.tsv" -v popcon_file="$1/popcon.tsv" \
 		-v total_file="$1/popcon.total" -v aur_file="$1/aur.tsv" \
-		-v upstream_file="$1/upstream" \
+		-v upstream_file="$1/upstream" -v homepages_file="$1/homepages" \
 		-v catalog_file="$1/catalog.tsv" "$POPULARITY_AWK"'
-		{ print $1, popularity($1) }
+		{ print $1, popularity($1), links($1) }
 	' "$1/pkgstats.tsv" "$1/popcon.tsv" "$1/popcon.total" "$1/aur.tsv" \
-		"$1/upstream" "$1/catalog.tsv" "$1/names" >"$1/index.part" || return 1
+		"$1/upstream" "$1/homepages" "$1/catalog.tsv" "$1/names" \
+		>"$1/index.part" || return 1
 	mv "$1/index.part" "$1/index.tsv"
-	rm -f "$1/catalog.tsv" "$1/names" "$1/upstream"
+	rm -f "$1/catalog.tsv" "$1/names" "$1/upstream" "$1/homepages"
 }
 
 # Print the catalog's packages whose version on this system is behind the
@@ -3802,6 +3946,8 @@ catalog_sync() {
 	[ "$lookups" = false ] && set -- "$@" -l
 	[ "$verbose" = true ] && set -- "$@" -v
 	as_cache_owner catalog sync "$@"
+	# -f downloads everything again: the catalog and the popularity sources.
+	download_anyway=$force
 	if ! command -v curl >/dev/null 2>&1; then
 		error "catalog sync needs curl."
 		exit 2
