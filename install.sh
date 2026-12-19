@@ -156,6 +156,8 @@ setup_system() {
 }
 
 # ==== Main ====================================================================
+# Files everyone can read, whatever the umask of root or this user.
+umask 022
 dry_run=false
 systemd=false
 system_setup=false
