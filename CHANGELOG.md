@@ -6,6 +6,25 @@ Conventional Commits, and polished in its release pull request. Versions follow
 [Semantic Versioning](https://semver.org/): before 1.0.0, a minor release may
 change commands or the catalog format.
 
+## [0.2.0](https://github.com/sobh/upkg/compare/v0.1.0...v0.2.0) (2026-12-19)
+
+
+### Added
+
+* **catalog:** add ripgrep ([d2a4cf6](https://github.com/sobh/upkg/commit/d2a4cf6b6c8ee85f58008beb56617297aeff0cc6))
+* **catalog:** sync the catalog daily into a system-wide cache ([70e0f5c](https://github.com/sobh/upkg/commit/70e0f5c859081f5d313606b414617eb7cb2a26c8))
+* **completion:** complete every command, option, and package name ([e6f5c35](https://github.com/sobh/upkg/commit/e6f5c35aff4af2e342a88aaac319eee901b1ac0c))
+* **config:** read settings from /etc/upkg/config and ~/.config/upkg/config ([70e0f5c](https://github.com/sobh/upkg/commit/70e0f5c859081f5d313606b414617eb7cb2a26c8))
+* **output:** uniform human, text, and json output ([70e0f5c](https://github.com/sobh/upkg/commit/70e0f5c859081f5d313606b414617eb7cb2a26c8))
+* support paru as an AUR helper ([e6f5c35](https://github.com/sobh/upkg/commit/e6f5c35aff4af2e342a88aaac319eee901b1ac0c))
+
+
+### Fixed
+
+* **catalog:** give dnf real tabs and keep sizes in MiB ([70e0f5c](https://github.com/sobh/upkg/commit/70e0f5c859081f5d313606b414617eb7cb2a26c8))
+* **catalog:** leave the gh note out of quiet syncs ([7562853](https://github.com/sobh/upkg/commit/75628537fbe27d167518214a171762f7f28f8d2e))
+* **install:** make installed files readable under any umask ([a7c1ddd](https://github.com/sobh/upkg/commit/a7c1ddd3389ce09f5029270a497b011e2facb0d7))
+
 ## [0.1.0] - 2026-12-19
 
 ### Added
