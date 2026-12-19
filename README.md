@@ -24,7 +24,7 @@ From your system's packages:
 | System                 | Install                                                                                   |
 | ---------------------- | ----------------------------------------------------------------------------------------- |
 | Arch Linux             | From the AUR: `yay -S upkg`, or `upkg-git` for the development version                    |
-| Fedora and relatives   | `dnf copr enable sobh/upkg && dnf install upkg`                                           |
+| Fedora and relatives   | `dnf copr enable msobh/upkg && dnf install upkg`                                          |
 | Debian and derivatives | `apt install ./upkg_VERSION_all.deb`, from the latest release                             |
 | Void Linux             | `xbps-rindex -a upkg-*.xbps && xbps-install --repository=. upkg`, from the latest release |
 | OpenBSD                | The port in the latest release: `upkg-VERSION-openbsd-port.tar.gz`                        |
