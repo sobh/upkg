@@ -1,0 +1,18 @@
+name: tmux
+description: Terminal Multiplexer
+category: dev
+short: terminal-multiplexer
+tags: terminal,multiplexer
+groups: base
+ui: tui
+url: https://github.com/tmux/tmux/wiki
+repo: https://github.com/tmux/tmux
+language: C
+license: BSD
+size: 1.44 MiB
+loc: 95502
+repology: tmux
+arch: tmux
+void: tmux
+debian: tmux
+fedora: tmux

@@ -1,0 +1,18 @@
+name: Inkscape
+description: Professional vector graphics editor
+category: graphics
+short: graphics-editor
+tags: vector, graphics, editor
+groups: extra
+ui: gui
+url: https://inkscape.org/
+repo: https://gitlab.com/inkscape/inkscape
+language: C++
+license: GPL LGPL
+size: 190.34 MiB
+repology: inkscape
+arch: inkscape
+void: inkscape
+debian: inkscape
+fedora: inkscape
+openbsd: inkscape

@@ -1,0 +1,15 @@
+name: dmenu
+description: Dynamic menu for X
+category: x11
+short: menu
+tags: x11, menu
+groups: desktop
+ui: gui
+url: https://tools.suckless.org/dmenu/
+license: MIT
+size: 0.05 MiB
+repology: dmenu
+arch: dmenu
+void: dmenu
+fedora: dmenu
+openbsd: dmenu

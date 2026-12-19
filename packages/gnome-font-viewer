@@ -1,0 +1,18 @@
+name: gnome-font-viewer
+description: A font viewer utility for GNOME
+category: fonts
+short: font-viewer
+tags: font, viewer
+groups: extra
+ui: gui
+url: https://apps.gnome.org/FontViewer/
+repo: https://gitlab.gnome.org/GNOME/gnome-font-viewer
+language: C
+license: GPL-2.0-or-later
+size: 1.24 MiB
+repology: gnome-font-viewer
+arch: gnome-font-viewer
+void: gnome-font-viewer
+debian: gnome-font-viewer
+fedora: gnome-font-viewer
+openbsd: gnome-font-viewer

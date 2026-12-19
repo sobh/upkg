@@ -1,0 +1,14 @@
+name: checkbashisms
+description: Debian script that checks for bashisms
+category: dev
+short: test
+tags: dev
+groups: base
+ui: cli
+url: https://tracker.debian.org/pkg/devscripts
+license: GPL-2.0-or-later
+size: 0.03 MiB
+repology: checkbashisms
+arch: checkbashisms
+void: checkbashisms
+openbsd: checkbashisms

@@ -1,0 +1,17 @@
+name: unclutter
+description: A small program for hiding the mouse cursor
+category: x11
+short: hide-cursor
+tags: x11, cursor
+groups: desktop
+ui: cli
+url: https://github.com/Airblader/unclutter-xfixes
+repo: https://github.com/Airblader/unclutter-xfixes
+language: C
+license: MIT
+size: 0.03 MiB
+loc: 555
+repology: unclutter-misnamed
+arch: unclutter
+void: unclutter
+openbsd: unclutter

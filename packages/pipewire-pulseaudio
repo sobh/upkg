@@ -1,0 +1,15 @@
+name: PipeWire PulseAudio
+description: PulseAudio replacement on top of PipeWire
+category: audio
+short: sound-server
+tags: audio
+groups: desktop
+ui: service
+url: https://pipewire.org
+repo: https://gitlab.freedesktop.org/pipewire/pipewire
+language: C
+license: MIT
+size: 0.55 MiB
+repology: pipewire
+arch: pipewire-pulse
+debian: pipewire-pulse

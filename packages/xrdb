@@ -1,0 +1,15 @@
+name: xrdb
+description: X server resource database utility
+category: x11
+short: x11-resources
+groups: desktop
+ui: cli
+url: https://xorg.freedesktop.org/
+repo: https://gitlab.freedesktop.org/xorg/app/xrdb
+language: C
+license: MIT-open-group
+size: 0.04 MiB
+repology: xrdb
+arch: xorg-xrdb
+void: xrdb
+fedora: xrdb

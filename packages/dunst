@@ -1,0 +1,19 @@
+name: dunst
+description: Customizable and lightweight notification-daemon
+category: notifications
+short: notification-daemon
+tags: x11, wayland, notifications
+groups: desktop
+ui: gui
+url: https://dunst-project.org/
+repo: https://github.com/dunst-project/dunst
+language: C
+license: BSD
+size: 0.28 MiB
+loc: 31052
+repology: dunst
+arch: dunst
+void: dunst
+debian: dunst
+fedora: dunst
+openbsd: dunst

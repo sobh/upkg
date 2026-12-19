@@ -1,0 +1,18 @@
+name: yq
+description: Command-line YAML processor written in Python that wraps around jq
+category: utils
+short: yaml-processor
+tags: utils, text, yaml, processor
+groups: base
+ui: cli
+url: https://kislyuk.github.io/yq/
+repo: https://github.com/kislyuk/yq
+language: Python
+license: Apache-2.0
+size: 0.28 MiB
+loc: 4663
+repology: yq-kislyuk
+arch: yq
+void: yq
+debian: yq
+openbsd: yq

@@ -1,0 +1,17 @@
+name: Chromium
+description: Current king of web browsers
+category: browsers
+short: web-browser
+tags: web
+groups: desktop
+ui: gui
+url: https://www.chromium.org/Home
+repo: https://github.com/chromium/chromium
+license: BSD-3-Clause
+size: 446.81 MiB
+repology: chromium
+arch: chromium
+void: chromium
+debian: chromium
+fedora: chromium
+openbsd: chromium

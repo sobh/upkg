@@ -1,0 +1,16 @@
+name: unzip
+description: UnZip is an extraction utility for archives compressed in .zip format
+category: archivers
+short: archiver
+tags: compression, archive
+groups: desktop
+ui: cli
+url: https://infozip.sourceforge.net
+license: custom
+size: 0.30 MiB
+repology: unzip
+arch: unzip
+void: unzip
+debian: unzip
+fedora: unzip
+openbsd: unzip

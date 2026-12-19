@@ -1,0 +1,211 @@
+#!/bin/sh
+# {{SCRIPT}}
+#
+# Description:
+#   Install upkg, its catalog, man page, and zsh, bash, and fish completions.
+#   Run it from a checkout to install that checkout's files, or straight from
+#   the web to download them:
+#
+#     curl -fsSL https://raw.githubusercontent.com/sobh/upkg/main/install.sh | sh
+#
+#   Files go under PREFIX: bin/upkg, the catalog in share/upkg/packages (one
+#   file per package; packages no longer in the catalog are removed), the man
+#   page in
+#   share/man/man1 (man/man1 on OpenBSD), and the completions in
+#   share/zsh/site-functions, share/bash-completion/completions, and
+#   share/fish/vendor_completions.d. doas or sudo is used when PREFIX is not
+#   writable.
+#
+# Usage:
+#   {{SCRIPT}} [-h] [-n] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]
+#
+# Options:
+#   -d DESTDIR Install into DESTDIR as if it were /, without root, for
+#              packaging: files go to DESTDIR/PREFIX/...
+#   -h         Show this help message
+#   -n         Dry run: print the commands without running them
+#   -p PREFIX  Install under PREFIX (default: /usr/local)
+#   -r REF     Branch or tag to download (default: main)
+#   -u         Install for this user only: PREFIX is ~/.local
+#
+# Environment:
+#   UPKG_REPO_URL  Base URL of the release tarballs, REF.tar.gz (default:
+#                  https://github.com/sobh/upkg/archive)
+#
+# Requirements:
+#   POSIX sh and tar with gzip; curl, wget, or OpenBSD's ftp to download; doas
+#   or sudo for a PREFIX you cannot write to
+#
+# Exit codes:
+#   0  Success or help displayed
+#   1  Invalid usage
+#   2  A download or an install step failed
+
+# ==== Constants ===============================================================
+REPO_URL=${UPKG_REPO_URL:-https://github.com/sobh/upkg/archive}
+
+# ==== Functions ===============================================================
+usage() {
+	# Piped into sh, $0 is the shell, not this file.
+	if [ -f "$0" ] && sed -n 2p "$0" | grep -q '{{SCRIPT}}'; then
+		sed -n '2,/^$/s/^#[[:space:]]\{0,1\}//p' "$0" |
+			sed "s/{{SCRIPT}}/install.sh/g"
+	else
+		echo "Usage: install.sh [-h] [-n] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]"
+	fi
+}
+
+info() { printf 'upkg install: %s\n' "$*"; }
+error() { printf 'upkg install: error: %s\n' "$*" >&2; }
+
+# Run a command, as root when PREFIX needs it; in a dry run, only print it.
+run() {
+	if [ "$dry_run" = true ]; then
+		printf 'Dry run: %s\n' "$*"
+		return 0
+	fi
+	$ROOT "$@" || {
+		error "Failed: $*"
+		exit 2
+	}
+}
+
+# Download a URL to a file with curl, wget, or OpenBSD's ftp.
+# $1: URL; $2: file
+download() {
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL -o "$2" "$1"
+	elif command -v wget >/dev/null 2>&1; then
+		wget -q -O "$2" "$1"
+	elif [ "$(uname)" = OpenBSD ]; then
+		ftp -V -o "$2" "$1"
+	else
+		error "No curl, wget, or ftp to download with."
+		return 1
+	fi
+}
+
+# Set ROOT to doas or sudo when the target cannot be written by this user;
+# never for a DESTDIR, which packaging builds as the user.
+find_root() {
+	ROOT=""
+	[ -n "$destdir" ] && return 0
+	existing=$target
+	while [ ! -e "$existing" ]; do
+		existing=$(dirname "$existing")
+	done
+	[ -w "$existing" ] && return 0
+	for command in doas sudo; do
+		if command -v "$command" >/dev/null 2>&1; then
+			ROOT=$command
+			return 0
+		fi
+	done
+	error "Cannot write to '$target', and no doas or sudo found."
+	exit 2
+}
+
+# ==== Main ====================================================================
+dry_run=false
+destdir=""
+prefix=/usr/local
+ref=main
+while getopts ':d:hnp:r:u' opt; do
+	case $opt in
+	d) destdir=$OPTARG ;;
+	h)
+		usage
+		exit 0
+		;;
+	n) dry_run=true ;;
+	p) prefix=$OPTARG ;;
+	r) ref=$OPTARG ;;
+	u) prefix=$HOME/.local ;;
+	:)
+		error "Option -$OPTARG needs a value."
+		usage >&2
+		exit 1
+		;;
+	*)
+		error "Unknown option: -$OPTARG"
+		usage >&2
+		exit 1
+		;;
+	esac
+done
+shift "$((OPTIND - 1))"
+if [ "$#" -gt 0 ]; then
+	error "Unexpected argument: $1"
+	usage >&2
+	exit 1
+fi
+
+# ---- Source --------------------------
+# A checkout has upkg next to this script; otherwise download the tarball,
+# whose files are in one top directory, such as upkg-main/.
+source_dir=""
+if [ -f "$0" ]; then
+	script_dir=$(cd "$(dirname "$0")" && pwd)
+	[ -f "$script_dir/upkg" ] && [ -d "$script_dir/packages" ] &&
+		source_dir=$script_dir
+fi
+if [ -z "$source_dir" ]; then
+	temp_dir=$(mktemp -d) || exit 2
+	trap 'rm -rf "$temp_dir"' EXIT
+	trap 'exit 2' HUP INT TERM
+	info "Downloading upkg ($ref) from $REPO_URL..."
+	download "$REPO_URL/$ref.tar.gz" "$temp_dir/upkg.tar.gz" || {
+		error "Cannot download $REPO_URL/$ref.tar.gz."
+		exit 2
+	}
+	(cd "$temp_dir" && gzip -dc upkg.tar.gz | tar -xf -) || {
+		error "Cannot unpack the tarball."
+		exit 2
+	}
+	for directory in "$temp_dir"/*/; do
+		source_dir=${directory%/}
+	done
+	if [ ! -f "$source_dir/upkg" ] || [ ! -d "$source_dir/packages" ]; then
+		error "The tarball has no upkg and packages/."
+		exit 2
+	fi
+else
+	info "Installing from $source_dir..."
+fi
+
+# ---- Install -------------------------
+# The files go under DESTDIR, for packaging, then PREFIX.
+target=$destdir$prefix
+man_dir="$target/share/man/man1"
+[ "$(uname)" = OpenBSD ] && man_dir="$target/man/man1"
+find_root
+
+run mkdir -p "$target/bin" "$target/share/upkg" "$man_dir" \
+	"$target/share/zsh/site-functions" \
+	"$target/share/bash-completion/completions" \
+	"$target/share/fish/vendor_completions.d"
+run install -m 755 "$source_dir/upkg" "$target/bin/upkg"
+# Replace the catalog whole, so packages taken out of it go too.
+run rm -rf "$target/share/upkg/packages" "$target/share/upkg/catalog.tsv"
+run cp -R "$source_dir/packages" "$target/share/upkg/packages"
+run chmod -R u=rwX,go=rX "$target/share/upkg/packages"
+run install -m 644 "$source_dir/upkg.1" "$man_dir/upkg.1"
+run install -m 644 "$source_dir/completions/_upkg" \
+	"$target/share/zsh/site-functions/_upkg"
+run install -m 644 "$source_dir/completions/upkg.bash" \
+	"$target/share/bash-completion/completions/upkg"
+run install -m 644 "$source_dir/completions/upkg.fish" \
+	"$target/share/fish/vendor_completions.d/upkg.fish"
+
+if [ -n "$destdir" ]; then
+	info "Installed upkg in $target."
+	exit 0
+fi
+info "Installed upkg in $prefix/bin."
+case :$PATH: in
+*":$prefix/bin:"*) ;;
+*) info "Add $prefix/bin to PATH to run it." ;;
+esac
+if [ "$prefix" != /usr/local ] && [ "$prefix" != /usr ]; then
+	info "For zsh completion, add $prefix/share/zsh/site-functions to fpath."
+fi

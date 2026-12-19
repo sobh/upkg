@@ -1,0 +1,18 @@
+name: Evince
+description: Document viewer (PDF, PostScript, XPS, djvu, dvi, tiff, cbr, cbz, cb7, cbt)
+category: document-viewers
+short: document-viewer
+tags: pdf, viewer
+groups: extra
+ui: gui
+url: https://gitlab.gnome.org/GNOME/evince
+repo: https://gitlab.gnome.org/GNOME/evince
+language: C
+license: GPL-2.0-or-later
+size: 12.57 MiB
+repology: evince
+arch: evince
+void: evince
+debian: evince
+fedora: evince
+openbsd: evince

@@ -1,0 +1,18 @@
+name: PipeWire
+description: Low-latency audio and video server
+category: audio
+short: sound-server
+tags: audio
+groups: desktop
+ui: service
+url: https://pipewire.org
+repo: https://gitlab.freedesktop.org/pipewire/pipewire
+language: C
+license: MIT LGPL-2.1-or-later
+size: 1.30 MiB
+repology: pipewire
+arch: pipewire
+void: pipewire
+debian: pipewire
+fedora: pipewire
+openbsd: pipewire

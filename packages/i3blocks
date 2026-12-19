@@ -1,0 +1,18 @@
+name: i3blocks
+description: Define blocks for your i3bar status line
+category: x11
+short: status-bar
+tags: status, bar
+groups: desktop
+ui: cli
+url: https://vivien.github.io/i3blocks/
+repo: https://github.com/vivien/i3blocks
+language: C
+license: GPL-3.0-or-later
+size: 0.05 MiB
+loc: 2029
+repology: i3blocks
+arch: i3blocks
+void: i3blocks
+debian: i3blocks
+fedora: i3blocks

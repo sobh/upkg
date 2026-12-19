@@ -1,0 +1,19 @@
+name: zsh-syntax-highlighting
+description: Fish shell like syntax highlighting for Zsh
+category: shells
+short: config
+tags: config, shell
+groups: base
+ui: other
+url: https://github.com/zsh-users/zsh-syntax-highlighting
+repo: https://github.com/zsh-users/zsh-syntax-highlighting
+language: Shell
+license: BSD-3-Clause
+size: 0.17 MiB
+loc: 7439
+repology: zsh-syntax-highlighting
+arch: zsh-syntax-highlighting
+void: zsh-syntax-highlighting
+debian: zsh-syntax-highlighting
+fedora: zsh-syntax-highlighting
+openbsd: zsh-syntax-highlighting

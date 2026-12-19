@@ -1,0 +1,19 @@
+name: xsel
+description: Command-line program for getting and setting the contents of the X selection
+category: x11
+short: clipboard
+tags: x11,clipboard
+groups: desktop
+ui: cli
+url: https://vergenet.net/~conrad/software/xsel/
+repo: https://github.com/kfish/xsel
+language: C
+license: custom
+size: 0.04 MiB
+loc: 1973
+repology: xsel
+arch: xsel
+void: xsel
+debian: xsel
+fedora: xsel
+openbsd: xsel

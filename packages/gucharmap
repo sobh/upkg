@@ -1,0 +1,18 @@
+name: Gucharmap
+description: Gnome Unicode Charmap
+category: fonts
+short: character-map
+tags: glyph, character, viewer
+groups: extra
+ui: gui
+url: https://wiki.gnome.org/Apps/Gucharmap
+repo: https://gitlab.gnome.org/GNOME/gucharmap
+language: GNOME Character Map **No AI, period.** C
+license: GPL-3.0-or-later
+size: 10.04 MiB
+repology: gucharmap
+arch: gucharmap
+void: gucharmap
+debian: gucharmap
+fedora: gucharmap
+openbsd: gucharmap

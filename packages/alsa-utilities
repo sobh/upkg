@@ -1,0 +1,15 @@
+name: ALSA Utilities
+description: Advanced Linux Sound Architecture (ALSA) utilities
+category: audio
+short: volume-mixer
+tags: audio, config
+groups: desktop
+ui: tui
+url: https://www.alsa-project.org
+license: GPL-2.0-or-later
+size: 2.47 MiB
+repology: alsa-utils
+arch: alsa-utils
+void: alsa-utils
+debian: alsa-utils
+fedora: alsa-utils

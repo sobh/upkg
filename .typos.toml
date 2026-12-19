@@ -1,0 +1,3 @@
+[default.extend-words]
+# GObject introspection packages, such as gir1.2-notify-0.7
+gir = "gir"

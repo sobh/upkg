@@ -1,0 +1,15 @@
+name: expac
+description: alpm data (pacman database) extraction utility
+category: utils
+short: package-management
+tags: utils, admin, pkg
+groups: base
+ui: cli
+url: https://github.com/falconindy/expac
+repo: https://github.com/falconindy/expac
+language: C++
+license: GPL
+size: 0.03 MiB
+loc: 962
+repology: expac
+arch: expac

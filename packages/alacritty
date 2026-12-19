@@ -1,0 +1,19 @@
+name: alacritty
+description: A cross-platform, GPU-accelerated terminal emulator
+category: terminals
+short: terminal-emulator
+tags: terminal, x11, wayland
+groups: desktop
+ui: tui
+url: https://alacritty.org
+repo: https://github.com/alacritty/alacritty
+language: Rust
+license: Apache-2.0 MIT
+size: 8.30 MiB
+loc: 32844
+repology: alacritty
+arch: alacritty
+void: alacritty
+debian: alacritty
+fedora: alacritty
+openbsd: alacritty

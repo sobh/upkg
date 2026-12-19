@@ -1,0 +1,16 @@
+name: gparted
+description: A Partition Magic clone, frontend to GNU Parted
+category: utils
+short: disk-partitioner
+tags: utils, disk, partition, format
+groups: extra
+ui: gui
+url: https://gparted.org/
+license: GPL-2.0-or-later GFDL-1.2-or-later
+size: 7.48 MiB
+repology: gparted
+arch: gparted
+void: gparted
+debian: gparted
+fedora: gparted
+openbsd: gparted

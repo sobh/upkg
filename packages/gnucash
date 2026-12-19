@@ -1,0 +1,19 @@
+name: GnuCash
+description: Personal and small-business financial-accounting application
+category: accounting
+short: accounting
+tags: accounting
+groups: extra
+ui: gui
+url: https://code.gnucash.org/website/
+repo: https://github.com/Gnucash/gnucash
+language: C
+license: GPL-2.0-or-later
+size: 76.46 MiB
+loc: 230731
+repology: gnucash
+arch: gnucash
+void: gnucash
+debian: gnucash
+fedora: gnucash
+openbsd: gnucash

@@ -1,0 +1,17 @@
+name: xserver
+description: X11 server from X.org
+category: x11
+short: x11-server
+tags: x11, server
+groups: desktop
+ui: gui
+url: https://xorg.freedesktop.org
+repo: https://gitlab.freedesktop.org/xorg/xserver
+language: C
+license: LicenseRef-Adobe-Display-PostScript BSD-3-Clause LicenseRef-DEC-3-Clause HPND LicenseRef-HPND-sell-MIT-disclaimer-xserver HPND-sell-variant ICU ISC MIT MIT-open-group NTP SGI-B-2.0 SMLNJ X11 X11-distribute-modifications-variant
+size: 3.88 MiB
+repology: xorg-server
+arch: xorg-server
+void: xorg-server
+debian: xserver-xorg-core
+fedora: xorg-x11-server-Xorg

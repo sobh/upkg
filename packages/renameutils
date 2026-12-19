@@ -1,0 +1,15 @@
+name: RenameUtils
+description: Programs designed to make renaming of files faster and less cumbersome
+category: utils
+short: bulk-rename
+tags: utils
+groups: base
+ui: cli
+url: https://www.nongnu.org/renameutils/
+license: GPL-3.0-or-later
+size: 0.29 MiB
+repology: renameutils
+arch: renameutils
+void: renameutils
+debian: renameutils
+fedora: renameutils

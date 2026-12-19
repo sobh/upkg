@@ -1,0 +1,19 @@
+name: Helix
+description: Post-modern modal text editor
+category: editors
+short: text-editor
+tags: editor
+groups: base
+ui: tui
+url: https://helix-editor.com
+repo: https://github.com/helix-editor/helix
+language: Rust
+license: MPL-2.0
+size: 206.61 MiB
+loc: 106322
+repology: helix-editor
+arch: helix
+void: helix
+debian: hx
+fedora: helix
+openbsd: helix

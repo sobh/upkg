@@ -1,0 +1,19 @@
+name: cURL
+description: Client that groks URLs
+category: web
+short: http-client
+tags: web, client, http
+groups: base
+ui: cli
+url: https://curl.se/
+repo: https://github.com/curl/curl
+language: C
+license: curl
+size: 2.30 MiB
+loc: 275664
+repology: curl
+arch: curl
+void: curl
+debian: curl
+fedora: curl
+openbsd: curl

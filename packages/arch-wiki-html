@@ -1,0 +1,15 @@
+name: Arch Wiki HTML
+description: Arch Wiki HTML format
+category: documentation
+short: documentation
+tags: doc
+groups: desktop
+ui: doc
+url: https://github.com/lahwaacz/arch-wiki-docs
+repo: https://github.com/lahwaacz/arch-wiki-docs
+language: Python
+license: GFDL-1.3-or-later
+size: 226.99 MiB
+loc: 571
+repology: arch-wiki-docs
+arch: arch-wiki-docs

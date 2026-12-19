@@ -1,0 +1,16 @@
+name: e2fsprogs
+description: Ext2/3/4 filesystem utilities
+category: utils
+short: filesystem-utils
+tags: utils, filesystem, disk
+groups: base
+ui: cli
+url: http://e2fsprogs.sourceforge.net
+license: GPL LGPL MIT
+size: 5.28 MiB
+repology: e2fsprogs
+arch: e2fsprogs
+void: e2fsprogs
+debian: e2fsprogs
+fedora: e2fsprogs
+openbsd: e2fsprogs

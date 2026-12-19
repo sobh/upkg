@@ -1,0 +1,5 @@
+upkg runs the same package commands on Arch Linux, Void Linux, Debian and
+its derivatives, Fedora and its relatives, and OpenBSD. Its catalog maps
+each package to its name on every system, and groups list packages to
+install together. Names not in the catalog are looked up on Repology, which
+needs net/curl and textproc/jq.

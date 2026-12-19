@@ -1,0 +1,19 @@
+name: sway
+description: Tiling Wayland compositor compatible with i3
+category: wayland
+short: window-manager
+tags: wayland, compositor, window-manager
+groups: desktop
+ui: gui
+url: https://swaywm.org/
+repo: https://github.com/swaywm/sway
+language: C
+license: MIT
+size: 5.64 MiB
+loc: 46394
+repology: sway
+arch: sway
+void: sway
+debian: sway
+fedora: sway
+openbsd: sway

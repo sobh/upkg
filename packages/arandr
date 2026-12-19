@@ -1,0 +1,16 @@
+name: arandr
+description: Graphical frontend for XRandR
+category: x11
+short: display-config
+tags: x11, config, display, monitor
+groups: desktop
+ui: gui
+url: https://christian.amsuess.com/tools/arandr/
+license: GPL3
+size: 0.44 MiB
+repology: arandr
+arch: arandr
+void: arandr
+debian: arandr
+fedora: arandr
+openbsd: arandr

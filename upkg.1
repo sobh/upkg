@@ -1,0 +1,388 @@
+.Dd December 19, 2026
+.Dt UPKG 1
+.Os
+.Sh NAME
+.Nm upkg
+.Nd one package command and package catalog for several systems
+.Sh SYNOPSIS
+.Nm
+.Op Fl hnV
+.Ar command
+.Op Ar argument ...
+.Sh DESCRIPTION
+.Nm
+runs the same package commands on Arch Linux, with the AUR,
+Void Linux, Debian and its derivatives, Fedora and its relatives, and
+.Ox .
+A catalog maps each package to its name on every system, with details such
+as its description, category, tags, url, repository, language, license,
+size, and lines of code.
+Groups are lists of catalog ids to install together.
+.Pp
+A
+.Ar package
+is a catalog id, used under its name on this system; else this system's
+package of that name; else an Arch package name, such as
+.Cm fd ,
+or a Repology project, used under its package name on this system, such as
+.Cm fd-find
+on Debian; else any other name, passed on as it is.
+See
+.Sx REPOLOGY .
+A command may be shortened to any prefix that names only it, such as
+.Cm ins
+for
+.Cm install ,
+.Cm g i
+for
+.Cm group install ,
+or
+.Cm c se
+for
+.Cm catalog search .
+.Pp
+The options are as follows:
+.Bl -tag -width Ds
+.It Fl h
+Print the help and exit.
+.It Fl n
+Dry run: print the commands that change the system, without running them.
+.It Fl V
+Print the version and exit.
+.El
+.Ss Package commands
+Commands that change the system run through
+.Xr doas 1
+or
+.Xr sudo 8 ,
+unless run as root.
+.Bl -tag -width Ds
+.It Cm install Ar package ...
+Install packages.
+On Arch Linux, packages with only an AUR name are installed with
+.Xr yay 8 .
+.It Cm remove Ar package ...
+Remove packages, and the dependencies they alone needed.
+.It Cm update
+Sync the package lists and upgrade every package.
+.It Cm search Ar term
+Search the system's package lists.
+.It Cm info Ar package ...
+Describe packages from the package lists.
+.It Cm files Ar package ...
+List the files of installed packages.
+.It Cm owner Ar file
+Print the installed package that owns
+.Ar file ,
+or the command named
+.Ar file .
+.It Cm version Ar package ...
+Print the versions of installed packages.
+.It Cm prune Oo Fl a Oc Oo Fl k Ar versions Oc Op Fl u
+Remove downloaded packages from the package cache: the outdated ones, or
+with
+.Fl a
+all of them.
+On Arch Linux, it uses
+.Xr paccache 8
+when installed, keeping the 3 newest versions of each package, or
+.Ar versions
+with
+.Fl k ;
+.Fl u
+removes only those of uninstalled packages.
+Without
+.Xr paccache 8 ,
+it runs
+.Ql pacman -Sc ,
+or
+.Ql pacman -Scc
+with
+.Fl a .
+Void Linux runs
+.Ql xbps-remove -O ,
+Debian
+.Ql apt-get autoclean
+or
+.Ql apt-get clean ,
+Fedora
+.Ql dnf clean packages ,
+and
+.Ox
+removes the packages in
+.Ev PKG_CACHE ,
+when it is set.
+.It Cm autoremove
+Remove the packages installed as dependencies that nothing needs any more:
+on Arch Linux those
+.Ql pacman -Qdtq
+lists, with
+.Ql pacman -Rns ;
+elsewhere
+.Ql xbps-remove -o ,
+.Ql apt-get autoremove ,
+.Ql dnf autoremove ,
+or
+.Ql pkg_delete -a .
+.El
+.Ss Group commands
+A
+.Ar group
+is a file in the groups directory, or a path to one, listing one catalog id
+per line;
+.Ql #
+starts a comment.
+.Bl -tag -width Ds
+.It Cm group
+List the groups.
+.It Cm group install Ar group ...
+Install the packages of the groups.
+.It Cm group list Oo Fl s Ar column Oc Ar group ...
+Print the groups' package names for this system, or for
+.Ar column ,
+such as
+.Cm aur .
+.It Cm group show Ar group ...
+Print the groups' catalog rows with aligned columns.
+.El
+.Ss Catalog commands
+.Bl -tag -width Ds
+.It Cm catalog show Op Ar id ...
+Print catalog rows with aligned columns, all of them by default.
+.It Cm catalog search Ar term
+Print the ids whose id, name, description, category, or tags contain
+.Ar term .
+.It Cm catalog ids Op Ar prefix
+Print every id, or those starting with
+.Ar prefix .
+.It Cm catalog check
+Check the package files for bad ids, unknown or repeated fields, and lines
+that are not
+.Ql field: value .
+.It Cm catalog clean Op Fl a
+Remove the expired Repology answers from the cache, those older than a week,
+and the leftovers of interrupted downloads, then print the cache's size.
+With
+.Fl a ,
+remove every answer, so the next lookups ask Repology again.
+.It Cm catalog update Oo Fl f Oc Oo Fl j Ar jobs Oc Op Ar directory
+Fill the details of a directory of package files, by default the shared
+catalog, from this system, fetching up to
+.Ar jobs
+packages at once, 8 by default.
+The
+.Cm language ,
+.Cm size ,
+and
+.Cm loc
+fields are always refreshed; the other details are filled only when empty,
+unless
+.Fl f
+is given.
+Only the changed lines of a file are rewritten; a new field goes before the
+first field that follows it in the order below, and comments stay.
+.Bl -bullet
+.It
+.Cm description ,
+.Cm url ,
+.Cm size ,
+.Cm license :
+the system's package manager.
+.Cm size
+is the installed size.
+.It
+.Cm repo :
+the project's repository on GitHub, Codeberg, a GitLab server, or
+SourceHut, from
+.Cm url ,
+else from a source URL in the package's build recipe whose repository is
+named like the package.
+.It
+From the repository: its description and license when the package manager
+has none, its homepage as
+.Cm url
+when the package manager has none or only the repository page, and its
+primary language.
+.It
+.Cm loc :
+the bytes GitHub or Codeberg count for the primary language, divided by 35.
+.It
+.Cm repology
+and the system names a package lacks: its Repology project, found from one
+of its names, and that project's packages.
+.El
+.Pp
+A package name can belong to another project than the one meant; review
+the changes with
+.Fl n
+first.
+.El
+.Sh CATALOG
+The catalog is a directory with one file per package, named after the
+package's id: lowercase letters, digits, and
+.Ql +.- .
+Each line of a file is a
+.Ql field: value
+pair, in the
+.Sy recutils
+and
+.Sy deb822
+style;
+.Ql #
+starts a comment line, a line starting with
+.Ql "+ "
+continues the field above it, and a field without a value is left out.
+.Bd -literal -offset indent
+# packages/delta
+name: delta
+description: Syntax-highlighting pager for git and diff output
+category: dev
+tags: dev pager
+url: https://dandavison.github.io/delta/
+repo: https://github.com/dandavison/delta
+arch: git-delta
+void: delta
+openbsd: delta
+.Ed
+.Pp
+The fields
+.Cm arch ,
+.Cm aur ,
+.Cm void ,
+.Cm debian ,
+.Cm fedora ,
+and
+.Cm openbsd
+hold the package's name on that system; a value may hold several names
+separated by spaces.
+The other fields are details, in this order:
+.Cm name , description , category , short , tags , groups , ui , url ,
+.Cm repo , language , license , size , loc ,
+and
+.Cm repology ,
+the package's Repology project.
+.Pp
+Files in
+.Pa ~/.config/upkg/packages/
+add to the shared catalog, and replace its files with the same name.
+.Sh REPOLOGY
+Repology tracks the packages of hundreds of repositories and matches them
+up into projects.
+For a name that is not a catalog id,
+.Nm
+keeps it when this system has a package of that name; otherwise it asks
+Repology for the project of the Arch package of that name, else of the
+project of that name.
+Of a project's packages on a system, it takes the one named like the Arch
+package, else like the project, else the closest name that is not a library,
+binding, development, documentation, or debug package.
+When the Arch package is one part of a split project, only that part's name
+will do.
+.Pp
+Requests are spaced a second apart, name
+.Nm ,
+and are cached for a week in
+.Pa ~/.cache/upkg/repology/ ,
+keeping only the packages of the systems
+.Nm
+supports, and only their names.
+This system's repository comes from
+.Pa /etc/os-release ,
+such as
+.Cm debian_13
+or
+.Cm ubuntu_24_04 .
+Lookups need
+.Xr curl 1
+and
+.Xr jq 1 ,
+and send the names asked for to repology.org.
+.Sh ENVIRONMENT
+.Bl -tag -width UPKG_CATALOG
+.It Ev UPKG_CATALOG
+The shared catalog's directory.
+.It Ev UPKG_GROUPS
+The groups directory.
+.It Ev UPKG_REPOLOGY
+Set to
+.Cm off
+to never ask Repology.
+.It Ev UPKG_REPOLOGY_REPO
+This system's Repology repository.
+.It Ev UPKG_SYSTEM
+The system to act for:
+.Cm arch , void , debian , fedora ,
+or
+.Cm openbsd .
+By default,
+.Nm
+finds it from the package manager.
+.It Ev XDG_CONFIG_HOME
+The base of
+.Pa ~/.config .
+.El
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa /usr/local/share/upkg/packages/
+The shared catalog, or
+.Pa packages/
+next to
+.Nm
+in a checkout.
+.It Pa ~/.config/upkg/packages/
+Your own package files.
+.It Pa ~/.config/upkg/groups/
+Your groups.
+.It Pa ~/.cache/upkg/repology/
+Repology's answers, kept for a week.
+.El
+.Sh EXIT STATUS
+.Bl -tag -width Ds -compact
+.It 0
+Success, or the help was printed.
+.It 1
+Invalid usage.
+.It 2
+An unsupported system, or a missing catalog, group, package, or tool.
+.It 3
+A package command failed.
+.El
+.Sh EXAMPLES
+Install a package by its catalog id, as
+.Cm git-delta
+on Arch Linux and
+.Cm delta
+on Void Linux:
+.Pp
+.Dl $ upkg install delta
+.Pp
+Install the base and desktop groups, printing the commands first:
+.Pp
+.Dl $ upkg -n g i base desktop
+.Dl $ upkg g i base desktop
+.Pp
+List the Void Linux names of a group:
+.Pp
+.Dl $ upkg group list -s void base
+.Pp
+Find packages about fonts:
+.Pp
+.Dl $ upkg catalog search font
+.Pp
+Install a package that is not in the catalog, by its Repology project:
+.Pp
+.Dl $ upkg install fd
+.Pp
+Add a package of your own, then install it:
+.Pp
+.Dl $ printf 'arch: foo-bin\envoid: foo\en' > ~/.config/upkg/packages/foo
+.Dl $ upkg install foo
+.Sh SEE ALSO
+.Xr apt-get 8 ,
+.Xr dnf 8 ,
+.Xr pacman 8 ,
+.Xr pkg_add 1 ,
+.Xr recsel 1 ,
+.Xr xbps-install 1
+.Sh AUTHORS
+.An Mohamed Sobh

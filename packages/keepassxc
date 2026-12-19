@@ -1,0 +1,19 @@
+name: keepassxc
+description: Cross-platform community-driven port of Keepass password manager
+category: encryption
+short: password-manager
+tags: security, encryption, password, manager
+groups: desktop
+ui: gui
+url: https://keepassxc.org/
+repo: https://github.com/keepassxreboot/keepassxc
+language: C++
+license: GPL-2.0-only OR GPL-3.0-only OR LGPL-2.1-only
+size: 32.75 MiB
+loc: 143727
+repology: keepassxc
+arch: keepassxc
+void: keepassxc
+debian: keepassxc
+fedora: keepassxc
+openbsd: keepassxc

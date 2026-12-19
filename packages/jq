@@ -1,0 +1,19 @@
+name: jq
+description: Command-line JSON processor
+category: utils
+short: json-processor
+tags: utils, text, json, processor
+groups: base
+ui: cli
+url: https://jqlang.github.io/jq/
+repo: https://github.com/jqlang/jq
+language: C
+license: MIT
+size: 0.47 MiB
+loc: 15818
+repology: jq
+arch: jq
+void: jq
+debian: jq
+fedora: jq
+openbsd: jq

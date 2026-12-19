@@ -1,0 +1,90 @@
+#compdef upkg
+# zsh completion for upkg: commands, catalog ids, and group names.
+
+_upkg() {
+	local -a commands group_commands catalog_commands
+	commands=(
+		'install:install packages'
+		'remove:remove packages and their unneeded dependencies'
+		'update:sync the package lists and upgrade everything'
+		'search:search the package lists'
+		'info:describe packages'
+		'files:list the files of installed packages'
+		'owner:print the package that owns a file or command'
+		'version:print the versions of installed packages'
+		'prune:remove downloaded packages from the package cache'
+		'autoremove:remove dependencies nothing needs any more'
+		'group:list, show, or install groups'
+		'catalog:show, search, check, or update the catalog'
+		'help:show the help'
+	)
+	group_commands=(
+		'install:install the packages of groups'
+		'list:print the package names of groups'
+		'show:print the catalog rows of groups'
+	)
+	catalog_commands=(
+		'show:print catalog rows'
+		'search:print the ids matching a term'
+		'ids:print every id'
+		'check:check the package files'
+		'update:fill the details of a directory of package files'
+		'clean:remove expired Repology answers from the cache'
+	)
+
+	_arguments -C \
+		'-h[show the help]' \
+		'-n[dry run: print the commands that change the system]' \
+		'1:command:->command' \
+		'*::argument:->argument'
+
+	case $state in
+	command)
+		_describe -t commands 'upkg command' commands
+		;;
+	argument)
+		case $words[1] in
+		ins* | r* | inf* | f* | v*)
+			_upkg_ids
+			;;
+		p*)
+			_arguments \
+				'-a[remove every cached package]' \
+				'-k[on Arch, versions of each package to keep]:versions:' \
+				'-u[on Arch, remove only uninstalled packages]'
+			;;
+		o*)
+			_alternative 'commands:command:_command_names' 'files:file:_files'
+			;;
+		g*)
+			if ((CURRENT == 2)); then
+				_describe -t commands 'group command' group_commands
+			else
+				[[ $words[2] == l* && $words[CURRENT-1] == -s ]] && {
+					compadd arch aur void debian fedora openbsd
+					return
+				}
+				compadd -- ${(f)"$(upkg group 2>/dev/null)"}
+			fi
+			;;
+		c*)
+			if ((CURRENT == 2)); then
+				_describe -t commands 'catalog command' catalog_commands
+			else
+				case $words[2] in
+				sh*) _upkg_ids ;;
+				u*) _files -/ ;;
+				cl*) _arguments '-a[remove every answer, not only the expired ones]' ;;
+				esac
+			fi
+			;;
+		esac
+		;;
+	esac
+}
+
+_upkg_ids() {
+	compadd -- ${(f)"$(upkg catalog ids 2>/dev/null)"}
+}
+
+_upkg "$@"
