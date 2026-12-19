@@ -110,13 +110,13 @@ upkg -n install neovim
 The query commands print the same fields on every system, parsed from the
 package manager's output:
 
-| Command   | Fields                                                                                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `search`  | name, version, repository, installed, description, votes, popularity, and from the catalog stars                                                                          |
-| `info`    | name, version, repository, size, license, url, depends, description, from the catalog source, language, loc, category, then votes, popularity, and from the catalog stars |
-| `version` | name, version                                                                                                                                                             |
-| `files`   | package, path                                                                                                                                                             |
-| `owner`   | path, package, version                                                                                                                                                    |
+| Command   | Fields                                                                                                                                                                             |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search`  | name, version, repository, installed, description, votes, popularity, and from the catalog stars                                                                                   |
+| `info`    | name, version, repository, size, license, url, depends, description, from the catalog source, language, loc, category, then votes, popularity, and from the catalog stars and rank |
+| `version` | name, version                                                                                                                                                                      |
+| `files`   | package, path                                                                                                                                                                      |
+| `owner`   | path, package, version                                                                                                                                                             |
 
 So do upkg's own: `names` (name), `group` (group, packages), `group list` (id,
 package), `catalog search` (id, description), `catalog ids` (id, and with `-d`
@@ -228,6 +228,7 @@ openbsd: delta
 | `groups`                                             | Groups the package suits, such as `base` or `desktop`                           |
 | `url`, `repo`                                        | Homepage and source repository                                                  |
 | `language`, `license`, `size`, `loc`, `stars`        | Primary language, license, installed size, lines of code, stars on the git host |
+| `rank`                                               | Popularity across systems, from 0 to 100: see below                             |
 | `repology`                                           | The package's [Repology](#-repology) project                                    |
 
 The file name is the id you type: lowercase letters, digits, and `+.-`. Your own
@@ -246,6 +247,7 @@ upkg install foo
 | `upkg catalog ids [PREFIX]`       | Prints every id, or those starting with PREFIX                            |
 | `upkg catalog check`              | Checks for bad ids, unknown or repeated fields, malformed lines           |
 | `upkg catalog update [DIRECTORY]` | Fills the details from this system; see below                             |
+| `upkg catalog rank [DIRECTORY]`   | Ranks the packages by popularity across systems; see below                |
 | `upkg catalog sync [-f] [-l]`     | Downloads the latest catalog and refreshes it from this system; see below |
 | `upkg catalog schedule [on\|off]` | Turns the daily sync on or off, or prints its state                       |
 | `upkg catalog clean [-a]`         | Removes expired Repology answers from the cache; `-a` all of them         |
@@ -366,6 +368,27 @@ user's, as `KEY=value` lines with the names of the environment variables, such
 as `UPKG_OUTPUT=text` or `UPKG_TABLE=plain`; `#` starts a comment. The user's
 file wins over the system's, and the environment over both. upkg reads the
 files, never runs them, and names unknown settings.
+
+### 🏆 Rank
+
+`upkg catalog rank` ranks the catalog's packages from 0 to 100 by popularity
+across systems, into their `rank` fields. Each signal places a package among the
+packages that have it, as a percentile, and the rank is the average of a
+package's percentiles, so packages with fewer signals are ranked by those they
+have:
+
+| Signal              | Source                                               |
+| ------------------- | ---------------------------------------------------- |
+| Arch installs       | [pkgstats](https://pkgstats.archlinux.de/)           |
+| Debian installs     | [popcon](https://popcon.debian.org/)                 |
+| AUR popularity      | The AUR's API                                        |
+| Developer interest  | Stars on GitHub, Codeberg, or GitLab                 |
+| Breadth             | How many kinds of systems package it, from Repology  |
+
+The weekly refresh runs it, and `catalog sync` brings the ranks to every system,
+so `search`, `info`, and `catalog show` show them on Void, Fedora, and OpenBSD
+too. A rank compares a package with the rest of the catalog: 90 is more popular
+than nine in ten of its packages.
 
 ### 🤖 Weekly refresh
 

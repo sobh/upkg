@@ -84,7 +84,7 @@ _upkg() {
 		;;
 	c*)
 		if ((${#words[@]} == 1)); then
-			mapfile -t COMPREPLY < <(compgen -W "show search ids check update sync schedule clean" -- "$cur")
+			mapfile -t COMPREPLY < <(compgen -W "show search ids check update rank sync schedule clean" -- "$cur")
 			return
 		fi
 		case ${words[1]} in
@@ -100,6 +100,9 @@ _upkg() {
 			else
 				mapfile -t COMPREPLY < <(compgen -d -- "$cur")
 			fi
+			;;
+		r*)
+			mapfile -t COMPREPLY < <(compgen -d -- "$cur")
 			;;
 		sy*)
 			[[ $cur == -* ]] && mapfile -t COMPREPLY < <(compgen -W "-f -j -l -v" -- "$cur")

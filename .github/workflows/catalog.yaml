@@ -5,7 +5,8 @@
 #      its package manager, the projects' repositories, and Repology, and
 #      hands them to the next: Arch, then Void, Debian, and Fedora. Their
 #      details add up; the order decides whose description and url win.
-#   2. ✅ upkg catalog check checks the result.
+#   2. 🏆 upkg catalog rank ranks the packages by popularity across systems,
+#      and ✅ upkg catalog check checks the result.
 #   3. 📬 A pull request brings the changes in for review: a package name can
 #      match another project. Approving it merges it once CI passes; its
 #      fix(catalog) commit makes release-please plan a patch release.
@@ -138,6 +139,11 @@ jobs:
         with:
           name: catalog-fedora
           path: packages
+      - name: 🏆 Rank the packages
+        # Popularity on Arch, Debian, the AUR, the git hosts, and Repology.
+        run: ./upkg catalog rank
+        env:
+          UPKG_SYSTEM: debian
       - name: ✅ Check the catalog
         run: ./upkg catalog check
         env:

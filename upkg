@@ -59,6 +59,10 @@
 #                            Fill the details of a directory of package files,
 #                            the one that came with upkg by default, from this
 #                            system; see upkg(1)
+#   catalog rank [DIRECTORY]
+#                            Rank the package files from 0 to 100 by their
+#                            popularity on Arch, Debian, the AUR, their git
+#                            host, and Repology; see upkg(1)
 #   catalog sync [-f] [-l] [-v] [-j JOBS]
 #                            Download the latest catalog into the system's
 #                            cache, refresh it from this system's package
@@ -166,7 +170,7 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 SYSTEMS="arch void debian fedora openbsd"
 # The fields of a package file, in the order catalog show prints them and
 # catalog update adds them.
-FIELDS="name description category short tags groups ui url repo language license size loc stars repology arch aur void debian fedora openbsd"
+FIELDS="name description category short tags groups ui url repo language license size loc stars rank repology arch aur void debian fedora openbsd"
 # Repology's API: no more than a request a second, from a client that names
 # itself with a link to its source.
 REPOLOGY=https://repology.org
@@ -347,6 +351,7 @@ setup_colors() {
 		C_FIELDS="$C_FIELDS:repository=34:size=36:path=36:packages=36"
 		C_FIELDS="$C_FIELDS:license=33:url=4;34:source=4;34:language=33:loc=36"
 		C_FIELDS="$C_FIELDS:depends=2:category=35:votes=33:popularity=32:stars=33"
+		C_FIELDS="$C_FIELDS:rank=1;32"
 		C_FIELDS="$C_FIELDS:arch=33:aur=33:void=33:debian=33:fedora=33:openbsd=33"
 		C_FIELDS="$C_FIELDS:installed=32:${UPKG_COLORS-}"
 	fi
@@ -870,8 +875,8 @@ reinstall_fedora() {
 # Each prints tab-separated records for a system, from its package manager's
 # output read in the C locale, and returns the package manager's status. The
 # fields are the same on every system; a system without one leaves it empty.
-SEARCH_FIELDS="name	version	repository	installed	description	votes	popularity	stars"
-INFO_FIELDS="name	version	repository	size	license	url	depends	description	source	language	loc	category	votes	popularity	stars"
+SEARCH_FIELDS="name	version	repository	installed	description	votes	popularity	stars	rank"
+INFO_FIELDS="name	version	repository	size	license	url	depends	description	source	language	loc	category	votes	popularity	stars	rank"
 VERSION_FIELDS="name	version"
 FILES_FIELDS="package	path"
 OWNER_FIELDS="path	package	version"
@@ -1292,14 +1297,17 @@ info_catalog() {
 					extra[names[i]] = $col["repo"] OFS $col["language"] OFS \
 						$col["loc"] OFS $col["category"]
 			for (i = 1; i <= count; i++)
-				if (!(names[i] in stars)) stars[names[i]] = $col["stars"]
+				if (!(names[i] in stars)) {
+					stars[names[i]] = $col["stars"]
+					rank[names[i]] = $col["rank"]
+				}
 			next
 		}
 		# The system'\''s eight fields, the catalog'\''s four, votes and
-		# popularity, and the catalog'\''s stars.
+		# popularity, and the catalog'\''s stars and rank.
 		{
 			print $1, $2, $3, $4, $5, $6, $7, $8,
-				($1 in extra) ? extra[$1] : OFS OFS OFS, $9, $10, stars[$1]
+				($1 in extra) ? extra[$1] : OFS OFS OFS, $9, $10, stars[$1], rank[$1]
 		}
 	'
 	return "$status"
@@ -1326,11 +1334,14 @@ search_catalog() {
 		!joining {
 			count = split($col[os_column], names, " ")
 			for (i = 1; i <= count; i++)
-				if (!(names[i] in stars)) stars[names[i]] = $col["stars"]
+				if (!(names[i] in stars)) {
+					stars[names[i]] = $col["stars"]
+					rank[names[i]] = $col["rank"]
+				}
 			next
 		}
-		# The system'\''s seven fields, then the stars.
-		{ print $1, $2, $3, $4, $5, $6, $7, stars[$1] }
+		# The system'\''s seven fields, then the stars and the rank.
+		{ print $1, $2, $3, $4, $5, $6, $7, stars[$1], rank[$1] }
 	'
 	return "$status"
 }
@@ -2377,7 +2388,7 @@ catalog_show() {
 		NR == 1 || !any || $1 in wanted {
 			if (short == "yes")
 				print $col["id"], $col["name"], $col["category"], $col[os_column],
-					$col["stars"], $col["description"]
+					$col["stars"], $col["rank"], $col["description"]
 			else
 				print
 		}
@@ -3096,6 +3107,151 @@ update_directory() {
 	done <"$temp_dir/changes"
 }
 
+# -------- Rank ------------------------
+# Print how many kinds of systems package a Repology project: its
+# repositories, with the versions in their names left out, so that debian_12
+# and debian_13 count once.
+# $1: project
+repology_breadth() {
+	repology_get "breadth-$1" "$REPOLOGY/api/v1/project/$1" \
+		'[.[].repo | sub("_(edge|rawhide|unstable|testing|[0-9].*)$"; "")]
+		| unique | length'
+}
+
+# Rank a directory of package files from 0 to 100 by popularity across
+# systems: for each signal, a package's percentile among the packages that
+# have it; the rank is the average of its percentiles. The signals: Arch's
+# installs (pkgstats), Debian's (popcon), the AUR's popularity, the git
+# host's stars, and how many kinds of systems package it (Repology).
+# $1: directory (default: the catalog that came with upkg)
+catalog_rank() {
+	directory=${1:-$(shipped_catalog)}
+	if [ ! -d "$directory" ] || [ ! -w "$directory" ]; then
+		error "Cannot read and write the directory '$directory'."
+		exit 2
+	fi
+	for tool in curl jq; do
+		if ! command -v "$tool" >/dev/null 2>&1; then
+			error "$tool is missing."
+			exit 2
+		fi
+	done
+	temp_dir=$(mktemp -d) || exit 2
+	add_cleanup "$temp_dir"
+	catalog_table "$directory"/* >"$temp_dir/table" || exit 2
+
+	# The names to ask for: each system's first.
+	awk -F'\t' -v OFS='\t' '
+		NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+		function first(name,   value) {
+			value = $col[name]
+			sub(/ .*/, "", value)
+			return value == "" ? "-" : value
+		}
+		{
+			arch = first("arch")
+			if (arch == "-") arch = first("aur")
+			print $col["id"], arch, first("debian"), first("aur"),
+				$col["stars"] == "" ? "-" : $col["stars"], first("repology")
+		}
+	' "$temp_dir/table" >"$temp_dir/names"
+
+	info "Asking popcon, the AUR, pkgstats, and Repology..."
+	# Debian's installs, as a share of the systems that report.
+	curl -fsSL -A "$USER_AGENT" "$POPCON_URL" 2>/dev/null | gzip -dc 2>/dev/null |
+		awk -v OFS='\t' '
+			/^[0-9]/ && $2 != "Total" {
+				installs[$2] = $3
+				if ($2 == "dpkg") total = $3
+			}
+			END { if (total) for (name in installs) print name, installs[name] / total * 100 }
+		' >"$temp_dir/popcon"
+	# The AUR's popularity, a hundred names a request.
+	cut -f4 "$temp_dir/names" | grep -v '^-$' | sort -u >"$temp_dir/aur-names"
+	: >"$temp_dir/aur"
+	while [ -s "$temp_dir/aur-names" ]; do
+		query=$(head -n 100 "$temp_dir/aur-names" | sed 's/+/%2B/g' |
+			sed 's/^/\&arg%5B%5D=/' | tr -d '\n')
+		curl -fsS -A "$USER_AGENT" \
+			"https://aur.archlinux.org/rpc/v5/info?${query#&}" 2>/dev/null |
+			jq -r '.results // [] | .[] | "\(.Name)\t\(.Popularity)"' \
+				>>"$temp_dir/aur" 2>/dev/null
+		sed '1,100d' "$temp_dir/aur-names" >"$temp_dir/aur-rest"
+		mv "$temp_dir/aur-rest" "$temp_dir/aur-names"
+	done
+	# Each package's Arch installs and breadth: one request each.
+	while IFS="$TAB" read -r id arch debian aur stars project; do
+		share=""
+		if [ "$arch" != - ]; then
+			share=$(pkgstats_package "$arch" | cut -f2 | tr -d %)
+		fi
+		breadth=""
+		if [ "$project" != - ] && repology_enabled; then
+			breadth=$(repology_breadth "$project")
+		fi
+		printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "${share:--}" "$debian" "$aur" \
+			"$stars" "${breadth:--}"
+	done <"$temp_dir/names" >"$temp_dir/signals"
+
+	# Percentiles per signal, then their average.
+	awk -F'\t' -v OFS='\t' '
+		FILENAME == ARGV[1] { popcon[$1] = $2; next }
+		FILENAME == ARGV[2] { aur[$1] = $2; next }
+		{
+			id[++rows] = $1
+			value[rows, 1] = $2
+			value[rows, 2] = ($3 in popcon) ? popcon[$3] : "-"
+			value[rows, 3] = ($4 in aur) ? aur[$4] : "-"
+			value[rows, 4] = $5
+			value[rows, 5] = $6
+		}
+		END {
+			for (s = 1; s <= 5; s++)
+				for (r = 1; r <= rows; r++) {
+					if (value[r, s] == "-" || value[r, s] == "") continue
+					count[s]++
+					for (o = 1; o <= rows; o++) {
+						if (value[o, s] == "-" || value[o, s] == "") continue
+						if (value[o, s] + 0 < value[r, s] + 0) below[r, s]++
+						else if (value[o, s] + 0 == value[r, s] + 0) equal[r, s]++
+					}
+				}
+			for (r = 1; r <= rows; r++) {
+				sum = 0
+				signals = 0
+				for (s = 1; s <= 5; s++) {
+					if (value[r, s] == "-" || value[r, s] == "") continue
+					# Ties count half: the middle of the equal values.
+					sum += (below[r, s] + (equal[r, s] - 1) / 2 + 0.5) / count[s] * 100
+					signals++
+				}
+				print id[r], signals ? sprintf("%d", sum / signals + 0.5) : ""
+			}
+		}
+	' "$temp_dir/popcon" "$temp_dir/aur" "$temp_dir/signals" >"$temp_dir/ranks"
+
+	# Write the ranks that changed.
+	awk -F'\t' -v OFS='\t' '
+		NR == FNR { rank[$1] = $2; next }
+		FNR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+		$col["id"] in rank && rank[$col["id"]] != $col["rank"] {
+			print $col["id"], rank[$col["id"]]
+		}
+	' "$temp_dir/ranks" "$temp_dir/table" >"$temp_dir/changes"
+	changed=0
+	while IFS="$TAB" read -r id rank; do
+		[ -n "$rank" ] || continue
+		changed=$((changed + 1))
+		if [ "$dry_run" = true ]; then
+			printf '%s: rank: %s\n' "$id" "$rank"
+			continue
+		fi
+		set_field "$directory/$id" rank "$rank" >"$temp_dir/file" &&
+			cat "$temp_dir/file" >"$directory/$id" || exit 2
+	done <"$temp_dir/changes"
+	info "Ranked $(wc -l <"$temp_dir/ranks" | tr -d ' ') packages; $changed changed."
+}
+
 # -------- Sync ------------------------
 # Remove the files and directories noted for removal at exit.
 cleanup_files() {
@@ -3539,7 +3695,7 @@ group)
 	;;
 catalog)
 	subcommand=$(expand_command "${1-}" \
-		"show search ids check update sync schedule clean") ||
+		"show search ids check update rank sync schedule clean") ||
 		exit 1
 	[ "$#" -gt 0 ] && shift
 	case $subcommand in

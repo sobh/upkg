@@ -283,6 +283,21 @@ A package name can belong to another project than the one meant; review
 the changes with
 .Fl n
 first.
+.It Cm catalog rank Op Ar directory
+Rank a directory of package files, by default the catalog that came with
+.Nm ,
+from 0 to 100 by popularity across systems, into their
+.Cm rank
+fields.
+Each signal ranks a package among the packages that have it, as a percentile:
+Arch's installs, from pkgstats; Debian's, from popcon; the AUR's popularity;
+the stars on its git host; and how many kinds of systems package it, from
+Repology.
+A package's rank is the average of its percentiles, so a package with fewer
+signals is ranked by those it has.
+The weekly catalog workflow runs it, and
+.Cm catalog sync
+brings the ranks to every system.
 .It Cm catalog sync Oo Fl flv Oc Op Fl j Ar jobs
 Download the latest catalog into the system's cache, refresh it from this
 system, and use it in place of the catalog that came with
@@ -326,11 +341,11 @@ package manager's output:
 .Bl -tag -width version -compact
 .It Cm search
 name, version, repository, installed, description, votes, popularity, and
-from the catalog stars
+from the catalog stars and rank
 .It Cm info
 name, version, repository, size, license, url, depends, description, from
 the catalog source, language, loc, and category, then votes, popularity, and
-from the catalog stars
+from the catalog stars and rank
 .It Cm version
 name, version
 .It Cm files

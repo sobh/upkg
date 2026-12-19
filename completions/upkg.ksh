@@ -9,7 +9,7 @@
 set -A complete_upkg_1 -- install remove update search info files owner \
 	version names prune autoremove group catalog help
 
-set -A complete_upkg_2 -- install list show search ids check update sync schedule clean \
+set -A complete_upkg_2 -- install list show search ids check update rank sync schedule clean \
 	$(upkg -o text group 2>/dev/null | cut -f1) $(upkg -o text catalog ids 2>/dev/null) \
 	$(upkg -o text names -i 2>/dev/null)
 

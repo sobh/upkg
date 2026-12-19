@@ -71,6 +71,7 @@ _upkg() {
 		'ids:print the ids'
 		'check:check the package files'
 		'update:fill the details of a directory of package files'
+		'rank:rank the package files by popularity across systems'
 		'sync:download the latest catalog and refresh it from this system'
 		'schedule:turn the daily sync on or off, or print its state'
 		'clean:remove expired entries from the cache'
@@ -157,6 +158,9 @@ _upkg() {
 						'-f[overwrite fields that have a value]' \
 						'-j[packages to fetch at once]:jobs:(1 2 4 8 16)' \
 						'1:directory of package files:_files -/' && ret=0
+					;;
+				r*)
+					_arguments '1:directory of package files:_files -/' && ret=0
 					;;
 				sy*)
 					_arguments \
