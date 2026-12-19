@@ -1,3 +1,4 @@
 # rumdl (Markdown linter) cache
 .rumdl_cache/
 dist/
+build/

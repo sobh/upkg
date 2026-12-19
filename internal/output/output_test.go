@@ -1,0 +1,218 @@
+package output
+
+import (
+	"bytes"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+var escapes = regexp.MustCompile("\x1b\\[[0-9;]*m|\x1b\\]8;;[^\x1b]*\x1b\\\\")
+
+// widths returns the display widths of a rendering's lines, escapes
+// removed.
+func widths(text string) map[int]bool {
+	seen := map[int]bool{}
+	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+		if line != "" {
+			seen[Width(escapes.ReplaceAllString(line, ""))] = true
+		}
+	}
+	return seen
+}
+
+func sample() Table {
+	return Table{
+		Fields: []string{"name", "version", "repository", "installed", "description", "loc", "_url", "_outdated"},
+		Rows: [][]string{
+			{"ripgrep", "16.0.0-1", "extra", "yes", "A search tool that combines the usability of ag with the raw speed of grep", "56854", "https://github.com/BurntSushi/ripgrep", ""},
+			{"priestess-arknights", "0.7.8-1", "aur", "no", "桌面伴侣普瑞赛斯 (Priestess) — 基于 Claude Code / Codex CLI 后端的 Electron 托盘应用", "", "", ""},
+			{"ripgrep-git", "15.1.0.r4.57c190d5-1", "aur", "no", "A search tool", "", "", "flagged"},
+		},
+	}
+}
+
+func style() Style {
+	return Style{
+		Box: true, Unicode: true, Width: 80,
+		Colors: map[string]string{"name": "1;35", "version": "36", "installed": "32"},
+		Head:   "1;34", Key: "1;34", Zebra: "48;5;236",
+		Labels: map[string]string{"repository": "REPO", "installed": "INS"},
+		Links:  true,
+	}
+}
+
+func TestWidth(t *testing.T) {
+	for text, want := range map[string]int{
+		"ripgrep": 7, "桌面": 4, "é": 1, "é": 1, "🐹": 2, "ｆｕｌｌ": 8,
+	} {
+		if got := Width(text); got != want {
+			t.Errorf("Width(%q) = %d, want %d", text, got, want)
+		}
+	}
+}
+
+func TestWrap(t *testing.T) {
+	got := Wrap("A search tool that combines", 12)
+	want := []string{"A search", "tool that", "combines"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("Wrap = %q, want %q", got, want)
+	}
+	for _, line := range Wrap("桌面伴侣普瑞赛斯", 5) {
+		if Width(line) > 5 {
+			t.Errorf("line %q is %d wide", line, Width(line))
+		}
+	}
+	if got := Wrap("", 5); len(got) != 1 || got[0] != "" {
+		t.Errorf("Wrap(\"\") = %q", got)
+	}
+}
+
+func TestReadable(t *testing.T) {
+	for _, c := range []struct{ field, value, want string }{
+		{"loc", "56854", "56.9k"}, {"loc", "99999", "100k"}, {"loc", "999", "999"},
+		{"stars", "1234567", "1.2M"}, {"loc", "", ""},
+		{"version", "15.1.0.r4.57c190d5-1", "15.1.0.r4-1"},
+		{"version", "0.10.10.462.g0f10fb9-1", "0.10.10.462-1"},
+		{"version", "2.20261219.1-1", "2.20261219.1-1"},
+		{"version", "1.2.3.abcdef-1", "1.2.3.abcdef-1"},
+		{"description", "56854", "56854"},
+	} {
+		if got := Readable(c.field, c.value); got != c.want {
+			t.Errorf("Readable(%s, %q) = %q, want %q", c.field, c.value, got, c.want)
+		}
+	}
+}
+
+func TestSelect(t *testing.T) {
+	selected, unknown := Select(sample(), []string{"version", "name", "bogus"})
+	if strings.Join(selected.Fields, ",") != "version,name,_url,_outdated" {
+		t.Errorf("fields = %v", selected.Fields)
+	}
+	if len(unknown) != 1 || unknown[0] != "bogus" {
+		t.Errorf("unknown = %v", unknown)
+	}
+	if selected.Rows[0][1] != "ripgrep" {
+		t.Errorf("row = %v", selected.Rows[0])
+	}
+}
+
+func TestText(t *testing.T) {
+	var out bytes.Buffer
+	if err := Text(&out, sample()); err != nil {
+		t.Fatal(err)
+	}
+	first := strings.Split(out.String(), "\n")[0]
+	if first != "ripgrep\t16.0.0-1\textra\tyes\tA search tool that combines the usability of ag with the raw speed of grep\t56854" {
+		t.Errorf("first line = %q", first)
+	}
+}
+
+func TestJSON(t *testing.T) {
+	var out bytes.Buffer
+	table := Table{Fields: []string{"name", "_url"}, Rows: [][]string{{"a\"b", "x"}}}
+	if err := JSON(&out, table); err != nil {
+		t.Fatal(err)
+	}
+	want := "[\n  {\n    \"name\": \"a\\\"b\"\n  }\n]\n"
+	if out.String() != want {
+		t.Errorf("json = %q, want %q", out.String(), want)
+	}
+	out.Reset()
+	JSON(&out, Table{Fields: []string{"name"}})
+	if out.String() != "[]\n" {
+		t.Errorf("empty json = %q", out.String())
+	}
+}
+
+func TestHumanAligned(t *testing.T) {
+	for _, box := range []bool{true, false} {
+		for _, width := range []int{60, 80, 120} {
+			s := style()
+			s.Box, s.Width = box, width
+			var out bytes.Buffer
+			if err := Human(&out, sample(), s); err != nil {
+				t.Fatal(err)
+			}
+			seen := widths(out.String())
+			if box && len(seen) != 1 {
+				t.Errorf("box at %d: line widths %v\n%s", width, seen, out.String())
+			}
+			for w := range seen {
+				if w > width {
+					t.Errorf("box=%v at %d: a line is %d wide", box, width, w)
+				}
+			}
+		}
+	}
+}
+
+func TestHumanDetails(t *testing.T) {
+	var out bytes.Buffer
+	s := style()
+	if err := Human(&out, sample(), s); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, want := range []string{
+		"REPO", "INS", // labels
+		"\x1b]8;;https://github.com/BurntSushi/ripgrep\x1b\\", // a link
+		"\x1b[31m15.1.0.r4-1", // out of date, red, without its commit
+		"56.9k",               // readable
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "_url") || strings.Contains(text, "flagged") {
+		t.Errorf("hidden fields shown:\n%s", text)
+	}
+}
+
+func TestHumanHeaderBorders(t *testing.T) {
+	var out bytes.Buffer
+	Human(&out, sample(), style())
+	header := strings.Split(out.String(), "\n")[1]
+	// The borders between header cells are outside its style.
+	if !strings.Contains(header, "\x1b[0m │ \x1b[1;34m") {
+		t.Errorf("header = %q", header)
+	}
+}
+
+func TestHumanBottomHeader(t *testing.T) {
+	count := func(height int) int {
+		var out bytes.Buffer
+		s := style()
+		s.Height = height
+		Human(&out, sample(), s)
+		return strings.Count(out.String(), "NAME")
+	}
+	if got := count(100); got != 1 {
+		t.Errorf("tall terminal: %d headers, want 1", got)
+	}
+	if got := count(5); got != 2 {
+		t.Errorf("short terminal: %d headers, want 2", got)
+	}
+}
+
+func TestDetailsAligned(t *testing.T) {
+	table := Table{
+		Fields: []string{"name", "version", "description", "url", "_outdated"},
+		Rows: [][]string{
+			{"tmux", "3.8_a-1", "Terminal Multiplexer", "https://github.com/tmux/tmux", "upstream"},
+			{"priestess-arknights", "0.7.8-1", "桌面伴侣普瑞赛斯 (Priestess) — 基于 Claude Code / Codex CLI 后端的 Electron 托盘应用", "", ""},
+		},
+	}
+	var out bytes.Buffer
+	s := style()
+	s.Width = 70
+	if err := Details(&out, table, s); err != nil {
+		t.Fatal(err)
+	}
+	if seen := widths(out.String()); len(seen) != 1 {
+		t.Errorf("line widths %v\n%s", seen, out.String())
+	}
+	if !strings.Contains(out.String(), "\x1b[31m3.8_a-1") {
+		t.Errorf("out-of-date version not red:\n%s", out.String())
+	}
+}

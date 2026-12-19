@@ -1,0 +1,381 @@
+package output
+
+import (
+	"bufio"
+	"io"
+	"strings"
+)
+
+// Style is how human output looks.
+type Style struct {
+	Box     bool              // borders, else plain columns
+	Unicode bool              // rounded Unicode borders, else ASCII
+	Width   int               // the terminal's columns, 0 when unknown
+	Height  int               // the terminal's lines, 0 when unknown
+	Colors  map[string]string // each field's SGR code; nil for no colors
+	Head    string            // the header's SGR code
+	Key     string            // the details' field names' SGR code
+	Zebra   string            // every other row's SGR code, or ""
+	Labels  map[string]string // header labels by field
+	Links   bool              // OSC 8 hyperlinks
+}
+
+const (
+	esc       = "\x1b"
+	reset     = esc + "[0m"
+	resetFore = esc + "[22;24;39m" // ends a cell's color, keeps a row's shade
+	red       = "31"
+)
+
+// lines are the border pieces: corners, joins, and sides.
+type lines struct {
+	topLeft, topJoin, topRight          string
+	midLeft, midJoin, midRight          string
+	bottomLeft, bottomJoin, bottomRight string
+	horizontal, vertical                string
+}
+
+func (s Style) lines() lines {
+	if s.Unicode {
+		return lines{"╭", "┬", "╮", "├", "┼", "┤", "╰", "┴", "╯", "─", "│"}
+	}
+	return lines{"+", "+", "+", "+", "+", "+", "+", "+", "+", "-", "|"}
+}
+
+func (s Style) sgr(code, text string) string {
+	if s.Colors == nil || code == "" || text == "" {
+		return text
+	}
+	return esc + "[" + code + "m" + text + resetFore
+}
+
+// paint colors a cell's text by its field; installed is dimmed when no.
+func (s Style) paint(field, value, text string) string {
+	if s.Colors == nil || value == "" {
+		return text
+	}
+	code := s.Colors[field]
+	if field == "installed" && value == "no" {
+		code = "2"
+	}
+	return s.sgr(code, text)
+}
+
+func (s Style) link(url, text string) string {
+	if !s.Links || url == "" {
+		return text
+	}
+	return esc + "]8;;" + url + esc + `\` + text + esc + "]8;;" + esc + `\`
+}
+
+// decorate colors and links a row's cell: the name to its _url, the version
+// to its _src and red when _outdated, the repository to its _pkg.
+func (s Style) decorate(t Table, row []string, i int, field, text string) string {
+	value := cell(row, i)
+	if field == "version" && t.Get(row, "_outdated") != "" && s.Colors != nil {
+		text = esc + "[" + red + "m" + text + esc + "[39m"
+	} else {
+		text = s.paint(field, value, text)
+	}
+	switch field {
+	case "name", "id", "package":
+		if i == keyIndex(t) {
+			text = s.link(t.Get(row, "_url"), text)
+		}
+	case "version":
+		text = s.link(t.Get(row, "_src"), text)
+	case "repository":
+		text = s.link(t.Get(row, "_pkg"), text)
+	}
+	return text
+}
+
+// keyIndex returns the first name, id, or package field, or -1.
+func keyIndex(t Table) int {
+	for i, name := range t.Fields {
+		if name == "name" || name == "id" || name == "package" {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s Style) label(field string) string {
+	if label, ok := s.Labels[field]; ok {
+		return strings.ToUpper(label)
+	}
+	return strings.ToUpper(field)
+}
+
+// Human writes a table: a header, aligned columns, every other row shaded,
+// fitted to the terminal by wrapping the description, then the widest
+// column; a table taller than the terminal repeats its header at the
+// bottom.
+func Human(w io.Writer, t Table, s Style) error {
+	out := bufio.NewWriter(w)
+	if len(t.Rows) == 0 {
+		return out.Flush()
+	}
+	var columns []int // the visible fields' positions
+	for i, name := range t.Fields {
+		if !hidden(name) {
+			columns = append(columns, i)
+		}
+	}
+	n := len(columns)
+	header := make([]string, n)
+	widths := make([]int, n)
+	least := make([]int, n)
+	shown := make([][]string, len(t.Rows))
+	for c, i := range columns {
+		header[c] = s.label(t.Fields[i])
+		widths[c] = Width(header[c])
+		least[c] = widths[c]
+	}
+	for r, row := range t.Rows {
+		shown[r] = make([]string, n)
+		for c, i := range columns {
+			shown[r][c] = Readable(t.Fields[i], cell(row, i))
+			widths[c] = max(widths[c], Width(shown[r][c]))
+		}
+	}
+	fit(t, columns, widths, least, s)
+
+	b := s.lines()
+	rule := func(left, join, right string) string {
+		var line strings.Builder
+		line.WriteString(left)
+		for c, width := range widths {
+			line.WriteString(strings.Repeat(b.horizontal, width+2))
+			if c < n-1 {
+				line.WriteString(join)
+			} else {
+				line.WriteString(right)
+			}
+		}
+		return line.String()
+	}
+
+	printed := 0
+	emit := func(line string) {
+		out.WriteString(line)
+		out.WriteByte('\n')
+		printed++
+	}
+	var headerLines []string
+	if s.Box {
+		emit(rule(b.topLeft, b.topJoin, b.topRight))
+	}
+	rows := append([][]string{header}, shown...)
+	for r, values := range rows {
+		isHeader := r == 0
+		shaded := !isHeader && r%2 == 0 && s.Zebra != "" && s.Colors != nil
+		pieces := make([][]string, n)
+		height := 1
+		for c := range values {
+			pieces[c] = Wrap(values[c], widths[c])
+			height = max(height, len(pieces[c]))
+		}
+		for k := 0; k < height; k++ {
+			var line strings.Builder
+			for c := range values {
+				text := ""
+				if k < len(pieces[c]) {
+					text = pieces[c][k]
+				}
+				plain := text
+				if !isHeader && text != "" {
+					text = s.decorate(t, t.Rows[r-1], columns[c], t.Fields[columns[c]], text)
+				}
+				// Pad every cell in a box; else all but the last, and the
+				// last on shaded rows and the header, so styles span.
+				if s.Box || c < n-1 || shaded || (isHeader && s.Head != "" && s.Colors != nil) {
+					text += strings.Repeat(" ", max(0, widths[c]-Width(plain)))
+				}
+				if isHeader && s.Box && s.Colors != nil && s.Head != "" {
+					text = esc + "[" + s.Head + "m" + text + reset
+				}
+				if s.Box {
+					line.WriteString(" " + text + " ")
+					if c < n-1 {
+						line.WriteString(b.vertical)
+					}
+				} else {
+					line.WriteString(text)
+					if c < n-1 {
+						line.WriteString("  ")
+					}
+				}
+			}
+			text := line.String()
+			switch {
+			case s.Box && isHeader:
+				text = b.vertical + text + b.vertical
+			case s.Box && shaded:
+				text = b.vertical + esc + "[" + s.Zebra + "m" + text + reset + b.vertical
+			case s.Box:
+				text = b.vertical + text + b.vertical
+			case isHeader && s.Colors != nil && s.Head != "":
+				text = esc + "[" + s.Head + "m" + text + reset
+			case shaded:
+				text = esc + "[" + s.Zebra + "m" + text + reset
+			}
+			emit(text)
+			if isHeader {
+				headerLines = append(headerLines, text)
+			}
+		}
+		if isHeader && s.Box {
+			emit(rule(b.midLeft, b.midJoin, b.midRight))
+		}
+	}
+	// Taller than the terminal: the header again where the list ends.
+	if s.Height > 0 && printed+2 > s.Height {
+		if s.Box {
+			emit(rule(b.midLeft, b.midJoin, b.midRight))
+		}
+		for _, line := range headerLines {
+			emit(line)
+		}
+	}
+	if s.Box {
+		emit(rule(b.bottomLeft, b.bottomJoin, b.bottomRight))
+	}
+	return out.Flush()
+}
+
+// fit shrinks the columns to the terminal: the description, else the last
+// column, down to 20 columns, then the widest, one column at a time, never
+// below its header.
+func fit(t Table, columns, widths, least []int, s Style) {
+	if s.Width <= 0 {
+		return
+	}
+	n := len(widths)
+	total := -2
+	gap := 2
+	if s.Box {
+		total, gap = 1, 3
+	}
+	for _, width := range widths {
+		total += width + gap
+	}
+	free := n - 1
+	for c, i := range columns {
+		if t.Fields[i] == "description" {
+			free = c
+		}
+	}
+	floor := max(least[free], 20)
+	for total > s.Width && widths[free] > floor {
+		widths[free]--
+		total--
+	}
+	for total > s.Width {
+		widest := -1
+		for c := range widths {
+			if widths[c] > least[c] && (widest < 0 || widths[c] > widths[widest]) {
+				widest = c
+			}
+		}
+		if widest < 0 {
+			return
+		}
+		widths[widest]--
+		total--
+	}
+}
+
+// Details writes a block per record: in a box, its first field as the
+// title, linked to its url or source, then the others beside their names,
+// long values wrapped; empty fields are left out.
+func Details(w io.Writer, t Table, s Style) error {
+	out := bufio.NewWriter(w)
+	var columns []int
+	nameWidth := 0
+	for i, name := range t.Fields {
+		if !hidden(name) {
+			columns = append(columns, i)
+			if i > 0 {
+				nameWidth = max(nameWidth, Width(name))
+			}
+		}
+	}
+	if len(columns) == 0 {
+		return out.Flush()
+	}
+	valueWidth, titleWidth := 0, 0
+	for _, row := range t.Rows {
+		titleWidth = max(titleWidth, Width(cell(row, columns[0])))
+		for _, i := range columns[1:] {
+			valueWidth = max(valueWidth, Width(Readable(t.Fields[i], cell(row, i))))
+		}
+	}
+	valueWidth = max(valueWidth, titleWidth-nameWidth-3)
+	if s.Width > 0 && nameWidth+valueWidth+7 > s.Width {
+		valueWidth = s.Width - nameWidth - 7
+	}
+	valueWidth = max(valueWidth, 20)
+	b := s.lines()
+	key := func(text string) string { return s.sgr(s.Key, text) }
+
+	for r, row := range t.Rows {
+		if r > 0 {
+			out.WriteString("\n")
+		}
+		titleField := t.Fields[columns[0]]
+		title := cell(row, columns[0])
+		url := t.Get(row, "url")
+		if url == "" {
+			url = t.Get(row, "source")
+		}
+		styled := s.link(url, s.paint(titleField, title, s.sgr("1", title)))
+		value := func(i int, text string) string {
+			field := t.Fields[i]
+			if (field == "version" || field == "outdated") && t.Get(row, "_outdated") != "" && s.Colors != nil {
+				text = esc + "[" + red + "m" + text + esc + "[39m"
+			} else {
+				text = s.paint(field, cell(row, i), text)
+			}
+			switch field {
+			case "version":
+				text = s.link(t.Get(row, "source"), text)
+			case "repository":
+				text = s.link(t.Get(row, "_pkg"), text)
+			}
+			return text
+		}
+		if !s.Box {
+			out.WriteString(styled + "\n")
+			for _, i := range columns[1:] {
+				if cell(row, i) == "" {
+					continue
+				}
+				shown := Readable(t.Fields[i], cell(row, i))
+				out.WriteString("  " + key(pad(t.Fields[i], nameWidth)) + "  " + value(i, shown) + "\n")
+			}
+			continue
+		}
+		inner := nameWidth + valueWidth + 5
+		out.WriteString(b.topLeft + strings.Repeat(b.horizontal, inner) + b.topRight + "\n")
+		out.WriteString(b.vertical + " " + styled + strings.Repeat(" ", max(0, inner-2-Width(title))) + " " + b.vertical + "\n")
+		out.WriteString(b.midLeft + strings.Repeat(b.horizontal, nameWidth+2) + b.topJoin +
+			strings.Repeat(b.horizontal, valueWidth+2) + b.midRight + "\n")
+		for _, i := range columns[1:] {
+			if cell(row, i) == "" {
+				continue
+			}
+			for k, piece := range Wrap(Readable(t.Fields[i], cell(row, i)), valueWidth) {
+				name := ""
+				if k == 0 {
+					name = t.Fields[i]
+				}
+				out.WriteString(b.vertical + " " + key(pad(name, nameWidth)) + " " + b.vertical + " " +
+					value(i, piece) + strings.Repeat(" ", max(0, valueWidth-Width(piece))) + " " + b.vertical + "\n")
+			}
+		}
+		out.WriteString(b.bottomLeft + strings.Repeat(b.horizontal, nameWidth+2) + b.bottomJoin +
+			strings.Repeat(b.horizontal, valueWidth+2) + b.bottomRight + "\n")
+	}
+	return out.Flush()
+}

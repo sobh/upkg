@@ -1,0 +1,71 @@
+# 🐹 Porting upkg to Go
+
+upkg grew from a small POSIX shell script into about 4,300 lines with 86
+embedded awk programs. Most of its recent bugs came from the shell and awk
+themselves: one global namespace, text passed between pipes as tab-separated
+fields, input-model traps such as `NR == FNR` with an empty file, and no
+Unicode width. This note plans a port to Go that keeps upkg's behavior and
+makes it maintainable.
+
+## 🎯 Goals
+
+- The same command line: commands, short prefixes, options, exit codes, and
+  output fields, so that the completions, the man page, and scripts keep
+  working.
+- The same files: the catalog's package files, groups, config files, and the
+  cache in `/var/cache/upkg`, so that a Go upkg and a shell upkg can share a
+  system during the switch.
+- One static binary per system and architecture, with no runtime dependency
+  beyond the package manager: HTTP, JSON, gzip, and tar come from Go's
+  standard library, so curl, jq, and gawk are no longer needed.
+- Code that is tested: parsers against recorded package manager output,
+  renderers against golden output.
+
+Not goals: new features during the port, or a different catalog format.
+
+## 🧱 Layout
+
+```text
+cmd/upkg/            main: options, command dispatch, exit codes
+internal/config/     config files and the environment
+internal/output/     records and the human, text, and json renderers
+internal/system/     system detection, and running commands as root
+internal/pkgmgr/     one backend per package manager: arch (with the AUR),
+                     void, debian, fedora, openbsd
+internal/catalog/    package files, groups, name resolution
+internal/repology/   Repology's API, rate limited and cached
+internal/popularity/ pkgstats, popcon, the AUR's dump, and the index
+internal/sync/       catalog sync, schedule, and clean
+```
+
+Go's standard library only, so that every system's Go package builds it
+without fetching modules. The module targets Go 1.24, which Debian 13 and
+OpenBSD 7.8 ship.
+
+## 📏 The behavior to keep
+
+The shell version is the specification. Each of these must match it:
+
+- `packaging/check.sh`, run against the Go binary.
+- The output of every query command in text and json, byte for byte, on Arch,
+  Void, Debian, and Fedora, compared in the same containers the shell version
+  is tested in.
+- Human output, compared as text without colors and links.
+- The dry run of every command that changes the system (`-n`).
+
+## 🪜 Order
+
+1. ✅ Config files and the environment; the human, text, and json renderers.
+2. System detection; `run` and `run_root`; the dry run; `-h` and `-V`.
+3. The catalog: package files, ids, groups, `catalog show`, `search`, `ids`,
+   `check`; name resolution without Repology.
+4. The package managers' backends: `install`, `remove`, `update`, `search`,
+   `info`, `files`, `owner`, `version`, `prune`, `autoremove`, with parsers
+   tested against recorded output.
+5. Repology, rate limited and cached, in the cache's format.
+6. Popularity: the sources, the index, ranks, links, and out-of-date versions.
+7. `catalog update`, `rank`, `sync`, `schedule`, and `clean`.
+8. Packaging: per-architecture builds in the release workflow, `install.sh`,
+   and `packaging/local.sh`; then the shell version goes.
+
+Each step lands with its tests, and the shell version stays until step 8.
