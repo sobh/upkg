@@ -2987,6 +2987,17 @@ schedule_status() {
 		log="journalctl -u upkg-sync.service"
 		state=$(systemctl is-enabled "$SYNC_TIMER" 2>/dev/null)
 		case $state in '' | not-found) state="not installed" ;; esac
+		# An enabled timer can still have stopped, as when its service
+		# vanished during a package swap; and the last sync can have failed.
+		if [ "$state" = enabled ]; then
+			active=$(systemctl is-active "$SYNC_TIMER" 2>/dev/null)
+			result=$(systemctl show -p Result --value "${SYNC_TIMER%.timer}.service" 2>/dev/null)
+			if [ "$active" != active ]; then
+				state="enabled, but $active: sudo systemctl restart $SYNC_TIMER"
+			elif [ -n "$result" ] && [ "$result" != success ]; then
+				state="enabled; the last sync failed ($result): see the log"
+			fi
+		fi
 		;;
 	cron)
 		log="syslog, tagged upkg-sync"
