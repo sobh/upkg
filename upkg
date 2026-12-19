@@ -1845,9 +1845,11 @@ available_names() {
 		cat "$file"
 		return
 	fi
+	# Readable by everyone, whatever the umask: other users read the list.
 	if cache_writable "$cache" &&
 		list_available 2>/dev/null | sort -u >"$file.part" &&
-		[ -s "$file.part" ] && mv "$file.part" "$file"; then
+		[ -s "$file.part" ] && chmod 644 "$file.part" &&
+		mv "$file.part" "$file"; then
 		cat "$file"
 	else
 		rm -f "$file.part"
