@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"os/exec"
+	"testing"
+)
 
 func TestParseOptions(t *testing.T) {
 	for _, c := range []struct {
@@ -28,5 +31,36 @@ func TestParseOptions(t *testing.T) {
 		if done != c.done || code != c.code || (!done && (opts != c.want || joined != c.rest)) {
 			t.Errorf("parseOptions(%q) = %+v, %q, %d, %v", c.args, opts, joined, code, done)
 		}
+	}
+}
+
+func TestExpandCommand(t *testing.T) {
+	for word, want := range map[string]string{
+		"install": "install", "ins": "install", "inf": "info", "c": "catalog",
+		"v": "version", "help": "help",
+	} {
+		if got, err := expandCommand(word, commands); err != nil || got != want {
+			t.Errorf("expandCommand(%q) = %q, %v; want %q", word, got, err, want)
+		}
+	}
+	for word, want := range map[string]string{
+		"in": "Ambiguous command 'in': install info",
+		"x":  "Unknown command: x",
+		"":   "Unknown command: none",
+	} {
+		if _, err := expandCommand(word, commands); err == nil || err.Error() != want {
+			t.Errorf("expandCommand(%q) error = %v; want %q", word, err, want)
+		}
+	}
+}
+
+// The help is the shell version's, while it is here to compare.
+func TestHelpMatchesShell(t *testing.T) {
+	out, err := exec.Command("sh", "../../upkg", "-h").Output()
+	if err != nil {
+		t.Skip("no shell version to compare with")
+	}
+	if string(out) != help {
+		t.Error("help.txt differs from the shell version's help: run sh upkg -h > cmd/upkg/help.txt")
 	}
 }

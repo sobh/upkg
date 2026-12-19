@@ -3,9 +3,9 @@
 upkg grew from a small POSIX shell script into about 4,300 lines with 86
 embedded awk programs. Most of its recent bugs came from the shell and awk
 themselves: one global namespace, text passed between pipes as tab-separated
-fields, input-model traps such as `NR == FNR` with an empty file, and no
-Unicode width. This note plans a port to Go that keeps upkg's behavior and
-makes it maintainable.
+fields, input-model traps such as `NR == FNR` with an empty file, and no Unicode
+width. This note plans a port to Go that keeps upkg's behavior and makes it
+maintainable.
 
 ## 🎯 Goals
 
@@ -16,8 +16,8 @@ makes it maintainable.
   cache in `/var/cache/upkg`, so that a Go upkg and a shell upkg can share a
   system during the switch.
 - One static binary per system and architecture, with no runtime dependency
-  beyond the package manager: HTTP, JSON, gzip, and tar come from Go's
-  standard library, so curl, jq, and gawk are no longer needed.
+  beyond the package manager: HTTP, JSON, gzip, and tar come from Go's standard
+  library, so curl, jq, and gawk are no longer needed.
 - Code that is tested: parsers against recorded package manager output,
   renderers against golden output.
 
@@ -38,9 +38,9 @@ internal/popularity/ pkgstats, popcon, the AUR's dump, and the index
 internal/sync/       catalog sync, schedule, and clean
 ```
 
-Go's standard library only, so that every system's Go package builds it
-without fetching modules. The module targets Go 1.24, which Debian 13 and
-OpenBSD 7.8 ship.
+Go's standard library only, so that every system's Go package builds it without
+fetching modules. The module targets Go 1.24, which Debian 13 and OpenBSD 7.8
+ship.
 
 ## 📏 The behavior to keep
 
@@ -48,15 +48,26 @@ The shell version is the specification. Each of these must match it:
 
 - `packaging/check.sh`, run against the Go binary.
 - The output of every query command in text and json, byte for byte, on Arch,
-  Void, Debian, and Fedora, compared in the same containers the shell version
-  is tested in.
+  Void, Debian, and Fedora, compared in the same containers the shell version is
+  tested in.
 - Human output, compared as text without colors and links.
 - The dry run of every command that changes the system (`-n`).
+
+## ↔️ Intended differences
+
+Where the shell version is wrong or limited, the port does better, and the shell
+version gets the same fix when it is cheap:
+
+- `--help` prints the help, as `-h` does; the shell version rejects it.
+- `-o json` needs no jq.
+- No external tools for upkg's own work: the shell version needs `dirname`,
+  `sed`, `awk`, `sort`, `curl`, `jq`, and more on the `PATH`.
 
 ## 🪜 Order
 
 1. ✅ Config files and the environment; the human, text, and json renderers.
-2. System detection; `run` and `run_root`; the dry run; `-h` and `-V`.
+2. ✅ System detection; `run` and `run_root`; the dry run; `-h` and `-V`;
+   command prefixes.
 3. The catalog: package files, ids, groups, `catalog show`, `search`, `ids`,
    `check`; name resolution without Repology.
 4. The package managers' backends: `install`, `remove`, `update`, `search`,
@@ -65,7 +76,7 @@ The shell version is the specification. Each of these must match it:
 5. Repology, rate limited and cached, in the cache's format.
 6. Popularity: the sources, the index, ranks, links, and out-of-date versions.
 7. `catalog update`, `rank`, `sync`, `schedule`, and `clean`.
-8. Packaging: per-architecture builds in the release workflow, `install.sh`,
-   and `packaging/local.sh`; then the shell version goes.
+8. Packaging: per-architecture builds in the release workflow, `install.sh`, and
+   `packaging/local.sh`; then the shell version goes.
 
 Each step lands with its tests, and the shell version stays until step 8.

@@ -6,15 +6,27 @@
 package main
 
 import (
+	_ "embed"
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/sobh/upkg/internal/config"
+	"github.com/sobh/upkg/internal/system"
+	"github.com/sobh/upkg/internal/ui"
 )
 
 // version is set at build time: go build -ldflags "-X main.version=0.4.0".
 var version = "dev"
+
+// help is the shell version's help, which this port keeps.
+//
+//go:embed help.txt
+var help string
 
 // Exit codes, as the shell version's.
 const (
@@ -24,6 +36,13 @@ const (
 	exitFailed      = 3
 )
 
+// commands are the commands, which any prefix that names only one stands
+// for.
+var commands = []string{
+	"install", "remove", "update", "search", "info", "files", "owner",
+	"version", "names", "prune", "autoremove", "group", "catalog", "help",
+}
+
 // options are the global options, before the command.
 type options struct {
 	dryRun  bool
@@ -31,28 +50,85 @@ type options struct {
 	columns string
 }
 
-func main() {
-	os.Exit(run(os.Args[1:]))
+// app is what a command runs with.
+type app struct {
+	opts     options
+	settings config.Settings
+	ui       *ui.UI
+	runner   *system.Runner
+	system   string
 }
 
-func run(args []string) int {
-	settings, problems := config.Load(os.Environ(),
-		config.UserFile(os.Environ()), config.SystemFile)
-	for _, problem := range problems {
-		errorf("%v", problem)
-	}
+func main() {
+	os.Exit(run(os.Args[1:], os.Environ()))
+}
+
+func run(args, environ []string) int {
+	settings, problems := config.Load(environ, config.UserFile(environ), config.SystemFile)
 	opts, rest, code, done := parseOptions(args)
 	if done {
 		return code
 	}
-	_ = settings
-	_ = opts
+	u, err := ui.Setup(opts.output, settings, environ, ui.RealTerminal)
+	if err != nil {
+		var problem *ui.Problem
+		errors.As(err, &problem)
+		fmt.Fprintf(os.Stderr, "upkg: error: %s\n", problem.Message)
+		return problem.Code
+	}
+	for _, problem := range problems {
+		u.Error("%v", problem)
+	}
 	if len(rest) == 0 {
-		usage(os.Stderr)
+		io.WriteString(os.Stderr, help)
 		return exitUsage
 	}
-	errorf("%s is not ported to Go yet; use the shell version, ./upkg.", rest[0])
+	command, err := expandCommand(rest[0], commands)
+	if err != nil {
+		u.Error("%v", err)
+		return exitUsage
+	}
+	if command == "help" {
+		io.WriteString(os.Stdout, help)
+		return exitOK
+	}
+	a := &app{opts: opts, settings: settings, ui: u, runner: system.New(opts.dryRun)}
+	a.runner.Dim, a.runner.Command, a.runner.Reset = u.DryRunStyle()
+	a.system = system.Detect(settings.Get("UPKG_SYSTEM"), exec.LookPath)
+	if a.system == "" {
+		u.Error("Unsupported system: no pacman, xbps-install, apt-get, dnf, or pkg_add.")
+		return exitUnsupported
+	}
+	if !slices.Contains(system.Systems, a.system) {
+		u.Error("Unsupported system: %s", a.system)
+		return exitUnsupported
+	}
+	u.Error("%s is not ported to Go yet; use the shell version, ./upkg.", command)
 	return exitUnsupported
+}
+
+// expandCommand returns the command a word names: itself, or the only one
+// it is a prefix of.
+func expandCommand(word string, candidates []string) (string, error) {
+	var matches []string
+	for _, candidate := range candidates {
+		if candidate == word {
+			return candidate, nil
+		}
+		if word != "" && strings.HasPrefix(candidate, word) {
+			matches = append(matches, candidate)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		if word == "" {
+			word = "none"
+		}
+		return "", fmt.Errorf("Unknown command: %s", word)
+	case 1:
+		return matches[0], nil
+	}
+	return "", fmt.Errorf("Ambiguous command '%s': %s", word, strings.Join(matches, " "))
 }
 
 // parseOptions reads the global options, as getopts does: they may be
@@ -67,7 +143,7 @@ func parseOptions(args []string) (options, []string, int, bool) {
 			return opts, args[1:], 0, false
 		}
 		if arg == "--help" {
-			usage(os.Stdout)
+			io.WriteString(os.Stdout, help)
 			return opts, nil, exitOK, true
 		}
 		if !strings.HasPrefix(arg, "-") || arg == "-" {
@@ -77,7 +153,7 @@ func parseOptions(args []string) (options, []string, int, bool) {
 		for i := 1; i < len(arg); i++ {
 			switch flag := arg[i]; flag {
 			case 'h':
-				usage(os.Stdout)
+				io.WriteString(os.Stdout, help)
 				return opts, nil, exitOK, true
 			case 'V':
 				fmt.Printf("upkg %s\n", version)
@@ -88,7 +164,7 @@ func parseOptions(args []string) (options, []string, int, bool) {
 				value := arg[i+1:]
 				if value == "" {
 					if len(args) == 0 {
-						errorf("Option -%c needs a value.", flag)
+						fmt.Fprintf(os.Stderr, "upkg: error: Option -%c needs a value.\n", flag)
 						return opts, nil, exitUsage, true
 					}
 					value, args = args[0], args[1:]
@@ -100,20 +176,11 @@ func parseOptions(args []string) (options, []string, int, bool) {
 				}
 				i = len(arg)
 			default:
-				errorf("Unknown option: -%c", flag)
-				usage(os.Stderr)
+				fmt.Fprintf(os.Stderr, "upkg: error: Unknown option: -%c\n", flag)
+				io.WriteString(os.Stderr, help)
 				return opts, nil, exitUsage, true
 			}
 		}
 	}
 	return opts, args, 0, false
-}
-
-func usage(w *os.File) {
-	fmt.Fprintln(w, "Usage: upkg [-h] [-n] [-o FORMAT] [-c COLUMNS] COMMAND [ARGUMENT...]")
-	fmt.Fprintln(w, "The Go port in progress: see docs/go-port.md.")
-}
-
-func errorf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "upkg: error: "+format+"\n", args...)
 }
