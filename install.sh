@@ -39,7 +39,7 @@
 #   -d DESTDIR Install into DESTDIR as if it were /, without root, for
 #              packaging: files go to DESTDIR/PREFIX/...
 #   -F         Install the files, not a package
-#   -h         Show this help message
+#   -h, --help Show this help message
 #   -n         Dry run: print the commands without running them
 #   -p PREFIX  Install under PREFIX (default: /usr/local)
 #   -r REF     Branch or tag to download (default: main)
@@ -174,6 +174,18 @@ files=false
 destdir=""
 prefix=/usr/local
 ref=main
+# --help is -h, up to --.
+end_options=false
+for arg; do
+	shift
+	if [ "$end_options" = false ]; then
+		case $arg in
+		--help) arg=-h ;;
+		--) end_options=true ;;
+		esac
+	fi
+	set -- "$@" "$arg"
+done
 while getopts ':d:Fhnp:r:sSu' opt; do
 	case $opt in
 	d) destdir=$OPTARG ;;

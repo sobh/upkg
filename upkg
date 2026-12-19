@@ -87,7 +87,8 @@
 #   that names only it, such as "ins" for install or "g i" for group install.
 #
 # Options:
-#   -h  Show this help message
+#   -h, --help
+#       Show this help message
 #   -n  Dry run: print the commands that change the system, without running
 #       them
 #   -c COLUMNS
@@ -4171,6 +4172,18 @@ output_option=""
 columns_option=""
 installed_only=false
 shown_columns=""
+# --help is -h, up to --.
+end_options=false
+for arg; do
+	shift
+	if [ "$end_options" = false ]; then
+		case $arg in
+		--help) arg=-h ;;
+		--) end_options=true ;;
+		esac
+	fi
+	set -- "$@" "$arg"
+done
 while getopts ':c:hno:V' opt; do
 	case $opt in
 	h)
