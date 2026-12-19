@@ -10,7 +10,9 @@
 #   The version is the last release's, then the commits since it, such as
 #   0.3.0.r1.g403f9a6 on Arch; uncommitted changes add the build time, so
 #   that every build counts as newer. A release sorts after it, and replaces
-#   it. The packages go to dist/ in the checkout.
+#   it. Outside a git checkout, as in a downloaded tarball, the version is
+#   upkg's own, and with UPKG_LOCAL_SNAPSHOT set, the build time too. The
+#   packages go to dist/ in the checkout.
 #
 #   System   Builds with                       Installs with
 #   arch     makepkg, the AUR PKGBUILD         pacman -U
@@ -18,20 +20,23 @@
 #   debian   dpkg-buildpackage                 apt-get install
 #   fedora   rpmbuild, the spec                dnf install
 #
-#   On OpenBSD, install from the checkout with install.sh instead.
+#   On OpenBSD, install from the checkout with install.sh instead. install.sh
+#   runs this script when it can, and -t tells it whether it can.
 #
 # Usage:
-#   {{SCRIPT}} [-h|--help] [-b] [-n]
+#   {{SCRIPT}} [-h|--help] [-b] [-n] [-t]
 #
 # Options:
 #   -b         Build only: leave the package in dist/
 #   -h, --help Show this help message
 #   -n         Dry run: print the version and the steps without running them
+#   -t         Test only: succeed when this system can build the package,
+#              else print what is missing
 #
 # Requirements:
-#   POSIX sh, git, tar, and gzip; makepkg, xbps-create, dpkg-buildpackage
-#   with debhelper, or rpmbuild with systemd-rpm-macros; doas or sudo to
-#   install
+#   POSIX sh, tar, and gzip, and git in a checkout; makepkg and fakeroot
+#   (not as root), xbps-create, dpkg-buildpackage with debhelper, or
+#   rpmbuild with systemd-rpm-macros; doas or sudo to install
 #
 # Exit codes:
 #   0  Success or help displayed
@@ -80,15 +85,31 @@ run_root() {
 	fi
 }
 
-# Fail unless the tools are installed.
-# $@: tools
-need() {
-	for tool; do
-		if ! command -v "$tool" >/dev/null 2>&1; then
-			error "$tool is missing."
-			exit 2
-		fi
+# Print what this system lacks to build the package, or nothing.
+# $1: system
+missing_tools() {
+	case $1 in
+	arch)
+		tools="makepkg fakeroot"
+		[ "$(id -u)" -eq 0 ] && echo "makepkg run as a user other than root"
+		;;
+	void) tools="xbps-create xbps-rindex" ;;
+	debian) tools="dpkg-buildpackage dh" ;;
+	fedora)
+		tools=rpmbuild
+		rpm -q systemd-rpm-macros >/dev/null 2>&1 || echo systemd-rpm-macros
+		;;
+	esac
+	is_checkout && tools="git $tools"
+	for tool in tar gzip $tools; do
+		command -v "$tool" >/dev/null 2>&1 || echo "$tool"
 	done
+}
+
+# Succeed in a git checkout, as opposed to a downloaded tarball.
+is_checkout() {
+	[ -e "$ROOT/.git" ] && command -v git >/dev/null 2>&1 &&
+		git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1
 }
 
 # Print this system: arch, void, debian, or fedora.
@@ -112,6 +133,17 @@ detect_system() {
 # commit (such as g403f9a6), and snapshot (a build time when the checkout
 # has uncommitted changes, else empty).
 read_version() {
+	snapshot=""
+	if ! is_checkout; then
+		# A tarball: upkg's own version, and the build time for a branch's.
+		base=$(sed -n 's/^VERSION=\([0-9.]*\).*/\1/p' "$ROOT/upkg")
+		count=""
+		commit=""
+		if [ -n "${UPKG_LOCAL_SNAPSHOT-}" ]; then
+			snapshot=d$(date +%Y%m%d%H%M%S)
+		fi
+		return
+	fi
 	described=$(git -C "$ROOT" describe --tags --long --match 'v[0-9]*' \
 		2>/dev/null)
 	if [ -n "$described" ]; then
@@ -126,7 +158,6 @@ read_version() {
 		count=$(git -C "$ROOT" rev-list --count HEAD)
 		commit=g$(git -C "$ROOT" rev-parse --short HEAD)
 	fi
-	snapshot=""
 	if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
 		snapshot=d$(date +%Y%m%d%H%M%S)
 	fi
@@ -136,6 +167,11 @@ read_version() {
 # Debian's 0.3.0+r1.gSHA, and RPM's 0.3.0^r1.gSHA, which sort after 0.3.0.
 # $1: separator after the release: ., +, or ^
 version_as() {
+	if [ -z "$count" ]; then
+		# A tarball: the release, or the release and the build time.
+		printf '%s%s\n' "$base" "${snapshot:+$1$snapshot}"
+		return
+	fi
 	printf '%s%sr%s.%s%s\n' "$base" "$1" "$count" "$commit" \
 		"${snapshot:+.$snapshot}"
 }
@@ -145,6 +181,12 @@ version_as() {
 # $1: directory; $2: version
 stage_source() {
 	mkdir -p "$1" || exit 2
+	if ! is_checkout; then
+		cp -R "$ROOT/." "$1" || exit 2
+		rm -rf "$1/dist"
+		sed "s/^VERSION=[0-9.]*/VERSION=$2/" "$ROOT/upkg" >"$1/upkg" || exit 2
+		return
+	fi
 	# File names in this repository have no newlines.
 	git -C "$ROOT" ls-files --cached --others --exclude-standard |
 		while IFS= read -r file; do
@@ -165,7 +207,6 @@ make_tarball() {
 
 # ---- Builds: each leaves the package in DIST and sets package to it -------
 build_arch() {
-	need makepkg
 	version=$(version_as .)
 	source="$work/upkg-$version"
 	stage_source "$source" "$version"
@@ -182,7 +223,6 @@ build_arch() {
 }
 
 build_void() {
-	need xbps-create xbps-rindex
 	version=$(version_as .)
 	source="$work/upkg-$version"
 	stage_source "$source" "$version"
@@ -198,7 +238,6 @@ build_void() {
 }
 
 build_debian() {
-	need dpkg-buildpackage dh
 	version=$(version_as +)
 	source="$work/upkg-$version"
 	stage_source "$source" "$version"
@@ -218,7 +257,6 @@ build_debian() {
 }
 
 build_fedora() {
-	need rpmbuild
 	version=$(version_as ^)
 	source="$work/upkg-$version"
 	stage_source "$source" "$version"
@@ -267,9 +305,11 @@ for arg; do
 done
 build_only=false
 dry_run=false
-while getopts ':bhn' opt; do
+test_only=false
+while getopts ':bhnt' opt; do
 	case $opt in
 	b) build_only=true ;;
+	t) test_only=true ;;
 	h)
 		usage
 		exit 0
@@ -301,9 +341,21 @@ openbsd)
 	exit 2
 	;;
 esac
-need git tar gzip
+missing=$(missing_tools "$system" | tr '\n' ',' | sed 's/,$//; s/,/, /g')
+if [ -n "$missing" ]; then
+	error "Missing to build the $system package: $missing"
+	exit 2
+fi
+[ "$test_only" = true ] && exit 0
 read_version
-info "Building upkg $(version_as .) for $system${snapshot:+, with uncommitted changes}."
+if [ -z "$snapshot" ]; then
+	note=""
+elif is_checkout; then
+	note=", with uncommitted changes"
+else
+	note=", from a branch"
+fi
+info "Building upkg $(version_as .) for $system$note."
 if [ "$dry_run" = true ]; then
 	printf 'Dry run: build_%s into %s\n' "$system" "$DIST"
 	[ "$build_only" = true ] || printf 'Dry run: install the package\n'

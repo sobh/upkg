@@ -4,10 +4,18 @@
 # Description:
 #   Install upkg, its catalog, man page, and zsh, bash, fish, and ksh
 #   completions.
-#   Run it from a checkout to install that checkout's files, or straight from
-#   the web to download them:
+#   Run it from a checkout to install that checkout, or straight from the
+#   web to download it:
 #
 #     curl -fsSL https://raw.githubusercontent.com/sobh/upkg/main/install.sh | sh
+#
+#   On Arch, Void, Debian, and Fedora, it builds this system's package and
+#   installs it with the package manager, through packaging/local.sh: the
+#   package makes the _upkg user and the cache, and has the systemd files
+#   where the system runs systemd. It installs the files instead with -F,
+#   -d, -p, or -u, on OpenBSD, and when the system lacks a build tool, which
+#   it names. A release's tarball builds that release; a branch's, its
+#   version and the build time.
 #
 #   Files go under PREFIX: bin/upkg, the catalog in share/upkg/packages (one
 #   file per package; packages no longer in the catalog are removed), the man
@@ -25,11 +33,12 @@
 #   "upkg catalog schedule on" turns the daily sync on.
 #
 # Usage:
-#   {{SCRIPT}} [-h] [-n] [-s] [-S] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]
+#   {{SCRIPT}} [-h] [-n] [-F] [-s] [-S] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]
 #
 # Options:
 #   -d DESTDIR Install into DESTDIR as if it were /, without root, for
 #              packaging: files go to DESTDIR/PREFIX/...
+#   -F         Install the files, not a package
 #   -h         Show this help message
 #   -n         Dry run: print the commands without running them
 #   -p PREFIX  Install under PREFIX (default: /usr/local)
@@ -66,7 +75,7 @@ usage() {
 		sed -n '2,/^$/s/^#[[:space:]]\{0,1\}//p' "$0" |
 			sed "s/{{SCRIPT}}/install.sh/g"
 	else
-		echo "Usage: install.sh [-h] [-n] [-s] [-S] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]"
+		echo "Usage: install.sh [-h] [-n] [-F] [-s] [-S] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]"
 	fi
 }
 
@@ -161,10 +170,11 @@ umask 022
 dry_run=false
 systemd=false
 system_setup=false
+files=false
 destdir=""
 prefix=/usr/local
 ref=main
-while getopts ':d:hnp:r:sSu' opt; do
+while getopts ':d:Fhnp:r:sSu' opt; do
 	case $opt in
 	d) destdir=$OPTARG ;;
 	h)
@@ -172,11 +182,18 @@ while getopts ':d:hnp:r:sSu' opt; do
 		exit 0
 		;;
 	n) dry_run=true ;;
-	p) prefix=$OPTARG ;;
+	F) files=true ;;
+	p)
+		prefix=$OPTARG
+		files=true
+		;;
 	r) ref=$OPTARG ;;
 	s) systemd=true ;;
 	S) system_setup=true ;;
-	u) prefix=$HOME/.local ;;
+	u)
+		prefix=$HOME/.local
+		files=true
+		;;
 	:)
 		error "Option -$OPTARG needs a value."
 		usage >&2
@@ -203,6 +220,7 @@ fi
 [ "$system_setup" = true ] && [ -d /run/systemd/system ] && systemd=true
 
 # ---- Source --------------------------
+downloaded=false
 # A checkout has upkg next to this script; otherwise download the tarball,
 # whose files are in one top directory, such as upkg-main/.
 source_dir=""
@@ -212,6 +230,7 @@ if [ -f "$0" ]; then
 		source_dir=$script_dir
 fi
 if [ -z "$source_dir" ]; then
+	downloaded=true
 	temp_dir=$(mktemp -d) || exit 2
 	trap 'rm -rf "$temp_dir"' EXIT
 	trap 'exit 2' HUP INT TERM
@@ -233,6 +252,39 @@ if [ -z "$source_dir" ]; then
 	fi
 else
 	info "Installing from $source_dir..."
+fi
+
+# ---- Package -------------------------
+# Build and install this system's package, unless files are asked for or
+# the system cannot build one; packaging (-d) installs files.
+[ -n "$destdir" ] && files=true
+if [ "$files" = false ]; then
+	local_build="$source_dir/packaging/local.sh"
+	if [ -f "$local_build" ] && missing=$(sh "$local_build" -t 2>&1); then
+		# A branch's tarball has no history to count commits in: its version
+		# takes the build time, so that it upgrades what is installed.
+		if [ "$downloaded" = true ]; then
+			case $ref in
+			v[0-9]*) ;;
+			*)
+				UPKG_LOCAL_SNAPSHOT=yes
+				export UPKG_LOCAL_SNAPSHOT
+				;;
+			esac
+		fi
+		if [ "$dry_run" = true ]; then
+			sh "$local_build" -n || exit 2
+		else
+			sh "$local_build" || exit 2
+		fi
+		info "Turn the daily catalog sync on with: upkg catalog schedule on"
+		exit 0
+	fi
+	if [ -f "$local_build" ]; then
+		info "Installing the files: ${missing#upkg local: error: }"
+	else
+		info "Installing the files: this version cannot build a package."
+	fi
 fi
 
 # ---- Install -------------------------

@@ -36,13 +36,19 @@ Or with the install script, on any of them:
 curl -fsSL https://raw.githubusercontent.com/sobh/upkg/main/install.sh | sh
 ```
 
-The script downloads the repository's tarball and installs `upkg`, the catalog,
-the man page, and zsh, bash, and fish completions under `/usr/local`, using
-`doas` or `sudo`. Pass options after `sh -s --`: `-u` installs under `~/.local`
-without root, `-p PREFIX` picks another prefix, `-r REF` a branch or tag,
-`-d DESTDIR` installs into a staging directory for packaging, `-S` sets the
-system up for the catalog sync (see below), `-s` installs the systemd files for
-packages, and `-n` prints the steps only.
+The script downloads the repository's tarball, and on Arch, Void, Debian, and
+Fedora builds this system's package from it and installs it with the package
+manager, so that the package makes the `_upkg` user and the cache. Elsewhere, or
+without the build tools (`makepkg` and `fakeroot`, `xbps-create`,
+`dpkg-buildpackage` and `debhelper`, or `rpmbuild` and `systemd-rpm-macros`),
+which it names, it installs `upkg`, the catalog, the man page, and zsh, bash,
+and fish completions under `/usr/local`, using `doas` or `sudo`. Pass options
+after `sh -s --`: `-F` installs the files even where it could build a package,
+`-u` installs them under `~/.local` without root, `-p PREFIX` under another
+prefix, `-r REF` picks a branch or tag, `-d DESTDIR` installs into a staging
+directory for packaging, `-S` sets the system up for the catalog sync (see
+below), `-s` installs the systemd files for packages, and `-n` prints the steps
+only.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sobh/upkg/main/install.sh | sh -s -- -u
