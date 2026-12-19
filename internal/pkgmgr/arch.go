@@ -87,10 +87,13 @@ var pacmanSearch = regexp.MustCompile(`^([^/ ]+)/(\S+) (\S+)`)
 
 // Search returns pacman's results, then the AUR's.
 func (b *arch) Search(term string) (Records, error) {
+	// The AUR is asked while pacman searches.
+	aurFound := make(chan []aurPackage, 1)
+	go func() { aurFound <- b.aur.Search(term) }()
 	out, err := query("pacman", "-Ss", term)
 	records := parsePacmanSearch(out)
 	installed := map[string]bool{}
-	found := b.aur.Search(term)
+	found := <-aurFound
 	if len(found) > 0 {
 		for _, name := range b.Installed() {
 			installed[name] = true
@@ -137,21 +140,20 @@ func parsePacmanSearch(out string) Records {
 // Info returns the repositories' packages from pacman, the others from the
 // AUR.
 func (b *arch) Info(names []string) (Records, error) {
-	var repo, others []string
+	// One pacman -Si for every name: those it does not know are the AUR's.
+	out, _ := quiet(append([]string{"pacman", "-Si", "--"}, names...)...)
+	records := parsePacmanInfo(out)
+	inRepo := map[string]bool{}
+	for _, r := range records {
+		inRepo[r[0]] = true
+	}
+	var others []string
 	for _, name := range names {
-		if b.Has(name) {
-			repo = append(repo, name)
-		} else {
+		if !inRepo[name] {
 			others = append(others, name)
 		}
 	}
-	var records Records
 	var failed error
-	if len(repo) > 0 {
-		out, err := query(append([]string{"pacman", "-Si"}, repo...)...)
-		records = parsePacmanInfo(out)
-		failed = err
-	}
 	if len(others) > 0 {
 		found := map[string]bool{}
 		for _, p := range b.aur.Info(others) {
@@ -301,35 +303,100 @@ func (b *arch) aurNames() []string {
 
 // Upgradable returns pacman -Qu's packages and the AUR packages whose
 // version in the AUR's dump, kept by catalog sync, is newer.
-func (b *arch) Upgradable() []string {
+func (b *arch) Upgradable() []string { return b.UpgradableOf(nil) }
+
+// UpgradableOf is Upgradable for some names, or all of them for nil. For
+// names, pacman reads its sync databases once: -Q gives the installed
+// versions from the local database, -Si the repositories', and the names
+// -Si does not know are foreign, compared with the AUR's dump.
+func (b *arch) UpgradableOf(names []string) []string {
+	if names == nil {
+		return b.upgradableAll()
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	local, _ := quiet(append([]string{"pacman", "-Q", "--"}, names...)...)
+	installed := map[string]string{}
+	var targets []string
+	for _, line := range lines(local) {
+		if f := strings.Fields(line); len(f) >= 2 {
+			installed[f[0]] = f[1]
+			targets = append(targets, f[0])
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	sync, _ := quiet(append([]string{"pacman", "-Si", "--"}, targets...)...)
+	var upgradable []string
+	foreign := map[string]string{}
+	for name, version := range installed {
+		foreign[name] = version
+	}
+	for _, r := range parsePacmanInfo(sync) {
+		version, ok := installed[r[0]]
+		if !ok {
+			continue
+		}
+		delete(foreign, r[0])
+		if r[1] != version && newer(version, r[1], b.env) {
+			upgradable = append(upgradable, r[0])
+		}
+	}
+	return append(upgradable, b.aurUpgradable(foreign)...)
+}
+
+// upgradableAll returns every upgradable package.
+func (b *arch) upgradableAll() []string {
 	out, _ := quiet("pacman", "-Qu")
-	var names []string
+	var upgradable []string
 	for _, line := range lines(out) {
-		names = append(names, strings.Fields(line)[0])
+		upgradable = append(upgradable, strings.Fields(line)[0])
 	}
-	latest := map[string]string{}
-	if dump, err := os.ReadFile(filepath.Join(b.env.Cache, "popularity", "aur.tsv")); err == nil {
-		for _, line := range lines(string(dump)) {
-			if f := strings.Split(line, "\t"); len(f) >= 4 {
-				latest[f[0]] = f[3]
-			}
+	foreign, _ := quiet("pacman", "-Qm")
+	installed := map[string]string{}
+	for _, line := range lines(foreign) {
+		if f := strings.Fields(line); len(f) >= 2 {
+			installed[f[0]] = f[1]
 		}
 	}
-	if len(latest) > 0 {
-		if _, err := b.env.LookPath("vercmp"); err == nil {
-			foreign, _ := quiet("pacman", "-Qm")
-			for _, line := range lines(foreign) {
-				f := strings.Fields(line)
-				if len(f) < 2 || latest[f[0]] == "" || latest[f[0]] == f[1] {
-					continue
-				}
-				if order, ok := quiet("vercmp", f[1], latest[f[0]]); ok && strings.HasPrefix(strings.TrimSpace(order), "-") {
-					names = append(names, f[0])
-				}
-			}
+	return append(upgradable, b.aurUpgradable(installed)...)
+}
+
+// aurUpgradable returns the foreign packages, by their installed versions,
+// that have a newer version in the AUR's dump, kept by catalog sync.
+func (b *arch) aurUpgradable(installed map[string]string) []string {
+	if len(installed) == 0 {
+		return nil
+	}
+	dump, err := os.ReadFile(filepath.Join(b.env.Cache, "popularity", "aur.tsv"))
+	if err != nil {
+		return nil
+	}
+	var upgradable []string
+	for _, line := range lines(string(dump)) {
+		name, rest, _ := strings.Cut(line, "\t")
+		version, ok := installed[name]
+		if !ok {
+			continue
+		}
+		f := strings.Split(rest, "\t")
+		if len(f) >= 3 && f[2] != "" && f[2] != version && newer(version, f[2], b.env) {
+			upgradable = append(upgradable, name)
 		}
 	}
-	return names
+	return upgradable
+}
+
+// newer reports whether version latest is newer than installed, by
+// pacman's vercmp.
+func newer(installed, latest string, env Env) bool {
+	if _, err := env.LookPath("vercmp"); err != nil {
+		return false
+	}
+	order, ok := quiet("vercmp", installed, latest)
+	return ok && strings.HasPrefix(strings.TrimSpace(order), "-")
 }
 
 func (b *arch) Has(name string) bool {

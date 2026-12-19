@@ -62,7 +62,8 @@ type app struct {
 	pm             pkgmgr.Backend      // the package manager, once asked for
 	cat            *output.Table       // the catalog, once loaded
 	catalogLoaded  bool                // whether the catalog was loaded
-	popularity     map[string][]string // the popularity index, once read
+	popularity     map[string][]string // the popularity index's lines read so far
+	indexed        map[string]bool     // the names looked for in the index
 	repologyClient *repology.Client    // Repology, once asked
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -425,7 +426,7 @@ func (a *app) query(command string, names []string) int {
 		return a.show(output.Table{Fields: filesFields, Rows: pad(records, 2)}, false, a.opts.columns, err)
 	}
 	records, err := b.Version(names)
-	index := a.index()
+	index := a.index(recordNames(records))
 	rows := make([][]string, len(records))
 	for i, record := range records {
 		// The index's fields after the name: arch_installs, debian_installs,
@@ -502,17 +503,53 @@ var plainTerm = regexp.MustCompile(`^[A-Za-z0-9@._+-]{2,}$`)
 
 // index returns the popularity index, which catalog sync keeps: each
 // package's fields after its name.
-func (a *app) index() map[string][]string {
+// recordNames returns the records' first fields: their package names.
+func recordNames(records pkgmgr.Records) []string {
+	names := make([]string, len(records))
+	for i, record := range records {
+		names[i] = record[0]
+	}
+	return names
+}
+
+// index returns the popularity index's fields of names, after the name:
+// arch_installs, debian_installs, aur_votes, aur_popularity, stars, rank,
+// outdated, homepage, source, and page.
+func (a *app) index(names []string) map[string][]string {
 	if a.popularity == nil {
 		a.popularity = map[string][]string{}
-		cache := a.settings.Or("UPKG_CACHE", defaultCache)
-		if data, err := os.ReadFile(filepath.Join(cache, "popularity", "index.tsv")); err == nil {
-			for _, line := range strings.Split(string(data), "\n") {
-				if f := strings.Split(line, "\t"); len(f) > 1 {
-					a.popularity[f[0]] = f[1:]
-				}
-			}
+		a.indexed = map[string]bool{}
+	}
+	// Only the lines of names not looked for yet are split: the index has
+	// every package of the system, and most commands need a few.
+	wanted := map[string]bool{}
+	for _, name := range names {
+		if !a.indexed[name] {
+			wanted[name] = true
+			a.indexed[name] = true
 		}
+	}
+	if len(wanted) == 0 {
+		return a.popularity
+	}
+	cache := a.settings.Or("UPKG_CACHE", defaultCache)
+	data, err := os.ReadFile(filepath.Join(cache, "popularity", "index.tsv"))
+	if err != nil {
+		return a.popularity
+	}
+	for len(data) > 0 {
+		line := data
+		if end := bytes.IndexByte(data, '\n'); end >= 0 {
+			line, data = data[:end], data[end+1:]
+		} else {
+			data = nil
+		}
+		tab := bytes.IndexByte(line, '\t')
+		if tab < 0 || !wanted[string(line[:tab])] {
+			continue
+		}
+		f := strings.Split(string(line), "\t")
+		a.popularity[f[0]] = f[1:]
 	}
 	return a.popularity
 }
@@ -535,7 +572,7 @@ func (a *app) addPopularity(records pkgmgr.Records, fields int, withCatalog bool
 			}
 		}
 	}
-	index := a.index()
+	index := a.index(recordNames(records))
 	value := func(f []string, i int) string {
 		if i < len(f) {
 			return f[i]
@@ -613,8 +650,21 @@ func (a *app) addUpdates(fields []string, rows [][]string, onlyInstalled bool) {
 	if outdated < 0 {
 		return
 	}
+	// Only the rows' packages, where the backend can ask about some.
+	var found []string
+	if b, ok := a.backend().(interface{ UpgradableOf([]string) []string }); ok {
+		names := []string{}
+		for _, row := range rows {
+			if !onlyInstalled || installed < 0 || row[installed] == "yes" {
+				names = append(names, row[0])
+			}
+		}
+		found = b.UpgradableOf(names)
+	} else {
+		found = a.backend().Upgradable()
+	}
 	upgradable := map[string]bool{}
-	for _, name := range a.backend().Upgradable() {
+	for _, name := range found {
 		upgradable[name] = true
 	}
 	for _, row := range rows {

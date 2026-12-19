@@ -45,9 +45,18 @@ func (a *app) addLinks(t output.Table) output.Table {
 		return t
 	}
 	key, lookupKey, repository := -1, -1, -1
+	catalogRows := false
+	for _, name := range t.Fields {
+		catalogRows = catalogRows || name == "id"
+	}
 	for i, name := range t.Fields {
 		switch name {
 		case "name", "package":
+			// A catalog row's name is its display name, not a package's:
+			// its links come from the catalog.
+			if catalogRows {
+				continue
+			}
 			if lookupKey < 0 {
 				lookupKey = i
 			}
@@ -78,7 +87,7 @@ func (a *app) addLinks(t output.Table) output.Table {
 				names = append(names, name)
 			}
 		}
-		index := a.index()
+		index := a.index(names)
 		for _, name := range names {
 			f, ok := index[name]
 			if !ok {
