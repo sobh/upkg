@@ -1,39 +1,75 @@
-# bash completion for upkg: commands, catalog ids, and group names.
+# bash completion for upkg: every command and option, catalog ids, the
+# system's package names (installable or installed, as the command needs),
+# group names, and catalog columns.
 
 _upkg() {
 	local cur=${COMP_WORDS[COMP_CWORD]}
-	local commands="install remove update search info files owner version prune autoremove group catalog help"
+	local prev=${COMP_WORDS[COMP_CWORD - 1]}
 	local -a words=()
 	local i
-	# The words before the cursor, without options.
+	# The words before the cursor, without options and their values.
 	for ((i = 1; i < COMP_CWORD; i++)); do
-		[[ ${COMP_WORDS[i]} == -* ]] || words+=("${COMP_WORDS[i]}")
+		case ${COMP_WORDS[i]} in
+		-s | -k | -j) ((i++)) ;;
+		-*) ;;
+		*) words+=("${COMP_WORDS[i]}") ;;
+		esac
 	done
+
+	# Values of options.
+	case $prev in
+	-s)
+		mapfile -t COMPREPLY < <(compgen -W "arch aur void debian fedora openbsd" -- "$cur")
+		return
+		;;
+	-k)
+		mapfile -t COMPREPLY < <(compgen -W "0 1 2 3" -- "$cur")
+		return
+		;;
+	-j)
+		mapfile -t COMPREPLY < <(compgen -W "1 2 4 8 16" -- "$cur")
+		return
+		;;
+	esac
 
 	if ((${#words[@]} == 0)); then
 		if [[ $cur == -* ]]; then
-			mapfile -t COMPREPLY < <(compgen -W "-h -n" -- "$cur")
+			mapfile -t COMPREPLY < <(compgen -W "-h -n -V" -- "$cur")
 		else
-			mapfile -t COMPREPLY < <(compgen -W "$commands" -- "$cur")
+			mapfile -t COMPREPLY < <(compgen -W "install remove update search
+				info files owner version names prune autoremove group catalog
+				help" -- "$cur")
 		fi
 		return
 	fi
 
 	case ${words[0]} in
-	ins* | r* | inf* | f* | v*)
-		mapfile -t COMPREPLY < <(compgen -W "$(upkg catalog ids 2>/dev/null)" -- "$cur")
+	ins* | inf* | s*)
+		mapfile -t COMPREPLY < <({
+			upkg catalog ids "$cur"
+			upkg names "$cur"
+		} 2>/dev/null | sort -u)
+		;;
+	r* | f* | v*)
+		mapfile -t COMPREPLY < <({
+			upkg catalog ids "$cur"
+			upkg names -i "$cur"
+		} 2>/dev/null | sort -u)
 		;;
 	o*)
-		mapfile -t COMPREPLY < <(compgen -c -f -- "$cur")
+		mapfile -t COMPREPLY < <(compgen -c -f -- "$cur" | sort -u)
+		;;
+	n*)
+		[[ $cur == -* ]] && mapfile -t COMPREPLY < <(compgen -W "-i" -- "$cur")
 		;;
 	p*)
-		mapfile -t COMPREPLY < <(compgen -W "-a -k -u" -- "$cur")
+		[[ $cur == -* ]] && mapfile -t COMPREPLY < <(compgen -W "-a -k -u" -- "$cur")
 		;;
 	g*)
 		if ((${#words[@]} == 1)); then
 			mapfile -t COMPREPLY < <(compgen -W "install list show" -- "$cur")
-		elif [[ ${COMP_WORDS[COMP_CWORD - 1]} == -s ]]; then
-			mapfile -t COMPREPLY < <(compgen -W "arch aur void debian fedora openbsd" -- "$cur")
+		elif [[ $cur == -* && ${words[1]} == l* ]]; then
+			mapfile -t COMPREPLY < <(compgen -W "-s" -- "$cur")
 		else
 			mapfile -t COMPREPLY < <(compgen -W "$(upkg group 2>/dev/null)" -- "$cur")
 		fi
@@ -41,13 +77,26 @@ _upkg() {
 	c*)
 		if ((${#words[@]} == 1)); then
 			mapfile -t COMPREPLY < <(compgen -W "show search ids check update clean" -- "$cur")
-		else
-			case ${words[1]} in
-			sh*) mapfile -t COMPREPLY < <(compgen -W "$(upkg catalog ids 2>/dev/null)" -- "$cur") ;;
-			u*) mapfile -t COMPREPLY < <(compgen -d -- "$cur") ;;
-			cl*) mapfile -t COMPREPLY < <(compgen -W "-a" -- "$cur") ;;
-			esac
+			return
 		fi
+		case ${words[1]} in
+		sh*)
+			mapfile -t COMPREPLY < <(upkg catalog ids "$cur" 2>/dev/null)
+			;;
+		i*)
+			[[ $cur == -* ]] && mapfile -t COMPREPLY < <(compgen -W "-d" -- "$cur")
+			;;
+		u*)
+			if [[ $cur == -* ]]; then
+				mapfile -t COMPREPLY < <(compgen -W "-f -j" -- "$cur")
+			else
+				mapfile -t COMPREPLY < <(compgen -d -- "$cur")
+			fi
+			;;
+		cl*)
+			[[ $cur == -* ]] && mapfile -t COMPREPLY < <(compgen -W "-a" -- "$cur")
+			;;
+		esac
 		;;
 	esac
 }

@@ -105,6 +105,7 @@ share/upkg/packages/zsh-autosuggestions
 share/upkg/packages/zsh-completions
 share/upkg/packages/zsh-doc
 share/upkg/packages/zsh-syntax-highlighting
+share/upkg/upkg.ksh
 share/zsh/
 share/zsh/site-functions/
 share/zsh/site-functions/_upkg

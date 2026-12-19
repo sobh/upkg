@@ -1,10 +1,24 @@
-# fish completion for upkg: commands, catalog ids, and group names.
+# fish completion for upkg: every command and option, catalog ids with their
+# descriptions, the system's package names (installable or installed, as the
+# command needs), group names, and catalog columns.
 
-# The words before the cursor, without the command name and options.
+# The words before the cursor, without the command name, options, and the
+# values of -s, -k, and -j.
 function __upkg_words
     set -l tokens (commandline -opc)
+    set -l skip 0
     for token in $tokens[2..-1]
-        string match -q -- '-*' $token; or echo $token
+        if test $skip -eq 1
+            set skip 0
+            continue
+        end
+        switch $token
+            case -s -k -j
+                set skip 1
+            case '-*'
+            case '*'
+                echo $token
+        end
     end
 end
 
@@ -14,16 +28,29 @@ function __upkg_count
     test (count $words) -eq $argv[1]
 end
 
-# True when the word at the first argument's position is one of the others.
+# True when the word at the first argument's position starts like one of
+# the others, as upkg's short commands do: "ins" is install.
 function __upkg_word
     set -l words (__upkg_words)
     set -l position $argv[1]
-    test (count $words) -ge $position; and contains -- $words[$position] $argv[2..-1]
+    test (count $words) -ge $position; or return 1
+    for name in $argv[2..-1]
+        string match -q -- "$words[$position]*" $name; and return 0
+    end
+    return 1
+end
+
+# Catalog ids with descriptions, and the system's package names.
+function __upkg_packages
+    set -l word (commandline -ct)
+    upkg catalog ids -d $word 2>/dev/null
+    upkg names $argv $word 2>/dev/null
 end
 
 complete -c upkg -f
-complete -c upkg -s h -d 'Show the help'
-complete -c upkg -s n -d 'Dry run: print the commands that change the system'
+complete -c upkg -n '__upkg_count 0' -s h -d 'Show the help'
+complete -c upkg -n '__upkg_count 0' -s n -d 'Dry run: print the commands that change the system'
+complete -c upkg -n '__upkg_count 0' -s V -d 'Print the version'
 
 set -l top '__upkg_count 0'
 complete -c upkg -n $top -a install -d 'Install packages'
@@ -34,33 +61,45 @@ complete -c upkg -n $top -a info -d 'Describe packages'
 complete -c upkg -n $top -a files -d 'List the files of installed packages'
 complete -c upkg -n $top -a owner -d 'Print the package that owns a file or command'
 complete -c upkg -n $top -a version -d 'Print the versions of installed packages'
+complete -c upkg -n $top -a names -d 'Print package names, for completion'
 complete -c upkg -n $top -a prune -d 'Remove downloaded packages from the package cache'
 complete -c upkg -n $top -a autoremove -d 'Remove dependencies nothing needs any more'
 complete -c upkg -n $top -a group -d 'List, show, or install groups'
-complete -c upkg -n $top -a catalog -d 'Show, search, check, or update the catalog'
+complete -c upkg -n $top -a catalog -d 'Show, search, check, update, or clean the catalog'
 complete -c upkg -n $top -a help -d 'Show the help'
 
-complete -c upkg -n '__upkg_word 1 install remove info files version' \
-    -a '(upkg catalog ids 2>/dev/null)'
-complete -c upkg -n '__upkg_word 1 owner' -F
+# Packages: installable for install, info, and search; installed for remove,
+# files, and version.
+complete -c upkg -n '__upkg_word 1 install info search' -a '(__upkg_packages)'
+complete -c upkg -n '__upkg_word 1 remove files version' -a '(__upkg_packages -i)'
+complete -c upkg -n '__upkg_word 1 owner' -F -a '(__fish_complete_command)'
+complete -c upkg -n '__upkg_word 1 names' -s i -d 'Installed packages only'
+complete -c upkg -n '__upkg_word 1 prune' -s a -d 'Remove every cached package'
+complete -c upkg -n '__upkg_word 1 prune' -s k -x -a '0 1 2 3' -d 'On Arch, versions of each package to keep'
+complete -c upkg -n '__upkg_word 1 prune' -s u -d 'On Arch, remove only uninstalled packages'
 
-complete -c upkg -n '__upkg_word 1 group; and __upkg_count 1' -a install -d 'Install the packages of groups'
-complete -c upkg -n '__upkg_word 1 group; and __upkg_count 1' -a list -d 'Print the package names of groups'
-complete -c upkg -n '__upkg_word 1 group; and __upkg_count 1' -a show -d 'Print the catalog rows of groups'
+# Groups.
+set -l group '__upkg_word 1 group; and __upkg_count 1'
+complete -c upkg -n $group -a install -d 'Install the packages of groups'
+complete -c upkg -n $group -a list -d 'Print the package names of groups'
+complete -c upkg -n $group -a show -d 'Print the catalog rows of groups'
 complete -c upkg -n '__upkg_word 1 group; and __upkg_word 2 install list show' \
     -a '(upkg group 2>/dev/null)'
 complete -c upkg -n '__upkg_word 1 group; and __upkg_word 2 list' -s s -x \
-    -a 'arch aur void debian fedora openbsd' -d 'Column'
+    -a 'arch aur void debian fedora openbsd' -d 'The column to print'
 
-complete -c upkg -n '__upkg_word 1 catalog; and __upkg_count 1' -a show -d 'Print catalog rows'
-complete -c upkg -n '__upkg_word 1 catalog; and __upkg_count 1' -a search -d 'Print the ids matching a term'
-complete -c upkg -n '__upkg_word 1 catalog; and __upkg_count 1' -a ids -d 'Print every id'
-complete -c upkg -n '__upkg_word 1 catalog; and __upkg_count 1' -a check -d 'Check the package files'
-complete -c upkg -n '__upkg_word 1 catalog; and __upkg_count 1' -a update -d 'Fill the details of package files'
-complete -c upkg -n '__upkg_word 1 catalog; and __upkg_word 2 show' -a '(upkg catalog ids 2>/dev/null)'
+# The catalog.
+set -l catalog '__upkg_word 1 catalog; and __upkg_count 1'
+complete -c upkg -n $catalog -a show -d 'Print catalog rows'
+complete -c upkg -n $catalog -a search -d 'Print the ids matching a term'
+complete -c upkg -n $catalog -a ids -d 'Print the ids'
+complete -c upkg -n $catalog -a check -d 'Check the package files'
+complete -c upkg -n $catalog -a update -d 'Fill the details of package files'
+complete -c upkg -n $catalog -a clean -d 'Remove expired entries from the cache'
+complete -c upkg -n '__upkg_word 1 catalog; and __upkg_word 2 show' \
+    -a '(upkg catalog ids -d (commandline -ct) 2>/dev/null)'
+complete -c upkg -n '__upkg_word 1 catalog; and __upkg_word 2 ids' -s d -d 'With each description'
+complete -c upkg -n '__upkg_word 1 catalog; and __upkg_word 2 update' -s f -d 'Overwrite fields that have a value'
+complete -c upkg -n '__upkg_word 1 catalog; and __upkg_word 2 update' -s j -x -a '1 2 4 8 16' -d 'Packages to fetch at once'
 complete -c upkg -n '__upkg_word 1 catalog; and __upkg_word 2 update' -a '(__fish_complete_directories)'
-complete -c upkg -n '__upkg_word 1 catalog; and __upkg_count 1' -a clean -d 'Remove expired Repology answers'
-complete -c upkg -n '__upkg_word 1 catalog; and __upkg_word 2 clean' -s a -d 'Remove every answer'
-complete -c upkg -n '__upkg_word 1 prune' -s a -d 'Remove every cached package'
-complete -c upkg -n '__upkg_word 1 prune' -s k -x -d 'On Arch, versions of each package to keep'
-complete -c upkg -n '__upkg_word 1 prune' -s u -d 'On Arch, remove only uninstalled packages'
+complete -c upkg -n '__upkg_word 1 catalog; and __upkg_word 2 clean' -s a -d 'Remove the whole cache'

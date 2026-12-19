@@ -11,6 +11,7 @@ optdepends=(
 	'curl: Repology lookups and catalog update'
 	'jq: Repology lookups and catalog update'
 	'yay: installing AUR packages'
+	'paru: installing AUR packages'
 	'pacman-contrib: prune keeping package versions'
 	'expac: catalog update'
 	'github-cli: catalog update for GitHub repositories'

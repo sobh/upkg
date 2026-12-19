@@ -60,7 +60,12 @@ unless run as root.
 .It Cm install Ar package ...
 Install packages.
 On Arch Linux, packages with only an AUR name are installed with
-.Xr yay 8 .
+.Xr yay 8
+or
+.Xr paru 8 ,
+or the helper
+.Ev UPKG_AUR_HELPER
+names.
 .It Cm remove Ar package ...
 Remove packages, and the dependencies they alone needed.
 .It Cm update
@@ -78,6 +83,16 @@ or the command named
 .Ar file .
 .It Cm version Ar package ...
 Print the versions of installed packages.
+.It Cm names Oo Fl i Oc Op Ar prefix
+Print the names of the packages this system's package manager can install,
+or with
+.Fl i
+the installed ones, all or those starting with
+.Ar prefix .
+On Arch Linux, the installable ones include the AUR's.
+The installable names are cached for a day in
+.Pa ~/.cache/upkg/names/ .
+The shell completions use it for package arguments.
 .It Cm prune Oo Fl a Oc Oo Fl k Ar versions Oc Op Fl u
 Remove downloaded packages from the package cache: the outdated ones, or
 with
@@ -152,16 +167,20 @@ Print catalog rows with aligned columns, all of them by default.
 .It Cm catalog search Ar term
 Print the ids whose id, name, description, category, or tags contain
 .Ar term .
-.It Cm catalog ids Op Ar prefix
+.It Cm catalog ids Oo Fl d Oc Op Ar prefix
 Print every id, or those starting with
-.Ar prefix .
+.Ar prefix ;
+with
+.Fl d ,
+each with its description after a tab.
 .It Cm catalog check
 Check the package files for bad ids, unknown or repeated fields, and lines
 that are not
 .Ql field: value .
 .It Cm catalog clean Op Fl a
 Remove the expired Repology answers from the cache, those older than a week,
-and the leftovers of interrupted downloads, then print the cache's size.
+the package name lists older than a day, and the leftovers of interrupted
+downloads, then print the cache's size.
 With
 .Fl a ,
 remove every answer, so the next lookups ask Repology again.
@@ -301,6 +320,12 @@ and send the names asked for to repology.org.
 .Bl -tag -width UPKG_CATALOG
 .It Ev UPKG_CATALOG
 The shared catalog's directory.
+.It Ev UPKG_AUR_HELPER
+The AUR helper on Arch Linux:
+.Cm yay
+or
+.Cm paru .
+By default, the first installed of the two.
 .It Ev UPKG_GROUPS
 The groups directory.
 .It Ev UPKG_REPOLOGY
@@ -335,6 +360,14 @@ Your own package files.
 Your groups.
 .It Pa ~/.cache/upkg/repology/
 Repology's answers, kept for a week.
+.It Pa ~/.cache/upkg/names/
+The installable package names, kept for a day.
+.It Pa /usr/local/share/upkg/upkg.ksh
+Completion for
+.Ox Ns 's
+.Xr ksh 1 ;
+load it from
+.Pa ~/.kshrc .
 .El
 .Sh EXIT STATUS
 .Bl -tag -width Ds -compact

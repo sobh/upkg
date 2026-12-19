@@ -6,13 +6,13 @@ details such as its description, category, tags, url, repository, language,
 license, size, and lines of code. Groups are lists of catalog ids you install
 together, so one list sets up the same software everywhere.
 
-| System                                   | Package manager   | Catalog field  |
-| ---------------------------------------- | ----------------- | -------------- |
-| Arch Linux                               | pacman, yay (AUR) | `arch`, `aur`  |
-| Void Linux                               | xbps              | `void`         |
-| Debian and derivatives (Ubuntu, Mint, …) | apt               | `debian`       |
-| Fedora and relatives (RHEL, Rocky, …)    | dnf               | `fedora`       |
-| OpenBSD                                  | pkg_add           | `openbsd`      |
+| System                                   | Package manager           | Catalog field |
+| ---------------------------------------- | ------------------------- | ------------- |
+| Arch Linux                               | pacman, yay or paru (AUR) | `arch`, `aur` |
+| Void Linux                               | xbps                      | `void`        |
+| Debian and derivatives (Ubuntu, Mint, …) | apt                       | `debian`      |
+| Fedora and relatives (RHEL, Rocky, …)    | dnf                       | `fedora`      |
+| OpenBSD                                  | pkg_add                   | `openbsd`     |
 
 `upkg` finds the system from its package manager; set `UPKG_SYSTEM` to act for
 another, for example to list another system's names.
@@ -23,7 +23,7 @@ From your system's packages:
 
 | System                 | Install                                                                                   |
 | ---------------------- | ----------------------------------------------------------------------------------------- |
-| Arch Linux             | From the AUR: `yay -S upkg`, or `upkg-git` for the development version                    |
+| Arch Linux             | From the AUR: `yay -S upkg` or `paru -S upkg`, or `upkg-git` for the development version  |
 | Fedora and relatives   | `dnf copr enable msobh/upkg && dnf install upkg`                                          |
 | Debian and derivatives | `apt install ./upkg_VERSION_all.deb`, from the latest release                             |
 | Void Linux             | `xbps-rindex -a upkg-*.xbps && xbps-install --repository=. upkg`, from the latest release |
@@ -83,9 +83,10 @@ only those of uninstalled packages. On OpenBSD, packages are kept only in
 `PKG_CACHE`, when it is set. `upkg autoremove` removes the packages installed as
 dependencies that nothing needs any more; on Arch, those `pacman -Qdtq` lists.
 
-On Arch, catalog ids with only an AUR name are installed with yay. Commands that
-change the system run through `doas` or `sudo`, unless you are root, and `-n`
-prints them without running them:
+On Arch, catalog ids with only an AUR name are installed with yay or paru,
+whichever is installed, yay first; set `UPKG_AUR_HELPER` to pick one. Commands
+that change the system run through `doas` or `sudo`, unless you are root, and
+`-n` prints them without running them:
 
 ```sh
 upkg -n install neovim
@@ -249,9 +250,23 @@ system to add its details.
 
 ## ⌨️ Completion and manual
 
-The install script adds completion for zsh, bash, and fish: commands, catalog
-ids for package arguments, and group names. `man upkg` covers every command;
-`upkg -h` prints a summary.
+The install script adds completion for zsh, bash, fish, and OpenBSD's ksh. In
+zsh, bash, and fish it completes every command and option, the values of `-s`,
+`-k`, and `-j`, group names, catalog ids (with their descriptions in zsh and
+fish), and the system's own package names: the ones it can install for
+`install`, `info`, and `search`, with the AUR's on Arch, and the installed ones
+for `remove`, `files`, and `version`. `owner` completes commands and files.
+
+The package names come from `upkg names [-i] PREFIX`. The installable ones are
+cached for a day in `~/.cache/upkg/names/`, so completing is quick on every
+system: from `pacman -Slq` and the AUR's package list, `xbps-query`,
+`apt-cache pkgnames`, `dnf repoquery`, or the OpenBSD mirror's `index.txt`. The
+installed ones are asked for each time.
+
+OpenBSD's ksh completes from fixed lists, read when its file is loaded: add
+`. /usr/local/share/upkg/upkg.ksh` to `~/.kshrc`. It completes commands,
+subcommands, groups, catalog ids, and installed packages; load it again to
+refresh them. `man upkg` covers every command; `upkg -h` prints a summary.
 
 ## 📦 Packaging and releases
 

@@ -1,0 +1,17 @@
+# ksh completion for upkg, for OpenBSD's ksh (and oksh), which completes the
+# Nth argument from the array complete_upkg_N. Load it from ~/.kshrc:
+#
+#   . /usr/local/share/upkg/upkg.ksh
+#
+# The lists are read when the file is loaded: commands, subcommands, catalog
+# ids, installed packages, and groups. Load it again to refresh them.
+
+set -A complete_upkg_1 -- install remove update search info files owner \
+	version names prune autoremove group catalog help
+
+set -A complete_upkg_2 -- install list show search ids check update clean \
+	$(upkg group 2>/dev/null) $(upkg catalog ids 2>/dev/null) \
+	$(upkg names -i 2>/dev/null)
+
+set -A complete_upkg_3 -- $(upkg group 2>/dev/null) \
+	$(upkg catalog ids 2>/dev/null) $(upkg names -i 2>/dev/null)

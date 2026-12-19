@@ -1,9 +1,50 @@
 #compdef upkg
-# zsh completion for upkg: commands, catalog ids, and group names.
+# zsh completion for upkg: every command and option, catalog ids with their
+# descriptions, the system's package names (installable or installed, as the
+# command needs), group names, and catalog columns.
+
+# Catalog ids starting with the word, with their descriptions.
+_upkg_ids() {
+	local -a ids
+	ids=(${(f)"$(upkg catalog ids -d "$PREFIX" 2>/dev/null |
+		sed 's/:/\\:/g; s/	/:/')"})
+	_describe -t catalog-ids 'catalog package' ids
+}
+
+# The system's package names starting with the word: those it can install,
+# or the installed ones. _alternative passes compadd options as arguments.
+_upkg_available() {
+	local -a names
+	names=(${(f)"$(upkg names "$PREFIX" 2>/dev/null)"})
+	compadd "$@" -a names
+}
+
+_upkg_installed() {
+	local -a names
+	names=(${(f)"$(upkg names -i "$PREFIX" 2>/dev/null)"})
+	compadd "$@" -a names
+}
+
+# Packages: catalog ids, then the system's names.
+# $1: available or installed
+_upkg_packages() {
+	_alternative \
+		'catalog-ids:catalog package:_upkg_ids' \
+		"packages:package:_upkg_$1"
+}
+
+_upkg_groups() {
+	local -a groups expl
+	groups=(${(f)"$(upkg group 2>/dev/null)"})
+	_wanted groups expl 'group' compadd -a groups
+}
 
 _upkg() {
-	local -a commands group_commands catalog_commands
-	commands=(
+	local curcontext=$curcontext state line ret=1
+	# Not named "commands": that would hide zsh's own hash of commands, which
+	# owner completes from.
+	local -a upkg_commands upkg_group_commands upkg_catalog_commands
+	upkg_commands=(
 		'install:install packages'
 		'remove:remove packages and their unneeded dependencies'
 		'update:sync the package lists and upgrade everything'
@@ -12,79 +53,116 @@ _upkg() {
 		'files:list the files of installed packages'
 		'owner:print the package that owns a file or command'
 		'version:print the versions of installed packages'
+		'names:print package names, for completion'
 		'prune:remove downloaded packages from the package cache'
 		'autoremove:remove dependencies nothing needs any more'
 		'group:list, show, or install groups'
-		'catalog:show, search, check, or update the catalog'
+		'catalog:show, search, check, update, or clean the catalog'
 		'help:show the help'
 	)
-	group_commands=(
+	upkg_group_commands=(
 		'install:install the packages of groups'
 		'list:print the package names of groups'
 		'show:print the catalog rows of groups'
 	)
-	catalog_commands=(
+	upkg_catalog_commands=(
 		'show:print catalog rows'
 		'search:print the ids matching a term'
-		'ids:print every id'
+		'ids:print the ids'
 		'check:check the package files'
 		'update:fill the details of a directory of package files'
-		'clean:remove expired Repology answers from the cache'
+		'clean:remove expired entries from the cache'
 	)
 
 	_arguments -C \
-		'-h[show the help]' \
+		'(- *)-h[show the help]' \
+		'(- *)-V[print the version]' \
 		'-n[dry run: print the commands that change the system]' \
 		'1:command:->command' \
-		'*::argument:->argument'
+		'*::argument:->argument' && ret=0
 
 	case $state in
 	command)
-		_describe -t commands 'upkg command' commands
+		_describe -t commands 'upkg command' upkg_commands && ret=0
 		;;
 	argument)
+		curcontext="${curcontext%:*:*}:upkg-$words[1]:"
 		case $words[1] in
-		ins* | r* | inf* | f* | v*)
-			_upkg_ids
+		ins* | inf* | s*)
+			_upkg_packages available && ret=0
+			;;
+		r* | f* | v*)
+			_upkg_packages installed && ret=0
+			;;
+		o*)
+			_alternative 'commands:command:_path_commands' \
+				'files:file:_files' && ret=0
+			;;
+		n*)
+			_arguments '-i[installed packages only]' '1:prefix:' && ret=0
 			;;
 		p*)
 			_arguments \
-				'-a[remove every cached package]' \
-				'-k[on Arch, versions of each package to keep]:versions:' \
-				'-u[on Arch, remove only uninstalled packages]'
+				'(-k -u)-a[remove every cached package]' \
+				'(-a)-k[on Arch, versions of each package to keep]:versions:(0 1 2 3)' \
+				'(-a)-u[on Arch, remove only uninstalled packages]' && ret=0
 			;;
-		o*)
-			_alternative 'commands:command:_command_names' 'files:file:_files'
+		a* | u* | h*)
+			_message 'no arguments' && ret=0
 			;;
 		g*)
 			if ((CURRENT == 2)); then
-				_describe -t commands 'group command' group_commands
+				_describe -t commands 'group command' upkg_group_commands && ret=0
 			else
-				[[ $words[2] == l* && $words[CURRENT-1] == -s ]] && {
-					compadd arch aur void debian fedora openbsd
-					return
-				}
-				compadd -- ${(f)"$(upkg group 2>/dev/null)"}
+				shift words
+				((CURRENT--))
+				case $words[1] in
+				l*)
+					_arguments \
+						'-s[the column to print]:column:(arch aur void debian fedora openbsd)' \
+						'*:group:_upkg_groups' && ret=0
+					;;
+				*)
+					_upkg_groups && ret=0
+					;;
+				esac
 			fi
 			;;
 		c*)
 			if ((CURRENT == 2)); then
-				_describe -t commands 'catalog command' catalog_commands
+				_describe -t commands 'catalog command' upkg_catalog_commands && ret=0
 			else
-				case $words[2] in
-				sh*) _upkg_ids ;;
-				u*) _files -/ ;;
-				cl*) _arguments '-a[remove every answer, not only the expired ones]' ;;
+				shift words
+				((CURRENT--))
+				case $words[1] in
+				sh*)
+					_upkg_ids && ret=0
+					;;
+				se*)
+					_message 'search term' && ret=0
+					;;
+				i*)
+					_arguments '-d[with each description]' '1:prefix:' && ret=0
+					;;
+				u*)
+					_arguments \
+						'-f[overwrite fields that have a value]' \
+						'-j[packages to fetch at once]:jobs:(1 2 4 8 16)' \
+						'1:directory of package files:_files -/' && ret=0
+					;;
+				cl*)
+					_arguments '-a[remove the whole cache]' && ret=0
+					;;
+				*)
+					_message 'no arguments' && ret=0
+					;;
 				esac
 			fi
 			;;
 		esac
 		;;
 	esac
-}
-
-_upkg_ids() {
-	compadd -- ${(f)"$(upkg catalog ids 2>/dev/null)"}
+	return ret
 }
 
 _upkg "$@"

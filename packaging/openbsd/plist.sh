@@ -43,6 +43,7 @@ for file in "$root"/packages/*; do
 	printf 'share/upkg/packages/%s\n' "${file##*/}"
 done
 cat <<'PLIST'
+share/upkg/upkg.ksh
 share/zsh/
 share/zsh/site-functions/
 share/zsh/site-functions/_upkg

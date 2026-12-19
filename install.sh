@@ -2,7 +2,8 @@
 # {{SCRIPT}}
 #
 # Description:
-#   Install upkg, its catalog, man page, and zsh, bash, and fish completions.
+#   Install upkg, its catalog, man page, and zsh, bash, fish, and ksh
+#   completions.
 #   Run it from a checkout to install that checkout's files, or straight from
 #   the web to download them:
 #
@@ -194,6 +195,8 @@ run install -m 644 "$source_dir/completions/_upkg" \
 	"$target/share/zsh/site-functions/_upkg"
 run install -m 644 "$source_dir/completions/upkg.bash" \
 	"$target/share/bash-completion/completions/upkg"
+run install -m 644 "$source_dir/completions/upkg.ksh" \
+	"$target/share/upkg/upkg.ksh"
 run install -m 644 "$source_dir/completions/upkg.fish" \
 	"$target/share/fish/vendor_completions.d/upkg.fish"
 

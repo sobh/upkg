@@ -24,6 +24,10 @@
 #   owner FILE               Print the installed package that owns a file or
 #                            a command
 #   version PACKAGE...       Print the versions of installed packages
+#   names [-i] [PREFIX]      Print the names of the packages this system can
+#                            install (on Arch, the AUR's too), or with -i the
+#                            installed ones, all or those starting with
+#                            PREFIX; for completion
 #   prune [-a] [-k N] [-u]   Remove downloaded packages from the package
 #                            cache: by default the outdated ones (on Arch,
 #                            all but the 3 newest versions of each); -a all;
@@ -40,16 +44,18 @@
 #   catalog show [ID...]     Print catalog rows, aligned (all by default)
 #   catalog search TERM      Print the ids whose id, name, description,
 #                            category, or tags contain TERM
-#   catalog ids [PREFIX]     Print the ids, or those starting with PREFIX
+#   catalog ids [-d] [PREFIX]
+#                            Print the ids, or those starting with PREFIX;
+#                            with -d, each with its description after a tab
 #   catalog check            Check the package files for bad ids, unknown or
 #                            repeated fields, and malformed lines
 #   catalog update [-f] [-j JOBS] [DIRECTORY]
 #                            Fill the details of a directory of package files,
 #                            the shared one by default, from this system; see
 #                            upkg(1)
-#   catalog clean [-a]       Remove the expired Repology answers from the
-#                            cache, or with -a all of them, and print what
-#                            is left
+#   catalog clean [-a]       Remove the expired Repology answers and package
+#                            name lists from the cache, or with -a all of
+#                            them, and print what is left
 #
 #   A PACKAGE is a catalog id, used under its name on this system; else this
 #   system's package of that name; else an Arch package name, such as fd, or
@@ -66,6 +72,9 @@
 # Environment:
 #   UPKG_CATALOG  The shared catalog's directory of package files (default:
 #                 packages next to upkg, else ../share/upkg/packages from it)
+#   UPKG_AUR_HELPER
+#                 AUR helper on Arch: yay or paru (default: the first
+#                 installed of yay and paru)
 #   UPKG_GROUPS   Directory of the groups (default: ~/.config/upkg/groups)
 #   UPKG_REPOLOGY Set to "off" to never ask Repology
 #   UPKG_REPOLOGY_REPO
@@ -80,7 +89,8 @@
 #   project.
 #
 # Requirements:
-#   POSIX sh and utilities; pacman (and yay for the AUR), xbps, apt, dnf, or
+#   POSIX sh and utilities; pacman (and yay or paru for the AUR), xbps, apt,
+#   dnf, or
 #   pkg_add; doas or sudo unless run as root. catalog update also needs curl
 #   and jq, expac on Arch, and gh, logged in, for GitHub repositories.
 #
@@ -108,8 +118,10 @@ USER_AGENT="upkg (https://github.com/sobh/upkg)"
 # Repology repositories for the debian and fedora fields when this system is
 # not one of those, as in catalog update on another system.
 DEBIAN_REPOLOGY=${UPKG_DEBIAN_REPOLOGY:-debian_13}
-# Days a Repology answer stays in the cache.
+# Days a Repology answer stays in the cache, and days a list of installable
+# package names does.
 CACHE_DAYS=7
+NAMES_DAYS=1
 # jq filter: of a project's packages, those of the repositories upkg can use,
 # with only the fields it reads.
 TRIM_JQ='[.[] | select(.repo | test("^(arch|aur|openbsd)$|^(void|debian|ubuntu|fedora)_"))
@@ -295,6 +307,84 @@ owner_path() {
 	esac
 }
 
+# Print the names of the packages this system's package manager can install
+# (on Arch, the AUR's too), or with -i the installed ones, starting with a
+# prefix: for completion. The installable ones come from a list cached for
+# NAMES_DAYS, so that completing is quick on every system.
+# $@: names options and prefix
+names() {
+	installed=false
+	if [ "${1-}" = -i ]; then
+		installed=true
+		shift
+	fi
+	if [ "$#" -gt 1 ]; then
+		error "names takes at most one prefix."
+		exit 1
+	fi
+	prefix=${1-}
+	if [ "$installed" = true ]; then
+		installed_names
+	else
+		available_names
+	fi | awk -v prefix="$prefix" 'index($0, prefix) == 1'
+}
+
+# Print the installed packages' names.
+installed_names() {
+	case $system in
+	arch) pacman -Qq ;;
+	void) xbps-query -l | awk '{ print $2 }' | sed 's/-[^-]*$//' ;;
+	debian) dpkg-query -W -f '${Package}\n' ;;
+	fedora) rpm -qa --qf '%{NAME}\n' ;;
+	openbsd) pkg_info -q | sed 's/-[0-9].*//' ;;
+	esac 2>/dev/null | sort -u
+}
+
+# Print every installable package's name, from the list cached for
+# NAMES_DAYS; a list that cannot be cached is printed all the same.
+available_names() {
+	cache="$(cache_root)/names"
+	file="$cache/$system"
+	if [ -s "$file" ] && [ -n "$(find "$file" -mtime "-$NAMES_DAYS" 2>/dev/null)" ]; then
+		cat "$file"
+		return
+	fi
+	if mkdir -p "$cache" 2>/dev/null &&
+		list_available 2>/dev/null | sort -u >"$file.part" &&
+		[ -s "$file.part" ] && mv "$file.part" "$file"; then
+		cat "$file"
+	else
+		rm -f "$file.part"
+		list_available 2>/dev/null | sort -u
+	fi
+}
+
+# Print every installable package's name, from the package manager: on Arch
+# with the AUR's list, on OpenBSD from the mirror's index.
+list_available() {
+	case $system in
+	arch)
+		pacman -Slq
+		if command -v curl >/dev/null 2>&1; then
+			curl -fsSL -A "$USER_AGENT" https://aur.archlinux.org/packages.gz |
+				gzip -dc | grep -v '^#'
+		fi
+		;;
+	void) xbps-query -Rs '' | awk '{ print $2 }' | sed 's/-[^-]*$//' ;;
+	debian) apt-cache pkgnames ;;
+	fedora) dnf repoquery --quiet --qf '%{name}\n' ;;
+	openbsd)
+		mirror=$(sed -n 's/^\([a-z]*:\/\/[^ ]*\).*/\1/p' /etc/installurl |
+			head -n 1)
+		[ -n "$mirror" ] || return 0
+		# index.txt lists the package files, such as bash-5.2.37.tgz.
+		ftp -V -o - "$mirror/$(uname -r)/packages/$(machine -a)/index.txt" |
+			awk '$NF ~ /\.tgz$/ { print $NF }' | sed 's/-[0-9].*//'
+		;;
+	esac
+}
+
 # Remove downloaded packages from the package cache. Arch keeps the newest
 # versions with paccache, from pacman-contrib, or falls back to pacman -Sc;
 # the other systems remove what their package manager calls outdated, or
@@ -407,8 +497,23 @@ autoremove() {
 	esac
 }
 
+# Print the AUR helper: UPKG_AUR_HELPER, else the first installed of yay and
+# paru, else nothing.
+aur_helper() {
+	if [ -n "${UPKG_AUR_HELPER-}" ]; then
+		printf '%s\n' "$UPKG_AUR_HELPER"
+		return
+	fi
+	for helper in yay paru; do
+		if command -v "$helper" >/dev/null 2>&1; then
+			printf '%s\n' "$helper"
+			return
+		fi
+	done
+}
+
 # Install packages by their names on this system, and on Arch the AUR ones
-# with yay, which runs as the user and asks for root itself.
+# with yay or paru, which run as the user and ask for root themselves.
 # $1: system names, one cell per line; $2: AUR names, one cell per line
 install_names() {
 	if [ -n "$1" ]; then
@@ -416,12 +521,19 @@ install_names() {
 		package_command install $1
 	fi
 	[ -n "$2" ] || return 0
-	if ! command -v yay >/dev/null 2>&1 && [ "$dry_run" = false ]; then
-		error "yay is needed for the AUR packages: $(printf '%s' "$2" | tr '\n' ' ')"
+	helper=$(aur_helper)
+	if [ -z "$helper" ]; then
+		if [ "$dry_run" = false ]; then
+			error "yay or paru is needed for the AUR packages: $(printf '%s' "$2" | tr '\n' ' ')"
+			exit 2
+		fi
+		helper=yay
+	elif ! command -v "$helper" >/dev/null 2>&1 && [ "$dry_run" = false ]; then
+		error "The AUR helper '$helper' is not installed."
 		exit 2
 	fi
 	# shellcheck disable=SC2086 # split intended: one package per word
-	run yay -S --needed $2
+	run "$helper" -S --needed $2
 }
 
 # Run a package command on packages: catalog ids become this system's names;
@@ -539,9 +651,14 @@ repology_repo() {
 	esac
 }
 
+# Print upkg's cache directory.
+cache_root() {
+	printf '%s\n' "${XDG_CACHE_HOME:-$HOME/.cache}/upkg"
+}
+
 # Print the cache's directory of Repology answers.
 repology_cache() {
-	printf '%s\n' "${XDG_CACHE_HOME:-$HOME/.cache}/upkg/repology"
+	printf '%s\n' "$(cache_root)/repology"
 }
 
 # Succeed when a cached file is there and younger than CACHE_DAYS.
@@ -796,20 +913,22 @@ link_change() {
 # -------- Cache -----------------------
 # Print the cache's directory, its number of files, and its size.
 cache_summary() {
-	cache=$(repology_cache)
+	cache=$(cache_root)
 	if [ ! -d "$cache" ]; then
 		info "The cache $cache is empty."
 		return
 	fi
 	files=$(find "$cache" -type f ! -name .last | wc -l | tr -d ' ')
-	expired=$(find "$cache" -type f ! -name .last ! -mtime "-$CACHE_DAYS" |
-		wc -l | tr -d ' ')
+	expired=$(find "$cache" -type f \
+		\( \( -path '*/repology/*' ! -name .last ! -mtime "-$CACHE_DAYS" \) -o \
+		\( -path '*/names/*' ! -mtime "-$NAMES_DAYS" \) \) | wc -l | tr -d ' ')
 	size=$(du -sk "$cache" | cut -f1)
 	info "The cache $cache has $files files, $expired expired, $size KiB."
 }
 
-# Remove the expired answers, those older than CACHE_DAYS, and the leftovers
-# of interrupted downloads; with -a, every answer. Then print what is left.
+# Remove the expired Repology answers, those older than CACHE_DAYS, the
+# expired name lists, older than NAMES_DAYS, and the leftovers of
+# interrupted downloads; with -a, everything. Then print what is left.
 # $@: catalog clean options
 catalog_clean() {
 	all=false
@@ -828,13 +947,16 @@ catalog_clean() {
 		error "catalog clean takes no arguments."
 		exit 1
 	fi
-	cache=$(repology_cache)
+	cache=$(cache_root)
 	[ -d "$cache" ] || return 0
 	if [ "$all" = true ]; then
 		files=$(find "$cache" -type f)
 	else
+		# Leftovers, Repology answers past CACHE_DAYS, name lists past
+		# NAMES_DAYS.
 		files=$(find "$cache" -type f \( -name '*.part' -o -name '*.trim' -o \
-			\( ! -name .last ! -mtime "-$CACHE_DAYS" \) \))
+			\( -path '*/repology/*' ! -name .last ! -mtime "-$CACHE_DAYS" \) -o \
+			\( -path '*/names/*' ! -mtime "-$NAMES_DAYS" \) \))
 	fi
 	if [ -z "$files" ]; then
 		info "Nothing to clean."
@@ -981,10 +1103,19 @@ catalog_search() {
 	'
 }
 
-# $1: prefix (optional)
+# $1: -d to add the descriptions (optional); then the prefix (optional)
 catalog_ids() {
-	catalog | awk -F'\t' -v prefix="${1-}" '
-		NR > 1 && substr($1, 1, length(prefix)) == prefix { print $1 }
+	describe=false
+	if [ "${1-}" = -d ]; then
+		describe=true
+		shift
+	fi
+	catalog | awk -F'\t' -v prefix="${1-}" -v describe="$describe" '
+		NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+		substr($1, 1, length(prefix)) == prefix {
+			if (describe == "true") print $1 "\t" $col["description"]
+			else print $1
+		}
 	'
 }
 
@@ -1611,7 +1742,7 @@ if [ "$#" -eq 0 ]; then
 	exit 1
 fi
 command=$(expand_command "$1" \
-	"install remove update search info files owner version prune autoremove group catalog help") ||
+	"install remove update search info files owner version names prune autoremove group catalog help") ||
 	exit 1
 shift
 if [ "$command" = help ]; then
@@ -1648,6 +1779,9 @@ search | owner)
 	;;
 update)
 	package_command update
+	;;
+names)
+	names "$@"
 	;;
 prune)
 	prune "$@"
