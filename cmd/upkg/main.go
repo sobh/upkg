@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"github.com/sobh/upkg/internal/config"
+	"github.com/sobh/upkg/internal/output"
+	"github.com/sobh/upkg/internal/pkgmgr"
 	"github.com/sobh/upkg/internal/system"
 	"github.com/sobh/upkg/internal/ui"
 )
@@ -58,6 +60,11 @@ type app struct {
 	ui       *ui.UI
 	runner   *system.Runner
 	system   string
+
+	pm            pkgmgr.Backend      // the package manager, once asked for
+	cat           *output.Table       // the catalog, once loaded
+	catalogLoaded bool                // whether the catalog was loaded
+	popularity    map[string][]string // the popularity index, once read
 }
 
 func main() {
@@ -110,8 +117,11 @@ func run(args, environ []string) int {
 	case "group":
 		return a.runGroup(rest[1:])
 	}
-	u.Error("%s is not ported to Go yet; use the shell version, ./upkg.", command)
-	return exitUnsupported
+	if a.backend() == nil {
+		u.Error("%s on %s is not ported to Go yet; use the shell version, ./upkg.", command, a.system)
+		return exitUnsupported
+	}
+	return a.runPackages(command, rest[1:])
 }
 
 func environMap(environ []string) map[string]string {

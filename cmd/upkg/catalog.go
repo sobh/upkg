@@ -282,10 +282,6 @@ func (a *app) runGroup(args []string) int {
 		}
 		column, args = args[1], args[2:]
 	}
-	if sub == "install" {
-		a.ui.Error("group install is not ported to Go yet; use the shell version, ./upkg.")
-		return exitUnsupported
-	}
 	ids, err := l.GroupIDs(args...)
 	if err != nil {
 		return a.fail(err)
@@ -298,8 +294,15 @@ func (a *app) runGroup(args []string) int {
 		a.ui.Error("Not in the catalog: %s ", strings.Join(unknown, " "))
 		return exitUnsupported
 	}
-	if sub == "show" {
+	switch sub {
+	case "show":
 		return a.catalogShow(ids)
+	case "install":
+		if a.backend() == nil {
+			a.ui.Error("group install on %s is not ported to Go yet; use the shell version, ./upkg.", a.system)
+			return exitUnsupported
+		}
+		return a.groupInstall(ids)
 	}
 	// list: each id and its names in the column; ids without any left out.
 	t := output.Table{Fields: []string{"id", column}}

@@ -1,0 +1,171 @@
+// Package pkgmgr runs each system's package manager: installing, removing,
+// and updating packages, and querying them as records, the same fields on
+// every system.
+package pkgmgr
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/sobh/upkg/internal/system"
+)
+
+// Records are rows of fields. Search records have five, info records
+// eight; AUR records add, after them, two empty fields, the AUR's votes and
+// popularity, and "flagged" when flagged out of date.
+type Records [][]string
+
+// Backend is a system's package manager.
+type Backend interface {
+	// Install installs packages; with reinstall, it installs them again.
+	Install(r *system.Runner, names []string, reinstall bool) error
+	// Remove removes packages, and the dependencies they alone needed.
+	Remove(r *system.Runner, names []string) error
+	// Update syncs the package lists and upgrades every package.
+	Update(r *system.Runner) error
+	// Search returns name, version, repository, installed, description.
+	Search(term string) (Records, error)
+	// Info returns name, version, repository, size, license, url,
+	// depends, description.
+	Info(names []string) (Records, error)
+	// Version returns name and version of installed packages.
+	Version(names []string) (Records, error)
+	// Files returns package and path of installed packages' files.
+	Files(names []string) (Records, error)
+	// Owner returns path, package, and version of the package owning a
+	// file.
+	Owner(path string) (Records, error)
+	// Installed returns the installed packages' names.
+	Installed() []string
+	// Available returns every installable package's name.
+	Available() []string
+	// Upgradable returns the installed packages with a newer version.
+	Upgradable() []string
+	// Has reports whether the package manager has a package of the name.
+	Has(name string) bool
+	// Prune removes downloaded packages.
+	Prune(r *system.Runner, p PruneOptions) error
+	// Autoremove removes the packages nothing needs any more.
+	Autoremove(r *system.Runner) error
+}
+
+// PruneOptions are prune's: all of them, the versions to keep, and only
+// those of uninstalled packages.
+type PruneOptions struct {
+	All         bool
+	Keep        string
+	Uninstalled bool
+}
+
+// Env is what the backends need from upkg.
+type Env struct {
+	Settings  map[string]string // the settings that are set
+	Info      func(format string, args ...any)
+	LookPath  func(string) (string, error)
+	Cache     string // the cache's directory
+	UserAgent string
+}
+
+// For returns a system's backend.
+func For(name string, env Env) Backend {
+	switch name {
+	case "arch":
+		return &arch{env: env, aur: newAUR(env.UserAgent)}
+	}
+	return nil
+}
+
+// Status is a query whose package manager failed: its exit status. Its
+// messages went to stderr already.
+type Status int
+
+func (s Status) Error() string { return "exit status " + strconv.Itoa(int(s)) }
+
+// query runs a package manager's query in the C locale, its stderr to
+// upkg's; it returns its stdout and, when it failed, its Status.
+func query(args ...string) (string, error) {
+	var out bytes.Buffer
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	cmd.Stdout, cmd.Stderr = &out, os.Stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return out.String(), Status(exit.ExitCode())
+	}
+	if err != nil {
+		return out.String(), Status(127)
+	}
+	return out.String(), nil
+}
+
+// quiet runs a command, its stderr discarded, and returns its stdout and
+// whether it succeeded.
+func quiet(args ...string) (string, bool) {
+	var out bytes.Buffer
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	cmd.Stdout, cmd.Stderr = &out, io.Discard
+	err := cmd.Run()
+	return out.String(), err == nil
+}
+
+// lines splits output into its non-empty lines.
+func lines(text string) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// uniqueSorted returns names once each, in byte order.
+func uniqueSorted(names []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, name := range names {
+		if name != "" && !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// mib returns a size, such as "4284.55 KiB", "5388KB", or "12 MB", in MiB,
+// or "" for none, such as a meta package's.
+func mib(size string) string {
+	size = strings.TrimSpace(size)
+	if size == "" {
+		return ""
+	}
+	end := 0
+	for end < len(size) && (size[end] >= '0' && size[end] <= '9' || size[end] == '.') {
+		end++
+	}
+	number, _ := strconv.ParseFloat(size[:end], 64)
+	unit := strings.ToUpper(strings.TrimSpace(size[end:]))
+	switch {
+	case strings.HasPrefix(unit, "K"):
+		number /= 1024
+	case strings.HasPrefix(unit, "G"):
+		number *= 1024
+	case strings.HasPrefix(unit, "M"):
+	default:
+		number /= 1048576
+	}
+	if number == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%.2f MiB", number)
+}

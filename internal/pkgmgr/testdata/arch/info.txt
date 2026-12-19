@@ -1,0 +1,51 @@
+Repository      : extra
+Name            : ripgrep
+Version         : 16.0.0-1
+Description     : A search tool that combines the usability of ag with the raw speed of grep
+Architecture    : x86_64
+URL             : https://github.com/BurntSushi/ripgrep
+Licenses        : MIT OR Unlicense
+Groups          : None
+Provides        : None
+Depends On      : glibc  libgcc  pcre2
+Optional Deps   : None
+Conflicts With  : None
+Replaces        : None
+Download Size   : 1432.60 KiB
+Installed Size  : 4284.55 KiB
+Packager        : Hyacinthe Cartiaux <hyacinthe@archlinux.org>
+Build Date      : Wed Nov 25 02:45:21 2026
+Validated By    : SHA-256 Sum  Signature
+
+Repository      : extra
+Name            : git
+Version         : 2.56.1-1
+Description     : the fast distributed version control system
+Architecture    : x86_64
+URL             : https://git-scm.com/
+Licenses        : GPL-2.0-only
+Groups          : None
+Provides        : None
+Depends On      : curl  expat  perl  perl-error  perl-mailtools  openssl  pcre2  grep  shadow  zlib-ng
+Optional Deps   : git-zsh-completion: upstream zsh completion
+                  tk: gitk and git gui
+                  openssh: ssh transport and crypto
+                  man: show help with `git command --help`
+                  perl-libwww: git svn
+                  perl-term-readkey: git svn and interactive.singlekey setting
+                  perl-io-socket-ssl: git send-email TLS support
+                  perl-authen-sasl: git send-email TLS support
+                  perl-cgi: gitweb (web interface) support
+                  python: git svn & git p4
+                  subversion: git svn
+                  org.freedesktop.secrets: keyring credential helper
+                  libsecret: libsecret credential helper
+                  less: the default pager for git
+Conflicts With  : None
+Replaces        : None
+Download Size   : 7.40 MiB
+Installed Size  : 33.54 MiB
+Packager        : Christian Hesse <eworm@archlinux.org>
+Build Date      : Tue Nov 10 21:13:57 2026
+Validated By    : SHA-256 Sum  Signature
+

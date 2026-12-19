@@ -111,4 +111,44 @@ compare "unknown group" "" group list nope
 compare "group without a group" "" group list
 compare "group with an unknown id" "" group show bad
 
+# The package commands, on the system the tests run on: Repology stays off,
+# for both to resolve names the same way.
+if command -v pacman >/dev/null 2>&1; then
+	p="UPKG_REPOLOGY=off"
+	compare "search" "$p" search ripgrep
+	compare "search, regular expression" "$p" search '^zsh-a'
+	compare "search -i" "$p" search -i zsh
+	compare "search, nothing found" "$p" search zzqqxxnone
+	compare "search, json" "$p" -o json search '^ripgrep$'
+	compare "search, human" "$p" -o human search ripgrep
+	compare "search, columns" "$p" -c name,rank search zsh
+	compare "search -x" "$p" search -x zsh
+	compare "info" "$p" info ripgrep zsh
+	compare "info, AUR" "$p" info yay-bin
+	compare "info, unknown" "$p" info zzqqxxnone
+	compare "info, human" "$p" -o human info ripgrep
+	compare "info, catalog id" "$p" info delta
+	compare "version" "$p" version zsh bash
+	compare "version, not installed" "$p" version zzqqxxnone
+	compare "files" "$p" files ripgrep
+	compare "owner, command" "$p" owner ls
+	compare "owner, path" "$p" owner /usr/bin/ls
+	compare "owner, nothing" "$p" owner /nonexistent
+	compare "names" "$p" names zsh-a
+	compare "names -i" "$p" names -i zsh
+	compare "names, two prefixes" "$p" names a b
+	compare "install" "$p" -n install bat delta
+	compare "install -f" "$p" -n install -f bat
+	compare "install, no package" "$p" install
+	compare "remove" "$p" -n remove bat
+	compare "update" "$p" -n update
+	compare "prune" "$p" -n prune
+	compare "prune -a" "$p" -n prune -a
+	compare "prune -k" "$p" -n prune -k 2
+	compare "prune -u" "$p" -n prune -u
+	compare "prune -k x" "$p" -n prune -k x
+	compare "autoremove" "$p" -n autoremove
+	compare "group install" "$p" -n group install base
+fi
+
 exit "$failed"
