@@ -25,8 +25,8 @@
 #   1  Invalid usage, or a check failed
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPTS="upkg install.sh packaging/check.sh packaging/openbsd/plist.sh
-packaging/void/INSTALL packaging/debian/postinst"
+SCRIPTS="upkg install.sh packaging/check.sh packaging/local.sh
+packaging/openbsd/plist.sh packaging/void/INSTALL packaging/debian/postinst"
 SYSTEMS="arch void debian fedora openbsd"
 
 usage() {

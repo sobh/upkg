@@ -48,7 +48,9 @@ packages, and `-n` prints the steps only.
 curl -fsSL https://raw.githubusercontent.com/sobh/upkg/main/install.sh | sh -s -- -u
 ```
 
-From a checkout, `./install.sh` installs that checkout's files.
+From a checkout, `./install.sh` installs that checkout's files, and
+`sh packaging/local.sh` builds and installs it as this system's package (see
+[Packaging and releases](#-packaging-and-releases)).
 [stead](https://github.com/sobh/stead) installs upkg this way on new machines.
 
 > [!NOTE]
@@ -392,6 +394,27 @@ through `install.sh -p /usr -d STAGING`, so the files go to the same places:
 | `packaging/debian/`                | Debian packaging: copy it to `debian/` and add a `changelog` to build |
 | `packaging/fedora/upkg.spec`       | RPM spec, also built on COPR                                          |
 | `packaging/openbsd/sysutils/upkg/` | OpenBSD port; `plist.sh` writes its `pkg/PLIST`                       |
+| `packaging/systemd/`               | The sync's service and timer, and its user and cache                  |
+| `packaging/local.sh`               | Builds and installs the package from the checkout                     |
+
+### 🔁 Installing from the checkout
+
+`sh packaging/local.sh` builds this system's package from the checkout,
+uncommitted changes included, and installs it with the package manager, so you
+can try changes as users get them, hooks and all, before releasing:
+
+```sh
+sh packaging/local.sh        # build and install
+sh packaging/local.sh -b     # build only, into dist/
+sh packaging/local.sh -n     # print the version and the steps
+```
+
+It builds the way the release workflow does: `makepkg` on Arch, `xbps-create` on
+Void, `dpkg-buildpackage` on Debian, and `rpmbuild` on Fedora. The version is
+the last release's and the commits since it, such as `0.3.0.r1.g403f9a6`, plus
+the build time when there are uncommitted changes, so each build upgrades the
+last one; the next release upgrades it in turn. On Arch, it replaces `upkg-git`.
+On OpenBSD, use `./install.sh`.
 
 ### 🧪 Checks
 

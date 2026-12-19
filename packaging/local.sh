@@ -1,0 +1,323 @@
+#!/bin/sh
+# {{SCRIPT}}
+#
+# Description:
+#   Build this system's upkg package from the checkout, uncommitted changes
+#   included, and install it with the package manager, as a release would:
+#   the package's hooks make the _upkg user and the cache, and install the
+#   systemd files where the package has them.
+#
+#   The version is the last release's, then the commits since it, such as
+#   0.3.0.r1.g403f9a6 on Arch; uncommitted changes add the build time, so
+#   that every build counts as newer. A release sorts after it, and replaces
+#   it. The packages go to dist/ in the checkout.
+#
+#   System   Builds with                       Installs with
+#   arch     makepkg, the AUR PKGBUILD         pacman -U
+#   void     install.sh and xbps-create        xbps-install, from dist/
+#   debian   dpkg-buildpackage                 apt-get install
+#   fedora   rpmbuild, the spec                dnf install
+#
+#   On OpenBSD, install from the checkout with install.sh instead.
+#
+# Usage:
+#   {{SCRIPT}} [-h|--help] [-b] [-n]
+#
+# Options:
+#   -b         Build only: leave the package in dist/
+#   -h, --help Show this help message
+#   -n         Dry run: print the version and the steps without running them
+#
+# Requirements:
+#   POSIX sh, git, tar, and gzip; makepkg, xbps-create, dpkg-buildpackage
+#   with debhelper, or rpmbuild with systemd-rpm-macros; doas or sudo to
+#   install
+#
+# Exit codes:
+#   0  Success or help displayed
+#   1  Invalid usage
+#   2  Unsupported system, a missing tool, or a failed step
+
+# ==== Constants ===============================================================
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+DIST="$ROOT/dist"
+SUMMARY="One package command and package catalog for several systems"
+MAINTAINER="Mohamed Sobh <m@sobh.dev>"
+HOMEPAGE=https://github.com/sobh/upkg
+
+# ==== Functions ===============================================================
+usage() {
+	sed -n '2,/^$/s/^#[[:space:]]\{0,1\}//p' "$0" |
+		sed "s/{{SCRIPT}}/$(basename "$0")/g"
+}
+
+info() { printf 'upkg local: %s\n' "$*"; }
+error() { printf 'upkg local: error: %s\n' "$*" >&2; }
+
+# Run a command; in a dry run, only print it.
+run() {
+	if [ "$dry_run" = true ]; then
+		printf 'Dry run: %s\n' "$*"
+		return 0
+	fi
+	"$@" || {
+		error "Failed: $*"
+		exit 2
+	}
+}
+
+# Run a command as root, with doas or sudo unless this is root.
+run_root() {
+	if [ "$(id -u)" -eq 0 ]; then
+		run "$@"
+	elif command -v doas >/dev/null 2>&1; then
+		run doas "$@"
+	elif command -v sudo >/dev/null 2>&1; then
+		run sudo "$@"
+	else
+		error "Installing needs root, and no doas or sudo found."
+		exit 2
+	fi
+}
+
+# Fail unless the tools are installed.
+# $@: tools
+need() {
+	for tool; do
+		if ! command -v "$tool" >/dev/null 2>&1; then
+			error "$tool is missing."
+			exit 2
+		fi
+	done
+}
+
+# Print this system: arch, void, debian, or fedora.
+detect_system() {
+	if [ -n "${UPKG_SYSTEM-}" ]; then
+		printf '%s\n' "$UPKG_SYSTEM"
+	elif command -v pacman >/dev/null 2>&1; then
+		echo arch
+	elif command -v xbps-install >/dev/null 2>&1; then
+		echo void
+	elif command -v apt-get >/dev/null 2>&1; then
+		echo debian
+	elif command -v dnf >/dev/null 2>&1; then
+		echo fedora
+	else
+		uname | tr '[:upper:]' '[:lower:]'
+	fi
+}
+
+# Set base (the last release, such as 0.3.0), count (commits since it), and
+# commit (such as g403f9a6), and snapshot (a build time when the checkout
+# has uncommitted changes, else empty).
+read_version() {
+	described=$(git -C "$ROOT" describe --tags --long --match 'v[0-9]*' \
+		2>/dev/null)
+	if [ -n "$described" ]; then
+		# v0.3.0-1-g403f9a6: the tag, the count, and the commit.
+		commit=${described##*-}
+		rest=${described%-*}
+		count=${rest##*-}
+		base=${rest%-*}
+		base=${base#v}
+	else
+		base=$(sed -n 's/^VERSION=\([0-9.]*\).*/\1/p' "$ROOT/upkg")
+		count=$(git -C "$ROOT" rev-list --count HEAD)
+		commit=g$(git -C "$ROOT" rev-parse --short HEAD)
+	fi
+	snapshot=""
+	if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
+		snapshot=d$(date +%Y%m%d%H%M%S)
+	fi
+}
+
+# Print the version in a system's form: pacman's and xbps's 0.3.0.r1.gSHA,
+# Debian's 0.3.0+r1.gSHA, and RPM's 0.3.0^r1.gSHA, which sort after 0.3.0.
+# $1: separator after the release: ., +, or ^
+version_as() {
+	printf '%s%sr%s.%s%s\n' "$base" "$1" "$count" "$commit" \
+		"${snapshot:+.$snapshot}"
+}
+
+# Copy the checkout's files, tracked and new but not ignored, as they are on
+# disk, into a directory, with the version in upkg.
+# $1: directory; $2: version
+stage_source() {
+	mkdir -p "$1" || exit 2
+	# File names in this repository have no newlines.
+	git -C "$ROOT" ls-files --cached --others --exclude-standard |
+		while IFS= read -r file; do
+			# Deleted but not yet committed.
+			[ -e "$ROOT/$file" ] || continue
+			mkdir -p "$1/$(dirname "$file")" &&
+				cp -p "$ROOT/$file" "$1/$file" || exit 2
+		done || exit 2
+	sed "s/^VERSION=[0-9.]*/VERSION=$2/" "$ROOT/upkg" >"$1/upkg" || exit 2
+}
+
+# Make a tarball of a staged source, with its directory as the top one.
+# $1: directory, under work; $2: tarball
+make_tarball() {
+	(cd "$(dirname "$1")" && tar -cf - "$(basename "$1")" | gzip >"$2") ||
+		exit 2
+}
+
+# ---- Builds: each leaves the package in DIST and sets package to it -------
+build_arch() {
+	need makepkg
+	version=$(version_as .)
+	source="$work/upkg-$version"
+	stage_source "$source" "$version"
+	make_tarball "$source" "$work/upkg-$version.tar.gz"
+	# The release's PKGBUILD, at this version: makepkg finds the tarball
+	# under the name it would download, and skips the download.
+	sed "s/^pkgver=.*/pkgver=$version/" "$ROOT/packaging/aur/upkg/PKGBUILD" \
+		>"$work/PKGBUILD" || exit 2
+	(cd "$work" && PKGDEST="$DIST" makepkg -f --noconfirm) || {
+		error "makepkg failed."
+		exit 2
+	}
+	package="$DIST/upkg-$version-1-any.pkg.tar.zst"
+}
+
+build_void() {
+	need xbps-create xbps-rindex
+	version=$(version_as .)
+	source="$work/upkg-$version"
+	stage_source "$source" "$version"
+	(cd "$source" && sh install.sh -p /usr -d "$work/stage" >/dev/null) || exit 2
+	# Makes the _upkg user and its cache when installed.
+	install -m 755 "$source/packaging/void/INSTALL" "$work/stage/INSTALL" ||
+		exit 2
+	(cd "$DIST" && xbps-create -q -A noarch -n "upkg-${version}_1" \
+		-s "$SUMMARY" -l GPL-3.0-or-later -H "$HOMEPAGE" -m "$MAINTAINER" \
+		"$work/stage") || exit 2
+	package="$DIST/upkg-${version}_1.noarch.xbps"
+	xbps-rindex -a "$package" >/dev/null || exit 2
+}
+
+build_debian() {
+	need dpkg-buildpackage dh
+	version=$(version_as +)
+	source="$work/upkg-$version"
+	stage_source "$source" "$version"
+	cp -R "$source/packaging/debian" "$source/debian" || exit 2
+	chmod 755 "$source/debian/postinst"
+	{
+		printf 'upkg (%s) unstable; urgency=medium\n\n' "$version"
+		printf '  * Local build from %s.\n\n' "$ROOT"
+		printf ' -- %s  %s\n' "$MAINTAINER" "$(date -R)"
+	} >"$source/debian/changelog"
+	(cd "$source" && dpkg-buildpackage -us -uc -b) || {
+		error "dpkg-buildpackage failed."
+		exit 2
+	}
+	package="$DIST/upkg_${version}_all.deb"
+	mv "$work/upkg_${version}_all.deb" "$package" || exit 2
+}
+
+build_fedora() {
+	need rpmbuild
+	version=$(version_as ^)
+	source="$work/upkg-$version"
+	stage_source "$source" "$version"
+	mkdir -p "$work/rpm/SOURCES" || exit 2
+	make_tarball "$source" "$work/rpm/SOURCES/upkg-$version.tar.gz"
+	{
+		sed "s/^Version:.*/Version:        $version/" \
+			"$ROOT/packaging/fedora/upkg.spec"
+		printf '* %s %s - %s-1\n- Local build.\n' \
+			"$(date '+%a %b %d %Y')" "$MAINTAINER" "$version"
+	} >"$work/upkg.spec" || exit 2
+	rpmbuild --define "_topdir $work/rpm" -bb "$work/upkg.spec" || {
+		error "rpmbuild failed."
+		exit 2
+	}
+	package="$DIST/upkg-$version-1.noarch.rpm"
+	for built in "$work"/rpm/RPMS/noarch/upkg-*.rpm; do
+		mv "$built" "$package" || exit 2
+	done
+}
+
+# ---- Installs ----------------------------------------------------------
+# $1: system
+install_package() {
+	case $1 in
+	# pacman asks before replacing upkg-git.
+	arch) run_root pacman -U "$package" ;;
+	# -f: install the version in dist/, even over the same or a newer one.
+	void) run_root xbps-install -f --repository="$DIST" upkg ;;
+	debian) run_root apt-get install "$package" ;;
+	fedora) run_root dnf install "$package" ;;
+	esac
+}
+
+# ==== Main ====================================================================
+end_options=false
+for arg; do
+	shift
+	if [ "$end_options" = false ]; then
+		case $arg in
+		--help) arg=-h ;;
+		--) end_options=true ;;
+		esac
+	fi
+	set -- "$@" "$arg"
+done
+build_only=false
+dry_run=false
+while getopts ':bhn' opt; do
+	case $opt in
+	b) build_only=true ;;
+	h)
+		usage
+		exit 0
+		;;
+	n) dry_run=true ;;
+	*)
+		printf 'Unknown option: -%s\n' "$OPTARG" >&2
+		usage >&2
+		exit 1
+		;;
+	esac
+done
+shift "$((OPTIND - 1))"
+if [ "$#" -gt 0 ]; then
+	printf 'Unexpected argument: %s\n' "$1" >&2
+	usage >&2
+	exit 1
+fi
+
+system=$(detect_system)
+case $system in
+arch | void | debian | fedora) ;;
+openbsd)
+	error "No local package on OpenBSD: run sh install.sh from the checkout."
+	exit 2
+	;;
+*)
+	error "Unsupported system: $system"
+	exit 2
+	;;
+esac
+need git tar gzip
+read_version
+info "Building upkg $(version_as .) for $system${snapshot:+, with uncommitted changes}."
+if [ "$dry_run" = true ]; then
+	printf 'Dry run: build_%s into %s\n' "$system" "$DIST"
+	[ "$build_only" = true ] || printf 'Dry run: install the package\n'
+	exit 0
+fi
+
+# Built as this user: makepkg refuses root.
+umask 022
+work=$(mktemp -d) || exit 2
+trap 'rm -rf "$work"' EXIT
+trap 'exit 2' HUP INT TERM
+mkdir -p "$DIST" || exit 2
+"build_$system"
+info "Built $package."
+[ "$build_only" = true ] && exit 0
+install_package "$system"
+info "Installed $(basename "$package")."
