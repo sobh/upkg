@@ -8,6 +8,7 @@ ui: cli
 url: https://infozip.sourceforge.net
 license: custom
 size: 0.30 MiB
+rank: 98
 repology: unzip
 arch: unzip
 void: unzip

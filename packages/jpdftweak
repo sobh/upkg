@@ -7,6 +7,7 @@ groups: extra
 ui: gui
 url: http://jpdftweak.sourceforge.net/
 license: AGPL3
+rank: 48
 repology: jpdftweak
 aur: jpdftweak
 void: jpdftweak

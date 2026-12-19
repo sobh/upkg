@@ -8,6 +8,7 @@ ui: cli
 url: http://e2fsprogs.sourceforge.net
 license: GPL LGPL MIT
 size: 5.28 MiB
+rank: 100
 repology: e2fsprogs
 arch: e2fsprogs
 void: e2fsprogs

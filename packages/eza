@@ -11,6 +11,8 @@ language: Rust
 license: EUPL-1.2
 size: 1.83 MiB
 loc: 19072
+stars: 24310
+rank: 75
 repology: eza
 arch: eza
 void: eza

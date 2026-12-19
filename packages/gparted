@@ -8,6 +8,7 @@ ui: gui
 url: https://gparted.org/
 license: GPL-2.0-or-later GFDL-1.2-or-later
 size: 7.48 MiB
+rank: 85
 repology: gparted
 arch: gparted
 void: gparted

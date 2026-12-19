@@ -10,6 +10,8 @@ repo: https://gitlab.gnome.org/GNOME/gnome-characters
 language: C
 license: BSD-3-Clause AND GPL-2.0-or-later
 size: 2.77 MiB
+stars: 18
+rank: 85
 repology: gnome-characters
 arch: gnome-characters
 void: gnome-characters

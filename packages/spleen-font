@@ -10,6 +10,8 @@ repo: https://github.com/fcambus/spleen
 language: Assembly
 license: BSD-2-Clause
 loc: 1686
+stars: 1449
+rank: 47
 repology: fonts:spleen
 aur: spleen-font
 void: font-spleen

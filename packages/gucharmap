@@ -10,6 +10,8 @@ repo: https://gitlab.gnome.org/GNOME/gucharmap
 language: GNOME Character Map **No AI, period.** C
 license: GPL-3.0-or-later
 size: 10.04 MiB
+stars: GNOME Character Map **No AI, period.** 4
+rank: 74
 repology: gucharmap
 arch: gucharmap
 void: gucharmap

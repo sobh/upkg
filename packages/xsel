@@ -11,6 +11,8 @@ language: C
 license: custom
 size: 0.04 MiB
 loc: 1973
+stars: 412
+rank: 78
 repology: xsel
 arch: xsel
 void: xsel

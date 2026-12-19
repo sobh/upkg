@@ -11,6 +11,8 @@ language: Go
 license: MPL-2.0
 size: 32.51 MiB
 loc: 85067
+stars: 91853
+rank: 78
 repology: syncthing
 arch: syncthing
 void: syncthing

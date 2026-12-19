@@ -8,6 +8,7 @@ ui: gui
 url: https://tools.suckless.org/dmenu/
 license: MIT
 size: 0.05 MiB
+rank: 82
 repology: dmenu
 arch: dmenu
 void: dmenu

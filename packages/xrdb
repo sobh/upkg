@@ -9,6 +9,8 @@ repo: https://gitlab.freedesktop.org/xorg/app/xrdb
 language: C
 license: MIT-open-group
 size: 0.04 MiB
+stars: 0
+rank: 98
 repology: xrdb
 arch: xorg-xrdb
 void: xrdb

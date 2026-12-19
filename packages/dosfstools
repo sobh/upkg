@@ -11,6 +11,8 @@ language: C
 license: GPL-3.0-or-later
 size: 0.40 MiB
 loc: 7861
+stars: 318
+rank: 97
 repology: dosfstools
 arch: dosfstools
 void: dosfstools

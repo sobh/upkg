@@ -11,6 +11,8 @@ language: C
 license: GPL-3.0-only
 size: 0.89 MiB
 loc: 4885
+stars: 6128
+rank: 68
 repology: redshift
 arch: redshift
 void: redshift

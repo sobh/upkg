@@ -11,6 +11,8 @@ language: C
 license: GPL-3.0-or-later
 size: 0.86 MiB
 loc: 67865
+stars: 5435
+rank: 97
 repology: rsync
 arch: rsync
 void: rsync

@@ -11,6 +11,8 @@ language: Shell
 license: BSD-3-Clause
 size: 1.58 MiB
 loc: 47587
+stars: 7938
+rank: 87
 repology: zsh-completions
 arch: zsh-completions
 void: zsh-completions

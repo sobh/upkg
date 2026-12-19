@@ -11,6 +11,8 @@ language: Python
 license: Apache-2.0
 size: 0.28 MiB
 loc: 4663
+stars: 3009
+rank: 67
 repology: yq-kislyuk
 arch: yq
 void: yq

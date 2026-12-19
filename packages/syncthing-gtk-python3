@@ -8,6 +8,8 @@ ui: gui
 url: https://salsa.debian.org/debian/syncthing-gtk
 repo: https://salsa.debian.org/debian/syncthing-gtk
 language: Python
+stars: 1
+rank: 3
 aur: syncthing-gtk-python3
 void: syncthing-gtk-python3
 openbsd: syncthing-gtk-python3

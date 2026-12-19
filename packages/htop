@@ -11,6 +11,8 @@ language: C
 license: GPL
 size: 0.41 MiB
 loc: 44116
+stars: 8521
+rank: 94
 repology: htop
 arch: htop
 void: htop

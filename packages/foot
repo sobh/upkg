@@ -9,8 +9,10 @@ url: https://codeberg.org/dnkl/foot
 repo: https://codeberg.org/dnkl/foot
 language: C
 license: MIT
-size: 0.79 MiB
+size: 0.80 MiB
 loc: 49859
+stars: 2403
+rank: 72
 repology: foot
 arch: foot
 void: foot

@@ -11,6 +11,8 @@ language: JavaScript
 license: GPL-3.0-or-later
 size: 11.98 MiB
 loc: 7706
+stars: 8943
+rank: 65
 repology: foliate
 arch: foliate
 void: foliate

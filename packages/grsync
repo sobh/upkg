@@ -8,6 +8,7 @@ ui: gui
 url: https://www.opbyte.it/grsync/
 license: GPL-2.0-or-later
 size: 0.59 MiB
+rank: 65
 repology: grsync
 arch: grsync
 void: grsync

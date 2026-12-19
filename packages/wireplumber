@@ -10,6 +10,8 @@ repo: https://gitlab.freedesktop.org/pipewire/wireplumber
 language: C
 license: MIT
 size: 1.32 MiB
+stars: 104
+rank: 94
 repology: wireplumber
 arch: wireplumber
 void: wireplumber

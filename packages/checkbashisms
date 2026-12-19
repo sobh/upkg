@@ -8,6 +8,7 @@ ui: cli
 url: https://tracker.debian.org/pkg/devscripts
 license: GPL-2.0-or-later
 size: 0.03 MiB
+rank: 66
 repology: checkbashisms
 arch: checkbashisms
 void: checkbashisms

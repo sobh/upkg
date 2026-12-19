@@ -11,6 +11,8 @@ language: C
 license: BSD
 size: 0.28 MiB
 loc: 31052
+stars: 5640
+rank: 72
 repology: dunst
 arch: dunst
 void: dunst

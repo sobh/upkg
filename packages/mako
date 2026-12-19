@@ -11,6 +11,8 @@ language: C
 license: MIT
 size: 0.14 MiB
 loc: 5968
+stars: 3345
+rank: 66
 repology: mako-notifier
 arch: mako
 void: mako

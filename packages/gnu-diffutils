@@ -8,6 +8,7 @@ ui: cli
 url: https://www.gnu.org/software/diffutils
 license: GPL-3.0-or-later
 size: 1.50 MiB
+rank: 100
 repology: diffutils
 arch: diffutils
 void: diffutils

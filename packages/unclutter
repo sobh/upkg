@@ -11,6 +11,8 @@ language: C
 license: MIT
 size: 0.03 MiB
 loc: 555
+stars: 369
+rank: 68
 repology: unclutter-misnamed
 arch: unclutter
 void: unclutter

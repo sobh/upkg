@@ -11,6 +11,8 @@ language: Rust
 license: MPL-2.0
 size: 206.61 MiB
 loc: 106322
+stars: 47323
+rank: 62
 repology: helix-editor
 arch: helix
 void: helix

@@ -11,6 +11,8 @@ language: XSLT
 license: GFDL-1.1-only
 size: 70.36 MiB
 loc: 209628
+stars: 89
+rank: 61
 repology: gnucash
 arch: gnucash-docs
 void: gnucash-docs

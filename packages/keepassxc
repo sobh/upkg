@@ -11,6 +11,8 @@ language: C++
 license: GPL-2.0-only OR GPL-3.0-only OR LGPL-2.1-only
 size: 32.75 MiB
 loc: 143727
+stars: 30724
+rank: 79
 repology: keepassxc
 arch: keepassxc
 void: keepassxc

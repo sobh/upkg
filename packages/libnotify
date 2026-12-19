@@ -10,6 +10,8 @@ repo: https://gitlab.gnome.org/GNOME/libnotify
 language: C
 license: LGPL-2.1-or-later
 size: 0.17 MiB
+stars: 7
+rank: 92
 repology: libnotify
 arch: libnotify
 void: libnotify

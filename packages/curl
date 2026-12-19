@@ -10,7 +10,9 @@ repo: https://github.com/curl/curl
 language: C
 license: curl
 size: 2.30 MiB
-loc: 275664
+loc: 275863
+stars: 43869
+rank: 99
 repology: curl
 arch: curl
 void: curl

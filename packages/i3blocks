@@ -11,6 +11,8 @@ language: C
 license: GPL-3.0-or-later
 size: 0.05 MiB
 loc: 2029
+stars: 2475
+rank: 61
 repology: i3blocks
 arch: i3blocks
 void: i3blocks

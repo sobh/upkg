@@ -8,6 +8,7 @@ ui: cli
 url: https://www.nongnu.org/renameutils/
 license: GPL-3.0-or-later
 size: 0.29 MiB
+rank: 54
 repology: renameutils
 arch: renameutils
 void: renameutils

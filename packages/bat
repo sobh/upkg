@@ -11,6 +11,8 @@ language: Rust
 license: Apache-2.0 OR MIT
 size: 6.91 MiB
 loc: 21490
+stars: 61872
+rank: 80
 repology: bat-cat
 arch: bat
 void: bat

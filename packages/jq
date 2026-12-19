@@ -11,6 +11,8 @@ language: C
 license: MIT
 size: 0.47 MiB
 loc: 15818
+stars: 36617
+rank: 96
 repology: jq
 arch: jq
 void: jq

@@ -10,6 +10,8 @@ repo: https://gitlab.gnome.org/World/gedit/gedit
 language: C
 license: GPL-2.0-or-later
 size: 12.06 MiB
+stars: 62
+rank: 79
 repology: gedit
 arch: gedit
 void: gedit

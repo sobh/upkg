@@ -11,6 +11,8 @@ language: Perl
 license: GPL-2.0-or-later
 size: 0.69 MiB
 loc: 49770
+stars: 23723
+rank: 64
 repology: cloc
 arch: cloc
 void: cloc

@@ -11,6 +11,8 @@ language: C
 license: GPL-2.0-or-later
 size: 7.34 MiB
 loc: 136251
+stars: 645
+rank: 60
 repology: geany-plugins
 arch: geany-plugins
 void: geany-plugins

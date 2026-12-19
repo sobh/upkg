@@ -11,6 +11,8 @@ language: Shell
 license: BSD-3-Clause
 size: 0.17 MiB
 loc: 7439
+stars: 23118
+rank: 72
 repology: zsh-syntax-highlighting
 arch: zsh-syntax-highlighting
 void: zsh-syntax-highlighting

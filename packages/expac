@@ -11,5 +11,7 @@ language: C++
 license: GPL
 size: 0.03 MiB
 loc: 962
+stars: 113
+rank: 93
 repology: expac
 arch: expac

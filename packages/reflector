@@ -8,5 +8,6 @@ ui: cli
 url: https://xyne.dev/projects/reflector
 license: GPL-2.0-only
 size: 0.15 MiB
+rank: 96
 repology: reflector
 arch: reflector

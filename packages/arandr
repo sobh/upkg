@@ -8,6 +8,7 @@ ui: gui
 url: https://christian.amsuess.com/tools/arandr/
 license: GPL3
 size: 0.44 MiB
+rank: 70
 repology: arandr
 arch: arandr
 void: arandr

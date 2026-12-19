@@ -8,6 +8,7 @@ ui: gui
 url: https://www.libreoffice.org/
 license: MPL-2.0 LGPL-3.0-or-later
 size: 424.46 MiB
+rank: 84
 repology: libreoffice
 arch: libreoffice-fresh
 void: libreoffice

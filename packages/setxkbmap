@@ -8,6 +8,7 @@ ui: cli
 url: https://xorg.freedesktop.org/
 license: HPND
 size: 0.03 MiB
+rank: 99
 repology: setxkbmap
 arch: xorg-setxkbmap
 void: setxkbmap

@@ -10,6 +10,8 @@ repo: https://gitlab.gnome.org/GNOME/ghex
 language: C
 license: GPL-2.0-or-later
 size: 2.45 MiB
+stars: 20
+rank: 67
 repology: ghex
 arch: ghex
 void: ghex

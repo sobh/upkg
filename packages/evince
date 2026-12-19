@@ -10,6 +10,8 @@ repo: https://gitlab.gnome.org/GNOME/evince
 language: C
 license: GPL-2.0-or-later
 size: 12.57 MiB
+stars: 74
+rank: 88
 repology: evince
 arch: evince
 void: evince

@@ -11,6 +11,8 @@ language: Python
 license: BSD-3-Clause
 size: 6.63 MiB
 loc: 90469
+stars: 16828
+rank: 77
 repology: ipython
 arch: ipython
 void: ipython

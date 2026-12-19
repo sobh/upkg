@@ -11,6 +11,8 @@ language: C
 license: GPL-3.0-or-later
 size: 0.10 MiB
 loc: 3369
+stars: 2519
+rank: 82
 repology: wl-clipboard
 arch: wl-clipboard
 void: wl-clipboard

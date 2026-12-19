@@ -10,6 +10,8 @@ repo: https://github.com/rubjo/victor-mono
 language: Vue
 license: OFL-1.1
 loc: 2012
+stars: 3847
+rank: 59
 repology: fonts:victor-mono
 aur: ttf-victor-mono
 openbsd: victor-mono

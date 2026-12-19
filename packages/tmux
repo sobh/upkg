@@ -11,6 +11,8 @@ language: C
 license: BSD
 size: 1.44 MiB
 loc: 95502
+stars: 50976
+rank: 89
 repology: tmux
 arch: tmux
 void: tmux

@@ -11,6 +11,8 @@ language: C
 license: GPL-2.0-only
 size: 33.54 MiB
 loc: 352432
+stars: 64839
+rank: 98
 repology: git
 arch: git
 void: git

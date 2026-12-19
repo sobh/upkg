@@ -10,6 +10,8 @@ repo: https://gitlab.gnome.org/GNOME/dconf-editor
 language: Vala
 license: GPL-3.0-or-later
 size: 3.45 MiB
+stars: 11
+rank: 76
 repology: dconf-editor
 arch: dconf-editor
 void: dconf-editor

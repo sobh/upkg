@@ -10,6 +10,8 @@ repo: https://gitlab.gnome.org/GNOME/network-manager-applet
 language: C
 license: GPL-2.0-or-later
 size: 0.59 MiB
+stars: 19
+rank: 85
 repology: network-manager-applet
 arch: network-manager-applet
 void: network-manager-applet

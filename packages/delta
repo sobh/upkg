@@ -11,6 +11,8 @@ language: Rust
 license: MIT
 size: 12.74 MiB
 loc: 44923
+stars: 33093
+rank: 67
 repology: git-delta
 arch: git-delta
 void: delta

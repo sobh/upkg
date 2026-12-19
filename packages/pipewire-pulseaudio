@@ -10,6 +10,8 @@ repo: https://gitlab.freedesktop.org/pipewire/pipewire
 language: C
 license: MIT
 size: 0.55 MiB
+stars: 468
+rank: 94
 repology: pipewire
 arch: pipewire-pulse
 debian: pipewire-pulse

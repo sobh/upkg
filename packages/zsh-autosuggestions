@@ -11,6 +11,8 @@ language: Shell
 license: MIT
 size: 0.04 MiB
 loc: 1520
+stars: 36272
+rank: 71
 repology: zsh-autosuggestions
 arch: zsh-autosuggestions
 void: zsh-autosuggestions

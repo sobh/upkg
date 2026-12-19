@@ -11,6 +11,8 @@ language: C
 license: BSD
 size: 1.79 MiB
 loc: 47180
+stars: 10652
+rank: 70
 repology: i3
 arch: i3-wm
 void: i3

@@ -11,5 +11,7 @@ language: C++
 license: MIT
 size: 0.54 MiB
 loc: 5606
+stars: 122
+rank: 91
 repology: pkgfile
 arch: pkgfile

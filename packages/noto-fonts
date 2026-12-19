@@ -8,6 +8,7 @@ ui: gui
 url: https://fonts.google.com/noto
 license: OFL-1.1-no-RFN
 size: 106.82 MiB
+rank: 90
 repology: fonts:noto
 arch: noto-fonts
 void: noto-fonts-ttf

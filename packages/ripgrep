@@ -10,6 +10,8 @@ language: Rust
 license: MIT OR Unlicense
 size: 4.18 MiB
 loc: 56854
+stars: 71144
+rank: 86
 repology: ripgrep
 arch: ripgrep
 void: ripgrep

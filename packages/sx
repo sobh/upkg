@@ -10,6 +10,8 @@ repo: https://github.com/Earnestly/sx
 language: Roff
 license: MIT
 loc: 61
+stars: 259
+rank: 48
 repology: sx-startx
 aur: sx-startx
 void: sx

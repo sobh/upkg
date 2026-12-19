@@ -11,6 +11,8 @@ language: C
 license: MIT
 size: 0.04 MiB
 loc: 879
+stars: 776
+rank: 68
 repology: swayidle
 arch: swayidle
 void: swayidle

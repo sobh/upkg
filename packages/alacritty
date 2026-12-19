@@ -11,6 +11,8 @@ language: Rust
 license: Apache-2.0 MIT
 size: 8.30 MiB
 loc: 32844
+stars: 66528
+rank: 74
 repology: alacritty
 arch: alacritty
 void: alacritty

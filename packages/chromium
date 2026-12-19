@@ -9,6 +9,8 @@ url: https://www.chromium.org/Home
 repo: https://github.com/chromium/chromium
 license: BSD-3-Clause
 size: 446.81 MiB
+stars: 25607
+rank: 86
 repology: chromium
 arch: chromium
 void: chromium

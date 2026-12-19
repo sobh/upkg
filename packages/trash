@@ -11,6 +11,8 @@ language: Python
 license: GPL-2.0-only
 size: 0.83 MiB
 loc: 18039
+stars: 4677
+rank: 70
 repology: trash-cli
 arch: trash-cli
 void: trash-cli
