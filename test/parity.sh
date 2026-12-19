@@ -36,7 +36,25 @@ case ${1-} in
 	;;
 esac
 
-go build -o build/upkg ./cmd/upkg || exit 1
+# Without Go, as in a container, the port built before is compared.
+if command -v go >/dev/null 2>&1; then
+	CGO_ENABLED=0 go build -o build/upkg ./cmd/upkg || exit 1
+elif [ ! -x build/upkg ]; then
+	echo "No go, and no build/upkg to compare." >&2
+	exit 1
+fi
+# The system the tests run on: its package commands are compared.
+if command -v pacman >/dev/null 2>&1; then
+	system=arch
+elif command -v xbps-install >/dev/null 2>&1; then
+	system=void
+elif command -v apt-get >/dev/null 2>&1; then
+	system=debian
+elif command -v dnf >/dev/null 2>&1; then
+	system=fedora
+else
+	system=arch
+fi
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/groups" "$work/empty"
@@ -49,7 +67,7 @@ failed=0
 # the locale.
 compare() {
 	label=$1
-	assignments="LC_ALL=C XDG_CONFIG_HOME=$work/empty UPKG_CATALOG=packages UPKG_GROUPS=$work/groups UPKG_SYSTEM=arch COLUMNS=100 $2"
+	assignments="LC_ALL=C XDG_CONFIG_HOME=$work/empty UPKG_CATALOG=packages UPKG_GROUPS=$work/groups UPKG_SYSTEM=$system COLUMNS=100 $2"
 	shift 2
 	# shellcheck disable=SC2086 # split intended: one assignment per word
 	env $assignments sh ./upkg "$@" >"$work/sh.out" 2>"$work/sh.err"
@@ -113,8 +131,8 @@ compare "group with an unknown id" "" group show bad
 
 # The package commands, on the system the tests run on: Repology stays off,
 # for both to resolve names the same way.
-if command -v pacman >/dev/null 2>&1; then
-	p="UPKG_REPOLOGY=off"
+p="UPKG_REPOLOGY=off"
+if [ "$system" = arch ] && command -v pacman >/dev/null 2>&1; then
 	compare "search" "$p" search ripgrep
 	compare "search, regular expression" "$p" search '^zsh-a'
 	compare "search -i" "$p" search -i zsh
@@ -147,6 +165,33 @@ if command -v pacman >/dev/null 2>&1; then
 	compare "prune -k" "$p" -n prune -k 2
 	compare "prune -u" "$p" -n prune -u
 	compare "prune -k x" "$p" -n prune -k x
+	compare "autoremove" "$p" -n autoremove
+	compare "group install" "$p" -n group install base
+elif command -v xbps-install >/dev/null 2>&1 || command -v apt-get >/dev/null 2>&1 ||
+	command -v dnf >/dev/null 2>&1; then
+	compare "search" "$p" search ripgrep
+	compare "search -i" "$p" search -i coreutils
+	compare "search, nothing found" "$p" search zzqqxxnone
+	compare "search, human" "$p" -o human search ripgrep
+	compare "search, json" "$p" -o json search ripgrep
+	compare "info" "$p" info ripgrep coreutils
+	compare "info, unknown" "$p" info zzqqxxnone
+	compare "info, human" "$p" -o human info ripgrep
+	compare "info, catalog id" "$p" info delta
+	compare "version" "$p" version coreutils
+	compare "version, not installed" "$p" version zzqqxxnone
+	compare "files" "$p" files coreutils
+	compare "owner, command" "$p" owner ls
+	compare "owner, nothing" "$p" owner /nonexistent
+	compare "names" "$p" names rip
+	compare "names -i" "$p" names -i core
+	compare "install" "$p" -n install bat delta
+	compare "install -f" "$p" -n install -f bat
+	compare "remove" "$p" -n remove bat
+	compare "update" "$p" -n update
+	compare "prune" "$p" -n prune
+	compare "prune -a" "$p" -n prune -a
+	compare "prune -k, not Arch" "$p" -n prune -k 2
 	compare "autoremove" "$p" -n autoremove
 	compare "group install" "$p" -n group install base
 fi

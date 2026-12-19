@@ -65,6 +65,8 @@ version gets the same fix when it is cheap:
 - Exit codes the shell version loses in pipelines: `version` of a package that
   is not installed, and `names` with two prefixes, exit 0 there; the port exits
   with the package manager's status, or 1.
+- On Fedora, `version` of a package that is not installed prints rpm's message
+  on stderr; the shell version prints it as a record.
 - The catalog is listed in byte order, the same everywhere; the shell version
   lists it in the locale's order, which can put `gnu-diffutils` after `gnucash`.
 - No external tools for upkg's own work: the shell version needs `dirname`,
@@ -78,9 +80,9 @@ version gets the same fix when it is cheap:
 3. ✅ The catalog: package files, ids, groups, `catalog show`, `search`, `ids`,
    `check`, `group`, `group list`, `group show`; name resolution without
    Repology. `group install` and `names` come with the package managers.
-4. 🔄 The package managers' backends (Arch, with the AUR, done): `install`,
-   `remove`, `update`, `search`, `info`, `files`, `owner`, `version`, `prune`,
-   `autoremove`, with parsers tested against recorded output.
+4. ✅ The package managers' backends: `install`, `remove`, `update`, `search`,
+   `info`, `files`, `owner`, `version`, `prune`, `autoremove`, with parsers
+   tested against recorded output.
 5. Repology, rate limited and cached, in the cache's format.
 6. Popularity: the sources, the index, ranks, links, and out-of-date versions.
 7. `catalog update`, `rank`, `sync`, `schedule`, and `clean`.

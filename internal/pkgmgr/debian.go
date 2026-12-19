@@ -1,0 +1,166 @@
+package pkgmgr
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/sobh/upkg/internal/system"
+)
+
+// debian is Debian and its derivatives: apt and dpkg.
+type debian struct{ env Env }
+
+func (b *debian) Install(r *system.Runner, names []string, reinstall bool) error {
+	args := []string{"apt-get", "install"}
+	if reinstall {
+		args = append(args, "--reinstall")
+	}
+	return r.RunRoot(append(args, names...)...)
+}
+
+func (b *debian) Remove(r *system.Runner, names []string) error {
+	return r.RunRoot(append([]string{"apt-get", "remove", "--autoremove"}, names...)...)
+}
+
+func (b *debian) Update(r *system.Runner) error {
+	if err := r.RunRoot("apt-get", "update"); err != nil {
+		return err
+	}
+	return r.RunRoot("apt-get", "upgrade")
+}
+
+// Search reads apt-cache search: "name - description"; it has no
+// versions.
+func (b *debian) Search(term string) (Records, error) {
+	out, err := query("apt-cache", "search", term)
+	installed := map[string]bool{}
+	for _, name := range b.Installed() {
+		installed[name] = true
+	}
+	var records Records
+	for _, line := range lines(out) {
+		_, description, _ := strings.Cut(line, " - ")
+		name := strings.Fields(line)[0]
+		yes := "no"
+		if installed[name] {
+			yes = "yes"
+		}
+		records = append(records, []string{name, "", "", yes, description})
+	}
+	return records, err
+}
+
+// Info reads apt-cache show's blocks of "Field: value" lines; the first of
+// a field wins, and translated descriptions count as Description.
+func (b *debian) Info(names []string) (Records, error) {
+	out, err := query(append([]string{"apt-cache", "show", "--no-all-versions"}, names...)...)
+	var records Records
+	f := map[string]string{}
+	parens := regexp.MustCompile(` \([^)]*\)`)
+	field := regexp.MustCompile(`^[A-Za-z-]+:`)
+	flush := func() {
+		if f["Package"] != "" {
+			size := ""
+			if kib, err := strconv.ParseFloat(f["Installed-Size"], 64); err == nil {
+				size = fmt.Sprintf("%.2f MiB", kib/1024)
+			}
+			depends := strings.ReplaceAll(parens.ReplaceAllString(f["Depends"], ""), ", ", " ")
+			records = append(records, []string{
+				f["Package"], f["Version"], "", size, "", f["Homepage"], depends, f["Description"],
+			})
+		}
+		f = map[string]string{}
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if line == "" {
+			flush()
+			continue
+		}
+		if !field.MatchString(line) {
+			continue
+		}
+		key, value, _ := strings.Cut(line, ":")
+		if strings.HasPrefix(key, "Description-") {
+			key = "Description"
+		}
+		if _, seen := f[key]; !seen {
+			f[key] = strings.TrimPrefix(value, " ")
+		}
+	}
+	flush()
+	return records, err
+}
+
+func (b *debian) Version(names []string) (Records, error) {
+	out, err := query(append([]string{"dpkg-query", "-W", "-f", "${Package}\t${Version}\n"}, names...)...)
+	return tabbed(out), err
+}
+
+func (b *debian) Files(names []string) (Records, error) {
+	return eachFiles(names, "dpkg", "-L")
+}
+
+// Owner reads dpkg -S: "package, package: path"; diversions are skipped.
+func (b *debian) Owner(path string) (Records, error) {
+	out, err := query("dpkg", "-S", path)
+	var records Records
+	for _, line := range lines(out) {
+		if strings.HasPrefix(line, "diversion") {
+			continue
+		}
+		packages, file, _ := strings.Cut(line, ": ")
+		for _, owning := range strings.Fields(strings.ReplaceAll(packages, ",", " ")) {
+			version, _ := quiet("dpkg-query", "-W", "-f", "${Version}", owning)
+			records = append(records, []string{file, owning, version})
+		}
+	}
+	return records, err
+}
+
+func (b *debian) Installed() []string {
+	out, _ := quiet("dpkg-query", "-W", "-f", "${Package}\n")
+	return uniqueSorted(lines(out))
+}
+
+func (b *debian) Available() []string {
+	return cachedNames(b.env.Cache, "debian", func() []string {
+		out, _ := quiet("apt-cache", "pkgnames")
+		return lines(out)
+	})
+}
+
+func (b *debian) Upgradable() []string {
+	out, _ := quiet("apt", "list", "--upgradable")
+	var names []string
+	for _, line := range lines(out) {
+		if name, _, found := strings.Cut(line, "/"); found {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func (b *debian) Has(name string) bool {
+	_, ok := quiet("apt-cache", "show", "--", name)
+	return ok
+}
+
+func (b *debian) Prune(r *system.Runner, p PruneOptions) error {
+	if p.All {
+		return r.RunRoot("apt-get", "clean")
+	}
+	return r.RunRoot("apt-get", "autoclean")
+}
+
+func (b *debian) Autoremove(r *system.Runner) error { return r.RunRoot("apt-get", "autoremove") }
+
+// tabbed splits each line at its tabs.
+func tabbed(out string) Records {
+	var records Records
+	for _, line := range lines(out) {
+		records = append(records, strings.Split(line, "\t"))
+	}
+	return records
+}

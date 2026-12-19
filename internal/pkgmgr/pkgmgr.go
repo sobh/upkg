@@ -78,6 +78,14 @@ func For(name string, env Env) Backend {
 	switch name {
 	case "arch":
 		return &arch{env: env, aur: newAUR(env.UserAgent)}
+	case "void":
+		return &void{env: env}
+	case "debian":
+		return &debian{env: env}
+	case "fedora":
+		return &fedora{env: env}
+	case "openbsd":
+		return &openbsd{env: env}
 	}
 	return nil
 }

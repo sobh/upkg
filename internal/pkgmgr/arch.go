@@ -293,6 +293,9 @@ func (b *arch) aurNames() []string {
 			names = append(names, line)
 		}
 	}
+	if scanner.Err() != nil {
+		return nil
+	}
 	return names
 }
 

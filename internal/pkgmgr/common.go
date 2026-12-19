@@ -1,0 +1,76 @@
+package pkgmgr
+
+import (
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+)
+
+var (
+	versionedEnd = regexp.MustCompile(`-[0-9][^-]*(-[^-]*)?$`)
+	lastDash     = regexp.MustCompile(`-[^-]*$`)
+)
+
+// splitPkgver splits "name-version" at the last "-" before a digit, else
+// at the last "-".
+func splitPkgver(pkgver string) (name, version string) {
+	at := versionedEnd.FindStringIndex(pkgver)
+	if at == nil {
+		at = lastDash.FindStringIndex(pkgver)
+	}
+	if at == nil {
+		return pkgver, ""
+	}
+	return pkgver[:at[0]], pkgver[at[0]+1:]
+}
+
+// filesOf returns a package's files from its file list: the lines that
+// are paths, without a symlink's target, and not "/.".
+func filesOf(pkg string, out string) Records {
+	var records Records
+	for _, line := range lines(out) {
+		if !strings.HasPrefix(line, "/") {
+			continue
+		}
+		if cut := strings.Index(line, " -> "); cut >= 0 {
+			line = line[:cut]
+		}
+		if line != "/." {
+			records = append(records, []string{pkg, line})
+		}
+	}
+	return records
+}
+
+// eachFiles runs a file list command for each package, as files does on
+// the systems whose command takes one package.
+func eachFiles(names []string, command ...string) (Records, error) {
+	var records Records
+	var failed error
+	for _, pkg := range names {
+		out, err := query(append(append([]string{}, command...), pkg)...)
+		if err != nil {
+			failed = err
+		}
+		records = append(records, filesOf(pkg, out)...)
+	}
+	return records, failed
+}
+
+// notInstalled reports a package that is not installed, as Void's and
+// OpenBSD's queries need.
+func notInstalled(pkg string) {
+	fmt.Fprintf(os.Stderr, "upkg: error: %s is not installed.\n", pkg)
+}
+
+// fieldsWith returns each line's field at a position.
+func fieldsWith(out string, position int) []string {
+	var names []string
+	for _, line := range lines(out) {
+		if f := strings.Fields(line); len(f) > position {
+			names = append(names, f[position])
+		}
+	}
+	return names
+}
