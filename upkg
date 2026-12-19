@@ -51,8 +51,20 @@
 #                            repeated fields, and malformed lines
 #   catalog update [-f] [-j JOBS] [DIRECTORY]
 #                            Fill the details of a directory of package files,
-#                            the shared one by default, from this system; see
-#                            upkg(1)
+#                            the one that came with upkg by default, from this
+#                            system; see upkg(1)
+#   catalog sync [-f] [-l] [-v] [-j JOBS]
+#                            Download the latest catalog into the system's
+#                            cache, refresh it from this system's package
+#                            manager, and fill what it misses from Repology
+#                            and the git hosts (-l: the package manager only;
+#                            -f: download even when unchanged; -v: every
+#                            package and change). Runs as the cache's owner,
+#                            _upkg, through doas or sudo
+#   catalog schedule [on|off|status]
+#                            Turn the daily sync on or off, with a systemd
+#                            timer or else _upkg's crontab, logging to the
+#                            journal or syslog, or print its state
 #   catalog clean [-a]       Remove the expired Repology answers and package
 #                            name lists from the cache, or with -a all of
 #                            them, and print what is left
@@ -67,15 +79,50 @@
 #   -h  Show this help message
 #   -n  Dry run: print the commands that change the system, without running
 #       them
+#   -o FORMAT
+#       Output format: human (aligned, colored tables), text (tab-separated
+#       fields, one record per line, no header), or json (needs jq)
 #   -V  Print the version
+#
+# Output:
+#   The query commands print the same fields on every system: search (name,
+#   version, repository, installed, description), info (name, version,
+#   repository, size, license, url, depends, description, and from the
+#   catalog source, language, loc, category), version (name, version), files
+#   (package, path), owner (path, package, version), and upkg's own commands. The format is human on a terminal and text
+#   otherwise, unless -o or UPKG_OUTPUT picks one; NO_COLOR turns colors off.
+#   Commands that change the system show the package manager's own output.
+#
+# Files:
+#   /etc/upkg/config, ~/.config/upkg/config
+#                 Settings, as KEY=value lines with the names below; the
+#                 user's file wins over the system's, the environment over
+#                 both
+#   /var/cache/upkg
+#                 The system's cache, owned by _upkg: the synced catalog,
+#                 Repology answers, and package name lists
 #
 # Environment:
 #   UPKG_CATALOG  The shared catalog's directory of package files (default:
-#                 packages next to upkg, else ../share/upkg/packages from it)
+#                 packages next to upkg, else the synced catalog, else
+#                 ../share/upkg/packages from upkg)
+#   UPKG_CACHE    The cache's directory (default: /var/cache/upkg)
+#   UPKG_SYNC_URL Tarball that catalog sync downloads (default: the main
+#                 branch's, from GitHub)
 #   UPKG_AUR_HELPER
 #                 AUR helper on Arch: yay or paru (default: the first
 #                 installed of yay and paru)
 #   UPKG_GROUPS   Directory of the groups (default: ~/.config/upkg/groups)
+#   UPKG_OUTPUT   Output format: human, text, or json (default: human on a
+#                 terminal, text otherwise)
+#   UPKG_COLORS   Colors of fields in human output, as field=SGR pairs, such
+#                 as "name=1;32:version=35"; added to the defaults
+#   UPKG_TABLE    Table style in human output: box, with borders, or plain
+#                 (default: box)
+#   UPKG_LINKS    Names in human tables link to their websites: on, off, or
+#                 auto, on except on the Linux console (default: auto)
+#   UPKG_HEADER   SGR code of table headers in human output (default: 1;34,
+#                 bold and blue, in a box; else 1;4;34, also underlined)
 #   UPKG_REPOLOGY Set to "off" to never ask Repology
 #   UPKG_REPOLOGY_REPO
 #                 Repology repository of this system (default: from
@@ -90,9 +137,10 @@
 #
 # Requirements:
 #   POSIX sh and utilities; pacman (and yay or paru for the AUR), xbps, apt,
-#   dnf, or
-#   pkg_add; doas or sudo unless run as root. catalog update also needs curl
-#   and jq, expac on Arch, and gh, logged in, for GitHub repositories.
+#   dnf, or pkg_add; doas or sudo unless run as root. catalog update and
+#   sync also need curl and jq, and expac on Arch; gh, logged in, raises
+#   GitHub's limit of 60 requests an hour. The daily sync needs systemd or a
+#   cron daemon.
 #
 # Exit codes:
 #   0  Success or help displayed
@@ -127,6 +175,20 @@ NAMES_DAYS=1
 TRIM_JQ='[.[] | select(.repo | test("^(arch|aur|openbsd)$|^(void|debian|ubuntu|fedora)_"))
 	| {repo, srcname, binname, binnames} | with_entries(select(.value != null))]'
 FEDORA_REPOLOGY=${UPKG_FEDORA_REPOLOGY:-fedora_45}
+# The settings a config file may hold, and the system-wide config file.
+CONFIG_KEYS="UPKG_CATALOG UPKG_AUR_HELPER UPKG_GROUPS UPKG_OUTPUT UPKG_COLORS
+UPKG_TABLE UPKG_HEADER UPKG_ZEBRA UPKG_LINKS UPKG_REPOLOGY UPKG_REPOLOGY_REPO
+UPKG_DEBIAN_REPOLOGY UPKG_FEDORA_REPOLOGY UPKG_SYSTEM UPKG_CACHE UPKG_SYNC_URL
+NO_COLOR"
+SYSTEM_CONFIG=/etc/upkg/config
+# The system-wide cache, its owner, who syncs the catalog, and where the
+# catalog comes from: the main branch's tarball.
+DEFAULT_CACHE=/var/cache/upkg
+SYNC_USER=_upkg
+SYNC_URL=https://codeload.github.com/sobh/upkg/tar.gz/refs/heads/main
+SYNC_TIMER=upkg-sync.timer
+# Minutes after which a sync's lock counts as left behind.
+LOCK_MINUTES=120
 # The catalog columns catalog update fills, and those it always refreshes.
 DETAIL_COLUMNS="description url repo language license size loc"
 REFRESHED_COLUMNS="language size loc"
@@ -144,8 +206,8 @@ usage() {
 		sed "s/{{SCRIPT}}/$(basename "$0")/g"
 }
 
-info() { printf 'upkg: %s\n' "$*" >&2; }
-error() { printf 'upkg: error: %s\n' "$*" >&2; }
+info() { printf '%supkg:%s %s\n' "$M_INFO" "$M_RESET" "$*" >&2; }
+error() { printf '%supkg: error:%s %s\n' "$M_ERROR" "$M_RESET" "$*" >&2; }
 
 # Print the arguments as shell words, quoting those that need it.
 quote_args() {
@@ -164,7 +226,8 @@ quote_args() {
 # Run a command that changes the system; in a dry run, only print it.
 run() {
 	if [ "$dry_run" = true ]; then
-		printf 'Dry run: %s\n' "$(quote_args "$@")"
+		printf '%sDry run:%s %s%s%s\n' "$C_DIM" "$C_RESET" "$C_COMMAND" \
+			"$(quote_args "$@")" "$C_RESET"
 		return 0
 	fi
 	"$@" || {
@@ -201,6 +264,436 @@ expand_command() {
 		return 1
 		;;
 	esac
+}
+
+# -------- Config ----------------------
+# Set the settings of a config file that the environment, or a config file
+# read before, has not set. Lines are KEY=value, the value optionally in
+# quotes; lines starting with # are comments. The file is read, never run.
+# $1: file
+load_config() {
+	[ -r "$1" ] || return 0
+	line_number=0
+	while IFS= read -r line || [ -n "$line" ]; do
+		line_number=$((line_number + 1))
+		line=$(printf '%s\n' "$line" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+		case $line in
+		'' | '#'*) continue ;;
+		*=*) ;;
+		*)
+			error "$1:$line_number: not KEY=value: $line"
+			continue
+			;;
+		esac
+		key=${line%%=*}
+		value=${line#*=}
+		case " $(printf '%s' "$CONFIG_KEYS" | tr '\n' ' ') " in
+		*" $key "*) ;;
+		*)
+			error "$1:$line_number: unknown setting: $key"
+			continue
+			;;
+		esac
+		case $value in
+		\"*\") value=${value#\"} value=${value%\"} ;;
+		\'*\') value=${value#\'} value=${value%\'} ;;
+		esac
+		# The key is one of CONFIG_KEYS, so eval sees only a known name; the
+		# value is assigned, never expanded.
+		eval "already=\${$key+set}"
+		[ -n "$already" ] || eval "$key=\$value"
+	done <"$1"
+}
+
+# -------- Output ----------------------
+# Colors for stdout (C_) and for messages on stderr (M_): on a terminal,
+# unless NO_COLOR is set. Empty means no color.
+setup_colors() {
+	C_RESET="" C_BOLD="" C_DIM="" C_HEAD="" C_ZEBRA="" C_KEY="" C_FIELDS=""
+	C_COMMAND="" C_LINKS="" M_RESET="" M_INFO="" M_ERROR=""
+	esc=$(printf '\033')
+	# Names that link to their websites, in terminals that show links; the
+	# Linux console would print them. UPKG_LINKS: auto, on, or off.
+	if [ -t 1 ] && [ "$output_format" = human ]; then
+		case ${UPKG_LINKS:-auto}/${TERM-} in
+		off/* | auto/linux | auto/dumb | auto/) ;;
+		*) C_LINKS=yes ;;
+		esac
+	fi
+	[ -z "${NO_COLOR-}" ] || return 0
+	if [ -t 1 ] && [ "$output_format" = human ]; then
+		C_RESET="${esc}[0m" C_BOLD="${esc}[1m" C_DIM="${esc}[2m"
+		# Table headers bold and blue, underlined without a box; UPKG_HEADER
+		# picks another SGR code.
+		if [ "$table_style" = box ]; then head=1\;34; else head=1\;4\;34; fi
+		C_HEAD="${esc}[${UPKG_HEADER:-$head}m" C_KEY="${esc}[1;34m" C_COMMAND="${esc}[33m"
+		# A light background on every other row; UPKG_ZEBRA picks another
+		# SGR code, or none when empty.
+		zebra=${UPKG_ZEBRA-48;5;236}
+		[ -n "$zebra" ] && C_ZEBRA="${esc}[${zebra}m"
+		# Each field's color, as field=SGR pairs; UPKG_COLORS adds to them
+		# or changes them, in the same form: name=1;32:version=35.
+		C_FIELDS="name=1;32:id=1;32:package=1;32:group=1;32:version=35"
+		C_FIELDS="$C_FIELDS:repository=34:size=36:path=36:packages=36"
+		C_FIELDS="$C_FIELDS:license=33:url=4;34:source=4;34:language=33:loc=36"
+		C_FIELDS="$C_FIELDS:depends=2:category=35"
+		C_FIELDS="$C_FIELDS:arch=33:aur=33:void=33:debian=33:fedora=33:openbsd=33"
+		C_FIELDS="$C_FIELDS:installed=32:${UPKG_COLORS-}"
+	fi
+	if [ -t 2 ]; then
+		M_RESET="${esc}[0m" M_INFO="${esc}[1;36m" M_ERROR="${esc}[1;31m"
+	fi
+}
+
+# Set output_format from -o, UPKG_OUTPUT, or whether stdout is a terminal.
+# $1: the -o value, or ""
+setup_output() {
+	output_format=${1:-${UPKG_OUTPUT-}}
+	if [ -z "$output_format" ]; then
+		if [ -t 1 ]; then output_format=human; else output_format=text; fi
+	fi
+	case $output_format in
+	human | text) ;;
+	json)
+		if ! command -v jq >/dev/null 2>&1; then
+			error "-o json needs jq."
+			exit 2
+		fi
+		;;
+	*)
+		error "Unknown output format: $output_format (human, text, or json)"
+		exit 1
+		;;
+	esac
+	measure_terminal
+	table_style=${UPKG_TABLE:-box}
+	case $table_style in
+	box | plain) ;;
+	*)
+		error "Unknown table style: $table_style (box or plain)"
+		exit 1
+		;;
+	esac
+	setup_colors
+}
+
+# Set TERMINAL_WIDTH: COLUMNS when exported, else the terminal's, when
+# stdout is one, else 0. Measured once, at the start: in a command
+# substitution or a pipeline, stdout is no longer the terminal.
+measure_terminal() {
+	TERMINAL_WIDTH=${COLUMNS-}
+	if [ -z "$TERMINAL_WIDTH" ] && [ -t 1 ]; then
+		TERMINAL_WIDTH=$(stty size 2>/dev/null </dev/tty | cut -d' ' -f2)
+	fi
+	case $TERMINAL_WIDTH in
+	'' | *[!0-9]*) TERMINAL_WIDTH=0 ;;
+	esac
+}
+
+# Print the terminal's width, or 0 when unknown.
+terminal_width() {
+	echo "$TERMINAL_WIDTH"
+}
+
+# Print records in the output format. The records come on stdin as
+# tab-separated lines, the first naming the fields. human prints a table,
+# or with "details" a block per record; text prints the records without the
+# header; json prints an array of objects.
+# $1: table or details
+render() {
+	case $output_format in
+	text) tail -n +2 ;;
+	json)
+		jq -R -s '
+			split("\n") | map(select(length > 0) | split("\t"))
+			| .[0] as $keys | .[1:]
+			| map([$keys, .] | transpose | map({(.[0]): (.[1] // "")}) | add)
+		'
+		;;
+	human)
+		if [ "${1-}" = details ]; then
+			render_details
+		else
+			add_links | render_table
+		fi
+		;;
+	esac
+}
+
+# A table: a bold header, aligned columns, every other row shaded, and the
+# last column cut to fit the terminal.
+# awk functions of the human renderers: colors per field, wrapping, and
+# links. A cell resets only its foreground, so a shaded row keeps its
+# background.
+RENDER_AWK='
+function load_colors(spec,   count, pair, i, part) {
+	count = split(spec, pair, ":")
+	for (i = 1; i <= count; i++)
+		if (split(pair[i], part, "=") == 2) color[part[1]] = part[2]
+}
+function paint(field, value, text,   code) {
+	if (colors == "") return text
+	code = color[field]
+	# installed: yes in its color, no dimmed.
+	if (field == "installed" && value == "no") code = "2"
+	if (code == "" || value == "") return text
+	return esc "[" code "m" text esc "[22;24;39m"
+}
+# A value as people read it: lines of code in thousands or millions, such
+# as 56.9k for 56854; other values as they are.
+function readable(field, value) {
+	if (field != "loc" || value !~ /^[0-9]+$/) return value
+	# The limits are where rounding reaches the next unit.
+	if (value >= 999500) return sprintf("%.1fM", value / 1000000)
+	if (value >= 99950) return sprintf("%.0fk", value / 1000)
+	if (value >= 1000) return sprintf("%.1fk", value / 1000)
+	return value
+}
+# Text that links to a url, as an OSC 8 hyperlink.
+function link(url, text) {
+	if (links == "" || url == "") return text
+	return esc "]8;;" url esc "\\" text esc "]8;;" esc "\\"
+}
+function repeat(char, count,   text) {
+	text = ""
+	while (count-- > 0) text = text char
+	return text
+}
+# Split text into lines of at most size characters, at spaces when it can;
+# return their count.
+function wrap(text, size, out,   count, cut) {
+	count = 0
+	while (length(text) > size) {
+		cut = size
+		while (cut > 0 && substr(text, cut + 1, 1) != " ") cut--
+		if (cut == 0) cut = size
+		out[++count] = substr(text, 1, cut)
+		text = substr(text, cut + 1)
+		sub(/^ +/, "", text)
+	}
+	out[++count] = text
+	return count
+}
+'
+
+# Print the box lines, corners to sides: Unicode in a UTF-8 locale, else
+# ASCII.
+box_lines() {
+	case ${LC_ALL:-${LC_CTYPE:-${LANG-}}} in
+	*[Uu][Tt][Ff]-8* | *[Uu][Tt][Ff]8*) echo "╭ ┬ ╮ ├ ┼ ┤ ╰ ┴ ╯ ─ │" ;;
+	*) echo "+ + + + + + + + + - |" ;;
+	esac
+}
+
+render_table() {
+	awk -F'\t' -v width="$(terminal_width)" -v head="$C_HEAD" \
+		-v zebra="$C_ZEBRA" -v reset="$C_RESET" -v colors="$C_FIELDS" \
+		-v box="$([ "$table_style" = box ] && echo yes)" -v lines="$(box_lines)" \
+		-v esc="$esc" -v links="$C_LINKS" "$RENDER_AWK"'
+		function rule(left, middle, right,   i, text) {
+			text = left
+			for (i = 1; i <= n; i++) {
+				text = text repeat(line_h, w[i] + 2)
+				text = text (i < n ? middle : right)
+			}
+			return text
+		}
+		BEGIN {
+			load_colors(colors)
+			split(lines, l, " ")
+			line_h = l[10]
+			line_v = l[11]
+		}
+		# A last column named _url holds the links, not shown.
+		NR == 1 {
+			n = NF
+			if ($NF == "_url") url_column = n--
+			for (i = 1; i <= NF; i++) name[i] = $i
+		}
+		{
+			for (i = 1; i <= NF; i++)
+				cell[NR, i] = NR == 1 ? $i : readable(name[i], $i)
+			for (i = 1; i <= n; i++)
+				if (length($i) > w[i]) w[i] = length($i)
+			rows = NR
+		}
+		END {
+			if (rows < 2) exit
+			for (i = 1; i <= n; i++) {
+				field[i] = cell[1, i]
+				if (!key && (field[i] == "name" || field[i] == "id" ||
+					field[i] == "package")) key = i
+				# No column narrower than its header.
+				least[i] = length(field[i])
+			}
+			# The widths with their gaps or borders; when they are too wide
+			# for the terminal, take from the last column, which wraps between
+			# words, down to 20 characters, then from the widest column, one
+			# character at a time, and wrap their cells.
+			total = 0
+			for (i = 1; i <= n; i++) total += w[i] + (box ? 3 : 2)
+			total += box ? 1 : -2
+			floor = least[n] > 20 ? least[n] : 20
+			while (width > 0 && total > width && w[n] > floor) {
+				w[n]--
+				total--
+			}
+			while (width > 0 && total > width) {
+				widest = 0
+				for (i = 1; i <= n; i++)
+					if (w[i] > least[i] && (!widest || w[i] > w[widest])) widest = i
+				if (!widest) break
+				w[widest]--
+				total--
+			}
+			if (box) print rule(l[1], l[2], l[3])
+			for (r = 1; r <= rows; r++) {
+				shaded = r > 1 && r % 2 == 1 && zebra != ""
+				style = r == 1 ? head : shaded ? zebra : ""
+				# Each cell in lines of its column width; the row takes as
+				# many lines as its tallest cell.
+				height = 1
+				for (i = 1; i <= n; i++) {
+					v = cell[r, i]
+					if (r == 1) v = toupper(v)
+					count[i] = wrap(v, w[i], part)
+					for (k = 1; k <= count[i]; k++) piece[i, k] = part[k]
+					if (count[i] > height) height = count[i]
+				}
+				for (k = 1; k <= height; k++) {
+					line = ""
+					for (i = 1; i <= n; i++) {
+						v = k <= count[i] ? piece[i, k] : ""
+						# Color and link the text alone, then pad: every cell in
+						# a box, else all but the last, and the last on shaded
+						# rows, so the shade spans the table.
+						text = v
+						if (r > 1 && v != "") {
+							text = paint(field[i], cell[r, i], v)
+							if (i == key && url_column) text = link(cell[r, url_column], text)
+						}
+						if (box || i < n || shaded || (r == 1 && head != ""))
+							text = text repeat(" ", w[i] - length(v))
+						if (box) line = line " " text " " (i < n ? line_v : "")
+						else line = line text (i < n ? "  " : "")
+					}
+					if (box) print line_v style line reset line_v
+					else if (style != "") print style line reset
+					else print line
+				}
+				if (box && r == 1) print rule(l[4], l[5], l[6])
+			}
+			if (box) print rule(l[7], l[8], l[9])
+		}
+	'
+}
+
+# In human output, add a _url column: each row's website, else its source
+# repository, from the catalog, found by the row's id, name, or package as a
+# catalog id or this system's name.
+add_links() {
+	if [ -z "$C_LINKS" ]; then
+		cat
+		return
+	fi
+	{
+		catalog 2>/dev/null
+		echo '--rows--'
+		cat
+	} | awk -F'\t' -v OFS='\t' -v os_column="$system" '
+		$0 == "--rows--" { rows = 1; next }
+		!rows && !header {
+			for (i = 1; i <= NF; i++) col[$i] = i
+			header = 1
+			next
+		}
+		!rows {
+			url = $col["url"] != "" ? $col["url"] : $col["repo"]
+			if (url == "") next
+			site[$1] = url
+			count = split($col[os_column], names, " ")
+			for (i = 1; i <= count; i++)
+				if (!(names[i] in site)) site[names[i]] = url
+			next
+		}
+		!first {
+			for (i = 1; i <= NF; i++)
+				if (!key && ($i == "name" || $i == "id" || $i == "package")) key = i
+			first = 1
+			print $0, "_url"
+			next
+		}
+		{ print $0, (key && ($key in site)) ? site[$key] : "" }
+	'
+}
+
+# A block per record: its first field in bold, then the others, aligned,
+# skipping the empty ones.
+# In a box, a box per record: its first field as the title, then the others
+# beside their names, long values wrapped.
+render_details() {
+	awk -F'\t' -v bold="$C_BOLD" -v key="$C_KEY" -v reset="$C_RESET" \
+		-v colors="$C_FIELDS" -v esc="$esc" -v links="$C_LINKS" \
+		-v box="$([ "$table_style" = box ] && echo yes)" -v lines="$(box_lines)" \
+		-v width="$(terminal_width)" "$RENDER_AWK"'
+		BEGIN {
+			load_colors(colors)
+			split(lines, l, " ")
+		}
+		NR == 1 {
+			for (i = 1; i <= NF; i++) {
+				field[i] = $i
+				if ($i == "url") url_column = i
+				if ($i == "source") source_column = i
+				if (length($i) > w) w = length($i)
+			}
+			n = NF
+			next
+		}
+		{
+			records++
+			for (i = 1; i <= n; i++) {
+				cell[records, i] = readable(field[i], $i)
+				if (i > 1 && length(cell[records, i]) > vw) vw = length(cell[records, i])
+			}
+			if (length($1) > tw) tw = length($1)
+		}
+		END {
+			# The values column: as wide as the widest value, within the
+			# terminal.
+			if (vw < tw - w - 3) vw = tw - w - 3
+			if (width > 0 && w + vw + 7 > width) vw = width - w - 7
+			if (vw < 20) vw = 20
+			for (r = 1; r <= records; r++) {
+				if (r > 1) print ""
+				# The title links to the website, else the source.
+				url = url_column ? cell[r, url_column] : ""
+				if (url == "" && source_column) url = cell[r, source_column]
+				title = link(url, paint(field[1], cell[r, 1], bold cell[r, 1] reset))
+				if (!box) {
+					print title
+					for (i = 2; i <= n; i++)
+						if (cell[r, i] != "")
+							printf "  %s%-" w "s%s  %s\n", key, field[i], reset,
+								paint(field[i], cell[r, i], cell[r, i])
+					continue
+				}
+				print l[1] repeat(l[10], w + vw + 5) l[3]
+				print l[11] " " title repeat(" ", w + vw + 3 - length(cell[r, 1])) " " l[11]
+				print l[4] repeat(l[10], w + 2) l[2] repeat(l[10], vw + 2) l[6]
+				for (i = 2; i <= n; i++) {
+					if (cell[r, i] == "") continue
+					count = wrap(cell[r, i], vw, part)
+					for (k = 1; k <= count; k++)
+						printf "%s %s%-" w "s%s %s %s %s\n", l[11], key,
+							k == 1 ? field[i] : "", reset, l[11],
+							paint(field[i], cell[r, i], part[k]) repeat(" ", vw - length(part[k])),
+							l[11]
+				}
+				print l[7] repeat(l[10], w + 2) l[8] repeat(l[10], vw + 2) l[9]
+			}
+		}
+	'
 }
 
 # -------- System ----------------------
@@ -298,6 +791,411 @@ package_command() {
 	esac
 }
 
+# -------- Queries ---------------------
+# Each prints tab-separated records for a system, from its package manager's
+# output read in the C locale, and returns the package manager's status. The
+# fields are the same on every system; a system without one leaves it empty.
+SEARCH_FIELDS="name	version	repository	installed	description"
+INFO_FIELDS="name	version	repository	size	license	url	depends	description	source	language	loc	category"
+VERSION_FIELDS="name	version"
+FILES_FIELDS="package	path"
+OWNER_FIELDS="path	package	version"
+
+# Run a query and print its records in the output format, with the fields'
+# names first; return the query's status.
+# $1: table or details; $2: the fields' names; $3...: the query
+query() {
+	style=$1
+	header=$2
+	shift 2
+	records=$("$@")
+	status=$?
+	{
+		printf '%s\n' "$header"
+		[ -z "$records" ] || printf '%s\n' "$records"
+	} | render "$style"
+	return "$status"
+}
+
+# Split "name-version" at the last "-" before a digit.
+# stdin: lines whose first field is name-version
+split_pkgver() {
+	awk -F'\t' -v OFS='\t' '{
+		if (match($1, /-[0-9][^-]*(-[^-]*)?$/) || match($1, /-[^-]*$/)) {
+			name = substr($1, 1, RSTART - 1)
+			version = substr($1, RSTART + 1)
+		} else {
+			name = $1
+			version = ""
+		}
+		$1 = name OFS version
+		print
+	}'
+}
+
+# awk function: a size such as "4284.55 KiB", "5388KB", or "12 MB", in MiB.
+TO_MIB='function to_mib(size,   number, unit) {
+	if (size == "") return ""
+	number = size
+	sub(/[^0-9.].*/, "", number)
+	unit = size
+	sub(/^[0-9. ]*/, "", unit)
+	unit = toupper(substr(unit, 1, 1))
+	if (unit == "K") number /= 1024
+	else if (unit == "G") number *= 1024
+	else if (unit == "B" || unit == "") number /= 1048576
+	# Meta packages install nothing of their own.
+	if (number == 0) return ""
+	return sprintf("%.2f MiB", number)
+}'
+
+# ---- search: name, version, repository, installed, description
+# $1: term
+search_arch() {
+	out=$(LC_ALL=C pacman -Ss "$1")
+	status=$?
+	printf '%s\n' "$out" | awk -v OFS='\t' '
+		/^[^ ]/ {
+			split($1, part, "/")
+			repo = part[1]
+			name = part[2]
+			version = $2
+			installed = ($0 ~ /\[installed/) ? "yes" : "no"
+			next
+		}
+		NF { sub(/^ +/, ""); print name, version, repo, installed, $0 }
+	'
+	return "$status"
+}
+
+search_void() {
+	out=$(LC_ALL=C xbps-query -Rs "$1")
+	status=$?
+	printf '%s\n' "$out" | awk -v OFS='\t' '
+		NF {
+			installed = ($1 == "[*]") ? "yes" : "no"
+			pkgver = $2
+			description = $0
+			sub(/^[^ ]+ +[^ ]+ +/, "", description)
+			print pkgver, "", installed, description
+		}
+	' | split_pkgver
+	return "$status"
+}
+
+search_debian() {
+	out=$(LC_ALL=C apt-cache search "$1")
+	status=$?
+	installed=$(dpkg-query -W -f '${Package}\n' 2>/dev/null | tr '\n' ' ')
+	printf '%s\n' "$out" | awk -v OFS='\t' -v installed=" $installed" '
+		NF {
+			name = $1
+			description = $0
+			sub(/^[^ ]+ - /, "", description)
+			print name, "", "", (index(installed, " " name " ") ? "yes" : "no"), description
+		}
+	'
+	return "$status"
+}
+
+search_fedora() {
+	out=$(LC_ALL=C dnf repoquery --quiet --latest-limit 1 \
+		--qf "%{name}$TAB%{version}-%{release}$TAB%{repoid}$TAB%{summary}\n" "*$1*")
+	status=$?
+	installed=$(rpm -qa --qf '%{NAME}\n' 2>/dev/null | tr '\n' ' ')
+	printf '%s\n' "$out" | awk -F'\t' -v OFS='\t' -v installed=" $installed" '
+		NF { print $1, $2, $3, (index(installed, " " $1 " ") ? "yes" : "no"), $4 }
+	'
+	return "$status"
+}
+
+search_openbsd() {
+	out=$(LC_ALL=C pkg_info -Q "$1")
+	status=$?
+	printf '%s\n' "$out" | awk -v OFS='\t' '
+		NF { print $1, "", ($0 ~ /\(installed\)/) ? "yes" : "no", "" }
+	' | split_pkgver
+	return "$status"
+}
+
+# ---- info: name, version, repository, size, license, url, depends,
+# description
+# $@: packages
+info_arch() {
+	out=$(LC_ALL=C pacman -Si "$@")
+	status=$?
+	printf '%s\n' "$out" | awk -v OFS='\t' "$TO_MIB"'
+		function flush() {
+			if (f["Name"] != "")
+				print f["Name"], f["Version"], f["Repository"], to_mib(f["Installed Size"]),
+					f["Licenses"], f["URL"], f["Depends On"], f["Description"]
+			split("", f)
+		}
+		/^$/ { flush(); next }
+		/^[A-Za-z]/ {
+			key = $0
+			sub(/ *:.*/, "", key)
+			value = $0
+			sub(/^[^:]*: /, "", value)
+			gsub(/  +/, " ", value)
+			if (value == "None") value = ""
+			f[key] = value
+			last = key
+			next
+		}
+		/^ / { value = $0; sub(/^ +/, "", value); f[last] = f[last] " " value }
+		END { flush() }
+	'
+	return "$status"
+}
+
+info_void() {
+	status=0
+	for package; do
+		out=$(LC_ALL=C xbps-query -R "$package") || status=$?
+		[ -n "$out" ] || continue
+		printf '%s\n' "$out" | awk -v OFS='\t' "$TO_MIB"'
+			/^[a-z_-]+:/ {
+				key = $1
+				sub(/:$/, "", key)
+				value = $0
+				sub(/^[^:]*: ?/, "", value)
+				f[key] = value
+				last = key
+				next
+			}
+			/^\t/ {
+				value = $0
+				sub(/^\t/, "", value)
+				f[last] = (f[last] == "" ? value : f[last] " " value)
+			}
+			END {
+				name = f["pkgname"]
+				version = substr(f["pkgver"], length(name) + 2)
+				depends = f["run_depends"]
+				gsub(/[<>=][^ ]*/, "", depends)
+				print name, version, f["repository"], to_mib(f["installed_size"]),
+					f["license"], f["homepage"], depends, f["short_desc"]
+			}
+		'
+	done
+	return "$status"
+}
+
+info_debian() {
+	out=$(LC_ALL=C apt-cache show --no-all-versions "$@")
+	status=$?
+	printf '%s\n' "$out" | awk -v OFS='\t' '
+		function flush() {
+			if (f["Package"] != "") {
+				size = f["Installed-Size"] == "" ? "" : sprintf("%.2f MiB", f["Installed-Size"] / 1024)
+				depends = f["Depends"]
+				gsub(/ \([^)]*\)/, "", depends)
+				gsub(/, /, " ", depends)
+				print f["Package"], f["Version"], "", size, "",
+					f["Homepage"], depends, f["Description"]
+			}
+			split("", f)
+		}
+		/^$/ { flush(); next }
+		/^[A-Za-z-]+:/ {
+			key = $0
+			sub(/:.*/, "", key)
+			if (key ~ /^Description-/) key = "Description"
+			value = $0
+			sub(/^[^:]*: ?/, "", value)
+			if (!(key in f)) f[key] = value
+		}
+		END { flush() }
+	'
+	return "$status"
+}
+
+info_fedora() {
+	out=$(LC_ALL=C dnf repoquery --quiet --latest-limit 1 --qf \
+		"%{name}$TAB%{version}-%{release}$TAB%{repoid}$TAB%{installsize}$TAB%{license}$TAB%{url}$TAB$TAB%{summary}\n" \
+		"$@")
+	status=$?
+	printf '%s\n' "$out" | awk -F'\t' -v OFS='\t' '
+		NF { if ($4 != "") $4 = sprintf("%.2f MiB", $4 / 1048576); print }
+	'
+	[ -n "$out" ] || return 1
+	return "$status"
+}
+
+info_openbsd() {
+	status=0
+	for package; do
+		out=$(LC_ALL=C pkg_info "$package") || status=$?
+		[ -n "$out" ] || continue
+		printf '%s\n' "$out" | awk -v OFS='\t' '
+			/^Information for / { pkgver = $3; sub(/^.*[:\/]/, "", pkgver); sub(/\.tgz$/, "", pkgver) }
+			/^Comment:$/ { getline comment }
+			/^WWW: / { url = $2 }
+			END { print pkgver, "", "", "", "", url, "", comment }
+		' | split_pkgver
+	done
+	return "$status"
+}
+
+# Print info records with the catalog's source, language, loc, and category
+# added, for the packages in the catalog under this system's name.
+# $@: packages
+info_catalog() {
+	records=$("info_$system" "$@")
+	status=$?
+	[ -n "$records" ] || return "$status"
+	{
+		catalog 2>/dev/null
+		echo '--records--'
+		printf '%s\n' "$records"
+	} | awk -F'\t' -v OFS='\t' -v os_column="$system" '
+		$0 == "--records--" { joining = 1; next }
+		!joining && !header {
+			for (i = 1; i <= NF; i++) col[$i] = i
+			header = 1
+			next
+		}
+		!joining {
+			count = split($col[os_column], names, " ")
+			for (i = 1; i <= count; i++)
+				if (!(names[i] in extra))
+					extra[names[i]] = $col["repo"] OFS $col["language"] OFS \
+						$col["loc"] OFS $col["category"]
+			next
+		}
+		{ print $0, ($1 in extra) ? extra[$1] : OFS OFS OFS }
+	'
+	return "$status"
+}
+
+# ---- version: name, version
+# $@: installed packages
+version_arch() { LC_ALL=C pacman -Q "$@" | awk -v OFS='\t' '{ print $1, $2 }'; }
+
+version_void() {
+	status=0
+	out=$(
+		missing=0
+		for package; do
+			pkgver=$(LC_ALL=C xbps-query -p pkgver "$package")
+			if [ -n "$pkgver" ]; then
+				printf '%s\n' "$pkgver"
+			else
+				error "$package is not installed."
+				missing=1
+			fi
+		done
+		exit "$missing"
+	) || status=1
+	[ -z "$out" ] || printf '%s\n' "$out" | split_pkgver
+	return "$status"
+}
+
+version_debian() { LC_ALL=C dpkg-query -W -f '${Package}\t${Version}\n' "$@"; }
+version_fedora() { LC_ALL=C rpm -q --qf '%{NAME}\t%{VERSION}-%{RELEASE}\n' "$@"; }
+
+version_openbsd() {
+	LC_ALL=C pkg_info -I "$@" | awk '{ print $1 }' | split_pkgver
+}
+
+# ---- files: package, path
+# $@: installed packages
+files_arch() { LC_ALL=C pacman -Ql "$@" | awk -v OFS='\t' '{ print $1, $2 }'; }
+
+# Print a package's file list, from a command, as package<TAB>path lines.
+# $1: package; $2...: the command
+files_of() {
+	package=$1
+	shift
+	LC_ALL=C "$@" | awk -v OFS='\t' -v package="$package" '
+		/^\// { sub(/ -> .*/, ""); if ($0 != "/.") print package, $0 }
+	'
+}
+
+files_void() {
+	status=0
+	for package; do
+		if [ -z "$(LC_ALL=C xbps-query -p pkgver "$package")" ]; then
+			error "$package is not installed."
+			status=1
+			continue
+		fi
+		files_of "$package" xbps-query -f "$package" || status=1
+	done
+	return "$status"
+}
+
+files_debian() {
+	status=0
+	for package; do files_of "$package" dpkg -L "$package" || status=1; done
+	return "$status"
+}
+
+files_fedora() {
+	status=0
+	for package; do files_of "$package" rpm -ql "$package" || status=1; done
+	return "$status"
+}
+
+files_openbsd() {
+	status=0
+	for package; do files_of "$package" pkg_info -L "$package" || status=1; done
+	return "$status"
+}
+
+# ---- owner: path, package, version
+# $1: file
+owner_arch() {
+	out=$(LC_ALL=C pacman -Qo "$1")
+	status=$?
+	printf '%s\n' "$out" | sed -n 's/^\(.*\) is owned by \([^ ]*\) \(.*\)$/\1\t\2\t\3/p'
+	return "$status"
+}
+
+owner_void() {
+	out=$(LC_ALL=C xbps-query -o "$1")
+	status=$?
+	printf '%s\n' "$out" | awk -v OFS='\t' '
+		NF {
+			pkgver = $1
+			sub(/:$/, "", pkgver)
+			path = $2
+			print pkgver, path
+		}
+	' | split_pkgver | awk -F'\t' -v OFS='\t' '{ print $3, $1, $2 }'
+	[ -n "$out" ] || return 1
+	return "$status"
+}
+
+owner_debian() {
+	out=$(LC_ALL=C dpkg -S "$1")
+	status=$?
+	printf '%s\n' "$out" | while IFS= read -r line; do
+		case $line in diversion*) continue ;; esac
+		packages=${line%%: *}
+		path=${line#*: }
+		for package in $(printf '%s' "$packages" | tr ',' ' '); do
+			version=$(dpkg-query -W -f '${Version}' "$package" 2>/dev/null)
+			printf '%s\t%s\t%s\n' "$path" "$package" "$version"
+		done
+	done
+	return "$status"
+}
+
+owner_fedora() {
+	LC_ALL=C rpm -qf --qf "$1\t%{NAME}\t%{VERSION}-%{RELEASE}\n" "$1"
+}
+
+owner_openbsd() {
+	out=$(LC_ALL=C pkg_info -E "$1")
+	status=$?
+	printf '%s\n' "$out" | awk -v OFS='\t' '
+		/^\/.*: / { path = $1; sub(/:$/, "", path); print $2, path }
+	' | split_pkgver | awk -F'\t' -v OFS='\t' '{ print $3, $1, $2 }'
+	return "$status"
+}
+
 # Print a file's path, or a command's when the argument has no slash.
 # $1: file or command
 owner_path() {
@@ -350,7 +1248,7 @@ available_names() {
 		cat "$file"
 		return
 	fi
-	if mkdir -p "$cache" 2>/dev/null &&
+	if cache_writable "$cache" &&
 		list_available 2>/dev/null | sort -u >"$file.part" &&
 		[ -s "$file.part" ] && mv "$file.part" "$file"; then
 		cat "$file"
@@ -653,7 +1551,28 @@ repology_repo() {
 
 # Print upkg's cache directory.
 cache_root() {
-	printf '%s\n' "${XDG_CACHE_HOME:-$HOME/.cache}/upkg"
+	printf '%s\n' "${UPKG_CACHE:-$DEFAULT_CACHE}"
+}
+
+# Print a file's owner.
+# $1: file
+owner_of() {
+	# shellcheck disable=SC2012 # ls is the portable way to the owner
+	ls -ld "$1" | awk '{ print $3 }'
+}
+
+# Succeed when this user may write to a directory of the cache, making it
+# when missing. Only the cache's owner writes to it: others read it, and
+# root never writes to a cache another user owns, so that the owner can
+# still replace every file in it.
+# $1: directory
+cache_writable() {
+	root=$(cache_root)
+	[ -d "$root" ] || [ -n "${UPKG_CACHE-}" ] || return 1
+	if [ -d "$root" ] && [ "$(owner_of "$root")" != "$(id -un)" ]; then
+		return 1
+	fi
+	mkdir -p "$1" 2>/dev/null && [ -w "$1" ]
 }
 
 # Print the cache's directory of Repology answers.
@@ -678,7 +1597,11 @@ repology_get() {
 		cat "$file"
 		return
 	fi
-	mkdir -p "$cache" 2>/dev/null || return 0
+	if ! cache_writable "$cache"; then
+		repology_wait
+		curl -fsSL -A "$USER_AGENT" "$2" 2>/dev/null | jq -c "${3:-.}" 2>/dev/null
+		return 0
+	fi
 	repology_wait
 	if curl -fsSL -A "$USER_AGENT" -o "$file.part" "$2" 2>/dev/null &&
 		jq -c "${3:-.}" "$file.part" >"$file.trim" 2>/dev/null &&
@@ -702,7 +1625,12 @@ repology_project() {
 
 # Repology allows a request a second: wait when the last one was this second.
 repology_wait() {
-	last="${XDG_CACHE_HOME:-$HOME/.cache}/upkg/repology/.last"
+	last="$(repology_cache)/.last"
+	# Without a cache to note the time in, wait every time.
+	if ! cache_writable "$(repology_cache)"; then
+		sleep 1
+		return 0
+	fi
 	now=$(date +%s)
 	if [ "$(cat "$last" 2>/dev/null)" = "$now" ]; then
 		sleep 1
@@ -714,14 +1642,15 @@ repology_wait() {
 # Print the project a project-by request redirects to, or nothing.
 # $1: repository; $2: package name
 repology_redirect() {
-	cache="${XDG_CACHE_HOME:-$HOME/.cache}/upkg/repology"
+	cache=$(repology_cache)
 	file="$cache/target-$1-$2"
 	# A cached "-" means Repology has no such package.
 	if fresh "$file"; then
 		grep -v '^-$' "$file"
 		return
 	fi
-	mkdir -p "$cache" 2>/dev/null || return 0
+	# Without a cache to write to, the answer is noted in /dev/null.
+	cache_writable "$cache" || file=/dev/null
 	repology_wait
 	target=$(curl -fsS -A "$USER_AGENT" -o /dev/null -w '%{redirect_url}' \
 		"$REPOLOGY/tools/project-by?repo=$1&name_type=binname&target_page=api_v1_project&name=$2" \
@@ -874,6 +1803,15 @@ link_repology() {
 		for field in project arch aur void debian fedora openbsd; do
 			eval "[ \"\$$field\" = - ] && $field=''"
 		done
+		fields="arch aur void debian fedora openbsd"
+		if [ "$gaps" = true ]; then
+			# Only this system's column, and the AUR's on Arch, when empty.
+			fields=$system
+			[ "$system" = arch ] && fields="arch aur"
+			eval "current=\$$system"
+			[ -z "$current" ] || continue
+			[ "$system" = arch ] && [ -n "$aur" ] && continue
+		fi
 		if [ -z "$project" ]; then
 			for pair in "arch:$arch" "void:$void" "openbsd:$openbsd" \
 				"aur:$aur" "debian:$debian" "fedora:$fedora"; do
@@ -892,7 +1830,7 @@ link_repology() {
 		[ -n "$json" ] || continue
 		project_arch=$(repology_pick "$json" arch "$project" "")
 		arch_name=${arch:-$project_arch}
-		for field in arch aur void debian fedora openbsd; do
+		for field in $fields; do
 			eval "current=\$$field"
 			[ -z "$current" ] || continue
 			# An AUR name is no use where Arch has the package.
@@ -907,7 +1845,9 @@ link_repology() {
 # Print a change for catalog update, and note it on stderr.
 # $1: id; $2: field; $3: value
 link_change() {
-	printf '%s: %s: "" -> "%s"\n' "$1" "$2" "$3" >&2
+	if [ "$verbose" = true ]; then
+		printf '%s: %s: "" -> "%s"\n' "$1" "$2" "$3" >&2
+	fi
 	printf '%s\t%s\t%s\n' "$1" "$2" "$3"
 }
 
@@ -948,10 +1888,12 @@ catalog_clean() {
 		error "catalog clean takes no arguments."
 		exit 1
 	fi
+	if [ "$all" = true ]; then set -- -a; fi
+	as_cache_owner catalog clean "$@"
 	cache=$(cache_root)
 	[ -d "$cache" ] || return 0
 	if [ "$all" = true ]; then
-		files=$(find "$cache" -type f)
+		files=$(find "$cache" -type f \( -path '*/repology/*' -o -path '*/names/*' \))
 	else
 		# Leftovers, Repology answers past CACHE_DAYS, name lists past
 		# NAMES_DAYS.
@@ -981,6 +1923,21 @@ catalog_clean() {
 # -------- Catalog ---------------------
 # Print the shared catalog's directory.
 shared_catalog() {
+	synced="$(cache_root)/catalog"
+	if [ -n "${UPKG_CATALOG-}" ]; then
+		printf '%s\n' "$UPKG_CATALOG"
+	elif [ -d "$SCRIPT_DIR/packages" ]; then
+		# A checkout's own catalog.
+		printf '%s\n' "$SCRIPT_DIR/packages"
+	elif [ -n "$(ls "$synced" 2>/dev/null)" ]; then
+		printf '%s\n' "$synced"
+	else
+		printf '%s\n' "$SCRIPT_DIR/../share/upkg/packages"
+	fi
+}
+
+# Print the directory of the catalog that came with upkg.
+shipped_catalog() {
 	if [ -n "${UPKG_CATALOG-}" ]; then
 		printf '%s\n' "$UPKG_CATALOG"
 	elif [ -d "$SCRIPT_DIR/packages" ]; then
@@ -1076,8 +2033,12 @@ catalog() {
 	catalog_table "$@"
 }
 
+# Print catalog rows, all or those of ids: in human, the id, name, category,
+# this system's package, and description; otherwise every field.
+# $@: ids (optional)
 catalog_show() {
-	catalog | awk -F'\t' -v ids="$(printf '%s\n' "$@")" '
+	catalog | awk -F'\t' -v OFS='\t' -v ids="$(printf '%s\n' "$@")" \
+		-v short="$([ "$output_format" = human ] && echo yes)" -v os_column="$system" '
 		NR == 1 {
 			count = split(ids, list, "\n")
 			for (i = 1; i <= count; i++)
@@ -1085,23 +2046,29 @@ catalog_show() {
 					wanted[list[i]] = 1
 					any = 1
 				}
-			print
-			next
+			for (i = 1; i <= NF; i++) col[$i] = i
 		}
-		!any || $1 in wanted
-	' | column -t -s "$TAB"
+		NR == 1 || !any || $1 in wanted {
+			if (short == "yes")
+				print $col["id"], $col["name"], $col["category"], $col[os_column],
+					$col["description"]
+			else
+				print
+		}
+	' | render table
 }
 
+# $1: term
 catalog_search() {
 	term=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
-	catalog | awk -F'\t' -v term="$term" '
-		NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+	catalog | awk -F'\t' -v OFS='\t' -v term="$term" '
+		NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; print "id", "description"; next }
 		{
 			text = tolower($col["id"] " " $col["name"] " " $col["description"] \
 				" " $col["category"] " " $col["tags"])
-			if (index(text, term)) print $col["id"]
+			if (index(text, term)) print $col["id"], $col["description"]
 		}
-	'
+	' | render table
 }
 
 # $1: -d to add the descriptions (optional); then the prefix (optional)
@@ -1112,12 +2079,16 @@ catalog_ids() {
 		shift
 	fi
 	catalog | awk -F'\t' -v prefix="${1-}" -v describe="$describe" '
-		NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+		NR == 1 {
+			for (i = 1; i <= NF; i++) col[$i] = i
+			print (describe == "true") ? "id\tdescription" : "id"
+			next
+		}
 		substr($1, 1, length(prefix)) == prefix {
 			if (describe == "true") print $1 "\t" $col["description"]
 			else print $1
 		}
-	'
+	' | render table
 }
 
 # Check every package file, yours and the shared ones.
@@ -1193,6 +2164,7 @@ group_ids() {
 	done
 }
 
+# Print the groups' names, one per line.
 group_names() {
 	dir=$(groups_dir)
 	[ -d "$dir" ] || return 0
@@ -1201,6 +2173,16 @@ group_names() {
 			basename "$file"
 		fi
 	done
+}
+
+# Print the groups and their numbers of packages.
+groups_table() {
+	{
+		printf 'group\tpackages\n'
+		group_names | while IFS= read -r group; do
+			printf '%s\t%s\n' "$group" "$(group_ids "$group" | wc -l | tr -d ' ')"
+		done
+	} | render table
 }
 
 # Fail when ids are not in the catalog.
@@ -1233,6 +2215,8 @@ group_install() {
 	install_names "$names" "$aur_names"
 }
 
+# Print the groups' ids and their package names in a column, this system's
+# by default; ids without a name there are left out.
 group_list() {
 	column=$system
 	if [ "${1-}" = -s ]; then
@@ -1245,8 +2229,16 @@ group_list() {
 	fi
 	ids=$(group_ids "$@") || exit $?
 	check_ids "$ids"
-	# shellcheck disable=SC2086 # split intended: one id per word
-	resolve_names "$column" $ids 2>/dev/null
+	catalog | awk -F'\t' -v OFS='\t' -v column="$column" -v ids="$ids" '
+		NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+		{ cell[$1] = (column in col) ? $col[column] : "" }
+		END {
+			print "id", column
+			count = split(ids, list, "\n")
+			for (i = 1; i <= count; i++)
+				if (cell[list[i]] != "") print list[i], cell[list[i]]
+		}
+	' | render table
 }
 
 group_show() {
@@ -1294,7 +2286,7 @@ debian_info() {
 
 fedora_info() {
 	dnf repoquery --quiet --latest-limit 1 \
-		--queryformat '%{summary}\t%{url}\t%{installsize}\t%{license}\n' "$1" \
+		--queryformat "%{summary}$TAB%{url}$TAB%{installsize}$TAB%{license}\n" "$1" \
 		2>/dev/null | awk -F'\t' -v OFS='\t' 'NR == 1 {
 			if ($3 != "") $3 = sprintf("%.2f MiB", $3 / 1048576)
 			print
@@ -1415,14 +2407,26 @@ is_homepage() {
 # Print "description<TAB>homepage<TAB>language<TAB>license" of a repository,
 # or nothing. GitLab has no homepage, and SourceHut's API needs a token.
 # $1: repository URL
+# Print a jq filter of a GitHub API answer: with gh when it is logged in,
+# else with curl, without a token, which GitHub allows 60 times an hour.
+# $1: API path; $2: jq filter
+github_api() {
+	case $use_github in
+	true) gh api "$1" --jq "$2" 2>/dev/null ;;
+	curl)
+		curl -fsS -A "$USER_AGENT" "https://api.github.com/$1" 2>/dev/null |
+			jq -r "$2" 2>/dev/null
+		;;
+	esac
+}
+
 forge_info() {
 	case $1 in
 	https://github.com/*)
-		[ "$use_github" = true ] || return 0
-		gh api "repos/${1#https://github.com/}" --jq '[.description // "",
+		github_api "repos/${1#https://github.com/}" '[.description // "",
 			.homepage // "", .language // "",
 			(.license.spdx_id // "" | if . == "NOASSERTION" then "" else . end)
-			] | @tsv' 2>/dev/null
+			] | @tsv'
 		;;
 	https://codeberg.org/*)
 		curl -fsS "https://codeberg.org/api/v1/repos/${1#https://codeberg.org/}" \
@@ -1457,9 +2461,7 @@ gitlab_project_url() {
 forge_loc() {
 	case $1 in
 	https://github.com/*)
-		[ "$use_github" = true ] || return 0
-		gh api "repos/${1#https://github.com/}/languages" --jq "$LOC_JQ" \
-			2>/dev/null
+		github_api "repos/${1#https://github.com/}/languages" "$LOC_JQ"
 		;;
 	https://codeberg.org/*)
 		curl -fsS \
@@ -1489,14 +2491,17 @@ fetch_file() {
 			return value == "" ? "-" : value
 		}
 		{
+			complete = cell("description") != "-" && cell("url") != "-" &&
+				cell("language") != "-" && cell("loc") != "-"
 			print FNR, $col["id"], cell("name"), cell(os_column), cell("aur"),
-				cell("url"), cell("repo")
+				cell("url"), cell("repo"), complete ? "yes" : "no"
 		}
 	' os_column="$system" "$1" |
 		{
 			running=0
 			# shellcheck disable=SC2030 # fetch_row reads these in this subshell
-			while IFS="$TAB" read -r row id name package aur_package url repo; do
+			while IFS="$TAB" read -r row id name package aur_package url repo \
+				complete; do
 				fetch_row >"$rows_dir/$row" &
 				running=$((running + 1))
 				# Start the next batch when this one is done.
@@ -1520,13 +2525,19 @@ fetch_row() {
 	info_line=""
 	if [ "$package" != - ]; then
 		info_line=$("${system}_info" "$package")
-	elif [ "$system" = arch ] && [ "$aur_package" != - ]; then
+	elif [ "$system" = arch ] && [ "$aur_package" != - ] &&
+		[ "$lookups" = true ]; then
 		info_line=$(aur_info "$aur_package")
 	fi
+	# Ask the network only when lookups are on, and in gaps mode only for
+	# rows that miss a detail.
+	online=$lookups
+	[ "$gaps" = true ] && [ "$complete" = yes ] && online=false
 	if [ -n "$info_line" ]; then
 		new_description=$(printf '%s\n' "$info_line" | cut -f1)
 		new_url=$(printf '%s\n' "$info_line" | cut -f2)
-		new_size=$(printf '%s\n' "$info_line" | cut -f3)
+		new_size=$(printf '%s\n' "$info_line" | cut -f3 |
+			awk "$TO_MIB"' { print to_mib($0) }')
 		new_license=$(printf '%s\n' "$info_line" | cut -f4)
 	fi
 
@@ -1540,7 +2551,7 @@ fetch_row() {
 		if [ -z "$new_repo" ] && [ "$url" != - ]; then
 			new_repo=$(repo_from_url "$url")
 		fi
-		if [ -z "$new_repo" ]; then
+		if [ -z "$new_repo" ] && [ "$online" = true ]; then
 			new_repo=$(recipe_repo)
 		fi
 	fi
@@ -1548,7 +2559,7 @@ fetch_row() {
 	# From the repository: the description and license as fallbacks, the
 	# homepage when the package manager has no url or only the repository
 	# page, the language, and the lines.
-	if [ -n "$new_repo" ]; then
+	if [ -n "$new_repo" ] && [ "$online" = true ]; then
 		forge_line=$(forge_info "$new_repo")
 		[ -z "$new_description" ] &&
 			new_description=$(printf '%s\n' "$forge_line" | cut -f1)
@@ -1572,7 +2583,7 @@ fetch_row() {
 		printf '\t%s' "$(clean "$value")"
 	done
 	printf '\n'
-	info "Fetched: $id"
+	if [ "$verbose" = true ]; then info "Fetched: $id"; fi
 }
 
 # Print a value on one line, without tabs, surrounding or repeated spaces.
@@ -1587,7 +2598,7 @@ clean() {
 # empty, every one with -f. Prints each change to stderr as well.
 # $1: fetched values; $2: catalog table
 merge_file() {
-	awk -F'\t' -v OFS='\t' -v force="$force" \
+	awk -F'\t' -v OFS='\t' -v force="$force" -v verbose="$verbose" \
 		-v details="$DETAIL_COLUMNS" -v refreshed="$REFRESHED_COLUMNS" '
 		NR == FNR { fetched[$1] = $0; next }
 		FNR == 1 {
@@ -1609,8 +2620,9 @@ merge_file() {
 					($c == $col["repo"] || $c == value[4])
 				if ($c != "" && !repeated && !(names[i] in always) &&
 					force != "true") continue
-				printf "%s: %s: \"%s\" -> \"%s\"\n", $col["id"], names[i], $c,
-					new > "/dev/stderr"
+				if (verbose == "true")
+					printf "%s: %s: \"%s\" -> \"%s\"\n", $col["id"], names[i], $c,
+						new > "/dev/stderr"
 				print $col["id"], names[i], new
 			}
 		}
@@ -1672,65 +2684,362 @@ catalog_update() {
 		exit 1
 		;;
 	esac
-	directory=${1:-$(shared_catalog)}
+	directory=${1:-$(shipped_catalog)}
 	if [ ! -d "$directory" ] || [ ! -w "$directory" ]; then
 		error "Cannot read and write the directory '$directory'."
 		exit 2
 	fi
+	gaps=false
+	lookups=true
+	verbose=true
+	update_directory "$directory" || exit $?
+}
+
+# Fill the details of a directory of package files from this system's
+# package manager, the git hosts, and Repology. Uses force (refresh filled
+# details too), jobs (parallel rows), gaps (look up only rows that miss
+# details, and only this system's Repology names), and lookups (false: the
+# package manager alone).
+# $1: directory
+update_directory() {
+	directory=$1
 	case $system in
-	arch) required="curl jq expac" ;;
-	void) required="curl jq xbps-query" ;;
-	debian) required="curl jq apt-cache" ;;
-	fedora) required="curl jq dnf" ;;
+	arch) required="expac" ;;
+	void) required="xbps-query" ;;
+	debian) required="apt-cache" ;;
+	fedora) required="dnf" ;;
 	*)
 		error "catalog update does not support $system."
-		exit 2
+		return 2
 		;;
 	esac
+	[ "$lookups" = true ] && required="$required curl jq"
 	for tool in $required; do
 		if ! command -v "$tool" >/dev/null 2>&1; then
 			error "$tool is missing."
-			exit 2
+			return 2
 		fi
 	done
 	use_github=false
-	if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-		use_github=true
-	else
-		info "gh is missing or not logged in: skipping GitHub repositories."
+	if [ "$lookups" = true ]; then
+		if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+			use_github=true
+		else
+			use_github=curl
+			info "gh is missing or not logged in: GitHub allows 60 requests an hour."
+		fi
 	fi
 
-	temp_dir=$(mktemp -d) || exit 2
-	trap 'rm -rf "$temp_dir"' EXIT
-	trap 'exit 1' HUP INT TERM
-	info "Updating '$directory' from $system..."
-	catalog_table "$directory"/* >"$temp_dir/table" || exit 2
-	fetch_file "$temp_dir/table" >"$temp_dir/fetched" || exit 2
-	merge_file "$temp_dir/fetched" "$temp_dir/table" >"$temp_dir/changes" ||
-		exit 2
-	if repology_enabled; then
-		link_repology "$temp_dir/table" >>"$temp_dir/changes" || exit 2
+	temp_dir=$(mktemp -d) || return 2
+	add_cleanup "$temp_dir"
+	if [ "$verbose" = true ]; then
+		info "Updating '$directory' from $system..."
 	fi
+	catalog_table "$directory"/* >"$temp_dir/table" || return 2
+	fetch_file "$temp_dir/table" >"$temp_dir/fetched" || return 2
+	merge_file "$temp_dir/fetched" "$temp_dir/table" >"$temp_dir/changes" ||
+		return 2
+	if [ "$lookups" = true ] && repology_enabled; then
+		link_repology "$temp_dir/table" >>"$temp_dir/changes" || return 2
+	fi
+	changes=$(wc -l <"$temp_dir/changes" | tr -d ' ')
 	[ "$dry_run" = true ] && return 0
 	while IFS="$TAB" read -r id field value; do
 		set_field "$directory/$id" "$field" "$value" >"$temp_dir/file" &&
 			# Write in place, keeping the file's mode.
-			cat "$temp_dir/file" >"$directory/$id" || exit 2
+			cat "$temp_dir/file" >"$directory/$id" || return 2
 	done <"$temp_dir/changes"
 }
 
+# -------- Sync ------------------------
+# Remove the files and directories noted for removal at exit.
+cleanup_files() {
+	[ -n "$cleanup" ] || return 0
+	printf '%s\n' "$cleanup" | while IFS= read -r path; do
+		[ -n "$path" ] && rm -rf "$path"
+	done
+}
+
+# Note a file or directory to remove at exit.
+# $1: path
+add_cleanup() {
+	cleanup="$cleanup
+$1"
+}
+
+# Run this upkg command again as the cache's owner: with su as root, else
+# with doas or sudo. Returns when this user is the owner.
+# $@: the command's arguments, after upkg
+as_cache_owner() {
+	root=$(cache_root)
+	if [ ! -d "$root" ]; then
+		error "There is no cache $root: install upkg's package, or run install.sh -S."
+		exit 2
+	fi
+	owner=$(owner_of "$root")
+	[ "$owner" = "$(id -un)" ] && return 0
+	self="$SCRIPT_DIR/${0##*/}"
+	if [ "$(id -u)" -eq 0 ]; then
+		run su -s /bin/sh "$owner" -c \
+			"$(quote_args env UPKG_CACHE="$root" "$self" "$@")"
+	else
+		find_root_command
+		run "$ROOT" -u "$owner" env UPKG_CACHE="$root" "$self" "$@"
+	fi
+	exit 0
+}
+
+# Download the catalog, refresh it from this system, and put it in the
+# cache, where it replaces the catalog that came with upkg.
+# $@: sync options
+catalog_sync() {
+	force=false
+	jobs=4
+	lookups=true
+	verbose=false
+	OPTIND=1
+	while getopts ':fj:lv' opt; do
+		case $opt in
+		f) force=true ;;
+		j) jobs=$OPTARG ;;
+		l) lookups=false ;;
+		v) verbose=true ;;
+		:)
+			error "Option -$OPTARG needs a value."
+			exit 1
+			;;
+		*)
+			error "Unknown option: -$OPTARG"
+			exit 1
+			;;
+		esac
+	done
+	shift "$((OPTIND - 1))"
+	if [ "$#" -gt 0 ]; then
+		error "catalog sync takes no arguments."
+		exit 1
+	fi
+	case $jobs in
+	'' | *[!0-9]* | 0)
+		error "-j needs a positive number: $jobs"
+		exit 1
+		;;
+	esac
+	set -- -j "$jobs"
+	[ "$force" = true ] && set -- "$@" -f
+	[ "$lookups" = false ] && set -- "$@" -l
+	[ "$verbose" = true ] && set -- "$@" -v
+	as_cache_owner catalog sync "$@"
+	if ! command -v curl >/dev/null 2>&1; then
+		error "catalog sync needs curl."
+		exit 2
+	fi
+
+	root=$(cache_root)
+	work="$root/sync"
+	url=${UPKG_SYNC_URL:-$SYNC_URL}
+	if [ "$dry_run" = true ]; then
+		info "Would download $url, refresh it from $system, and put it in $root/catalog."
+		return 0
+	fi
+	mkdir -p "$work" || exit 2
+	# One sync at a time; a lock older than LOCK_MINUTES was left behind.
+	lock="$root/sync.lock"
+	if [ -n "$(find "$lock" -prune -mmin "+$LOCK_MINUTES" 2>/dev/null)" ]; then
+		rmdir "$lock" 2>/dev/null
+	fi
+	if ! mkdir "$lock" 2>/dev/null; then
+		error "Another sync is running ($lock)."
+		exit 2
+	fi
+	add_cleanup "$lock"
+
+	# Download, unless the catalog is there and the server says it has not
+	# changed since.
+	info "Downloading $url..."
+	set -- -fsSL -A "$USER_AGENT" -o "$work/catalog.tar.gz" \
+		--etag-save "$work/etag.new" -w '%{http_code}'
+	if [ "$force" = false ] && [ -s "$work/etag" ] && [ -d "$root/catalog" ]; then
+		set -- "$@" --etag-compare "$work/etag"
+	fi
+	if ! code=$(curl "$@" "$url"); then
+		error "Cannot download $url."
+		exit 2
+	fi
+	if [ "$code" = 304 ]; then
+		touch "$work/stamp"
+		info "The catalog is up to date."
+		return 0
+	fi
+	if [ -s "$work/etag.new" ]; then
+		mv "$work/etag.new" "$work/etag"
+	else
+		rm -f "$work/etag.new"
+	fi
+
+	# The tarball has one top directory, with packages/ in it.
+	rm -rf "$work/unpacked" "$work/catalog.new"
+	mkdir "$work/unpacked" || exit 2
+	add_cleanup "$work/unpacked"
+	if ! (cd "$work/unpacked" && gzip -dc ../catalog.tar.gz | tar -xf -); then
+		error "Cannot unpack the download."
+		exit 2
+	fi
+	for directory in "$work"/unpacked/*/packages; do
+		[ -d "$directory" ] && mv "$directory" "$work/catalog.new"
+	done
+	count=$(find "$work/catalog.new" -type f 2>/dev/null | wc -l | tr -d ' ')
+	if [ "$count" -eq 0 ]; then
+		error "The download has no packages/."
+		exit 2
+	fi
+	add_cleanup "$work/catalog.new"
+
+	# Refresh from this system, and fill what is missing; a failure keeps
+	# the catalog as downloaded.
+	gaps=true
+	force=false
+	changes=0
+	if ! update_directory "$work/catalog.new"; then
+		info "Keeping the catalog as downloaded."
+	fi
+
+	# Swap the new catalog in.
+	chmod -R u=rwX,go=rX "$work/catalog.new"
+	rm -rf "$root/catalog.old"
+	[ -d "$root/catalog" ] && mv "$root/catalog" "$root/catalog.old"
+	mv "$work/catalog.new" "$root/catalog" || exit 2
+	rm -rf "$root/catalog.old" "$work/catalog.tar.gz"
+	printf '%s\n' "$url" >"$work/stamp"
+	# A fresh list of installable names, for completion.
+	rm -f "$root/names/$system"
+	available_names >/dev/null
+	info "Synced $count packages; $changes details from $system."
+}
+
+# Print the method that schedules syncs: systemd when it runs the system,
+# else cron.
+schedule_method() {
+	if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+		echo systemd
+	else
+		echo cron
+	fi
+}
+
+# Print the sync user's crontab, without upkg's line.
+# $1: the command that reads it, such as doas, or "" as root
+other_cron_lines() {
+	$1 crontab -u "$SYNC_USER" -l 2>/dev/null | grep -v '# upkg catalog sync$'
+}
+
+# Turn the daily sync on or off, or print its state.
+# $1: on, off, or status
+catalog_schedule() {
+	action=$(expand_command "${1:-status}" "on off status") || exit 1
+	method=$(schedule_method)
+	if [ "$action" = status ]; then
+		schedule_status "$method"
+		return
+	fi
+	if ! id "$SYNC_USER" >/dev/null 2>&1; then
+		error "There is no $SYNC_USER user: install upkg's package, or run install.sh -S."
+		exit 2
+	fi
+	find_root_command
+	case $method/$action in
+	systemd/on) run_root systemctl enable --now "$SYNC_TIMER" ;;
+	systemd/off) run_root systemctl disable --now "$SYNC_TIMER" ;;
+	cron/*)
+		if ! command -v crontab >/dev/null 2>&1; then
+			error "There is no crontab: install a cron daemon."
+			exit 2
+		fi
+		cron_lines=$(other_cron_lines "$ROOT")
+		if [ "$action" = on ]; then
+			# A random time of day, so that not every machine asks at once.
+			time=$(awk 'BEGIN { srand(); printf "%d %d", rand() * 60, rand() * 24 }')
+			# Its messages go to syslog, tagged upkg-sync.
+			self=$(quote_args "$SCRIPT_DIR/${0##*/}")
+			job="$time * * * $self catalog sync 2>&1 | logger -t upkg-sync # upkg catalog sync"
+			cron_lines=$(printf '%s\n%s\n' "$cron_lines" "$job")
+		fi
+		cron_lines=$(printf '%s\n' "$cron_lines" | sed '/^$/d')
+		if [ -n "$cron_lines" ]; then
+			printf '%s\n' "$cron_lines" | run_root crontab -u "$SYNC_USER" -
+		else
+			run_root crontab -u "$SYNC_USER" -r
+		fi
+		;;
+	esac
+	info "The daily sync is $action."
+}
+
+# Print the sync's state: its method, whether it is on, the last sync, and
+# the synced catalog.
+# $1: method
+schedule_status() {
+	root=$(cache_root)
+	case $1 in
+	systemd)
+		log="journalctl -u upkg-sync.service"
+		state=$(systemctl is-enabled "$SYNC_TIMER" 2>/dev/null)
+		case $state in '' | not-found) state="not installed" ;; esac
+		;;
+	cron)
+		log="syslog, tagged upkg-sync"
+		if [ "$(id -u)" -eq 0 ]; then
+			if crontab -u "$SYNC_USER" -l 2>/dev/null | grep -q '# upkg catalog sync$'; then
+				state=enabled
+			else
+				state=disabled
+			fi
+		else
+			state="unknown: crontab -u $SYNC_USER -l as root shows it"
+		fi
+		;;
+	esac
+	last=""
+	source=""
+	if [ -f "$root/sync/stamp" ]; then
+		# shellcheck disable=SC2012 # ls is the portable way to the time
+		last=$(ls -l "$root/sync/stamp" | awk '{ print $6, $7, $8 }')
+		source=$(cat "$root/sync/stamp")
+	fi
+	count=$(find "$root/catalog" -type f 2>/dev/null | wc -l | tr -d ' ')
+	{
+		printf 'name\tdirectory\tmethod\tschedule\tlog\tlast_sync\tsource\tpackages\n'
+		printf 'catalog\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$root/catalog" "$1" \
+			"$state" "$log" "${last:-never}" "$source" "$count"
+	} | render details
+}
+
 # ==== Main ====================================================================
+cleanup=""
+trap cleanup_files EXIT
+trap 'exit 1' HUP INT TERM
+# The user's settings, then the system's; the environment overrides both.
+load_config "${XDG_CONFIG_HOME:-$HOME/.config}/upkg/config"
+load_config "$SYSTEM_CONFIG"
+DEBIAN_REPOLOGY=${UPKG_DEBIAN_REPOLOGY:-debian_13}
+FEDORA_REPOLOGY=${UPKG_FEDORA_REPOLOGY:-fedora_45}
 dry_run=false
-while getopts ':hnV' opt; do
+output_option=""
+while getopts ':hno:V' opt; do
 	case $opt in
 	h)
 		usage
 		exit 0
 		;;
 	n) dry_run=true ;;
+	o) output_option=$OPTARG ;;
 	V)
 		printf 'upkg %s\n' "$VERSION"
 		exit 0
+		;;
+	:)
+		error "Option -$OPTARG needs a value."
+		exit 1
 		;;
 	*)
 		error "Unknown option: -$OPTARG"
@@ -1740,6 +3049,7 @@ while getopts ':hnV' opt; do
 	esac
 done
 shift "$((OPTIND - 1))"
+setup_output "$output_option"
 
 if [ "$#" -eq 0 ]; then
 	usage >&2
@@ -1772,20 +3082,45 @@ install | remove | info | files | version)
 		error "$command needs at least one package."
 		exit 1
 	fi
-	package_command_ids "$command" "$@"
+	case $command in
+	install | remove) package_command_ids "$command" "$@" ;;
+	*)
+		names=$(resolve_names "$system" "$@")
+		[ -n "$names" ] || exit 2
+		case $command in
+		info) style=details fields=$INFO_FIELDS ;;
+		files) style=table fields=$FILES_FIELDS ;;
+		version) style=table fields=$VERSION_FIELDS ;;
+		esac
+		query_function=${command}_$system
+		[ "$command" = info ] && query_function=info_catalog
+		# shellcheck disable=SC2086 # split intended: one package per word
+		query "$style" "$fields" "$query_function" $names
+		;;
+	esac
 	;;
-search | owner)
+search)
 	if [ "$#" -ne 1 ]; then
-		error "$command needs one argument."
+		error "search needs one term."
 		exit 1
 	fi
-	package_command "$command" "$1"
+	query table "$SEARCH_FIELDS" "search_$system" "$1"
+	;;
+owner)
+	if [ "$#" -ne 1 ]; then
+		error "owner needs one file or command."
+		exit 1
+	fi
+	query table "$OWNER_FIELDS" "owner_$system" "$(owner_path "$1")"
 	;;
 update)
 	package_command update
 	;;
 names)
-	names "$@"
+	{
+		echo name
+		names "$@"
+	} | render table
 	;;
 prune)
 	prune "$@"
@@ -1795,7 +3130,7 @@ autoremove)
 	;;
 group)
 	if [ "$#" -eq 0 ]; then
-		group_names
+		groups_table
 		exit 0
 	fi
 	subcommand=$(expand_command "$1" "install list show") || exit 1
@@ -1803,7 +3138,8 @@ group)
 	"group_$subcommand" "$@"
 	;;
 catalog)
-	subcommand=$(expand_command "${1-}" "show search ids check update clean") ||
+	subcommand=$(expand_command "${1-}" \
+		"show search ids check update sync schedule clean") ||
 		exit 1
 	[ "$#" -gt 0 ] && shift
 	case $subcommand in

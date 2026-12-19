@@ -9,7 +9,7 @@ Rules-Requires-Root: no
 
 Package: upkg
 Architecture: all
-Depends: ${misc:Depends}, apt
+Depends: ${misc:Depends}, adduser, apt
 Recommends: curl, jq
 Description: one package command and package catalog for several systems
  upkg runs the same package commands on Arch Linux, Void Linux, Debian and

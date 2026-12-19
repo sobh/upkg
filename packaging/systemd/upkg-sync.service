@@ -1,0 +1,20 @@
+# Sync upkg's catalog into /var/cache/upkg as the _upkg user; started daily
+# by upkg-sync.timer, which "upkg catalog schedule on" turns on.
+[Unit]
+Description=Sync the upkg catalog
+Documentation=man:upkg(1)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=_upkg
+Group=_upkg
+ExecStart=@BINDIR@/upkg catalog sync
+Nice=19
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/cache/upkg

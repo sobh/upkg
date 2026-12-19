@@ -25,7 +25,8 @@
 #   1  Invalid usage, or a check failed
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPTS="upkg install.sh packaging/check.sh packaging/openbsd/plist.sh"
+SCRIPTS="upkg install.sh packaging/check.sh packaging/openbsd/plist.sh
+packaging/void/INSTALL packaging/debian/postinst"
 SYSTEMS="arch void debian fedora openbsd"
 
 usage() {
@@ -120,6 +121,38 @@ install_test() {
 	return "$status"
 }
 
+# Sync the catalog from a local tarball into a temporary cache: offline,
+# and on a system catalog update does not support, so that the download is
+# kept as it is.
+sync_test() {
+	work=$(mktemp -d) || return 1
+	mkdir -p "$work/src/upkg-main" "$work/cache" &&
+		cp -R packages "$work/src/upkg-main/" &&
+		(cd "$work/src" && tar -cf - upkg-main | gzip >../main.tar.gz) &&
+		UPKG_SYSTEM=openbsd UPKG_CACHE="$work/cache" \
+			UPKG_SYNC_URL="file://$work/main.tar.gz" ./upkg catalog sync -l &&
+		diff -r packages "$work/cache/catalog"
+	status=$?
+	rm -rf "$work"
+	return "$status"
+}
+
+# A config file sets what the environment does not.
+config_test() {
+	work=$(mktemp -d) || return 1
+	mkdir -p "$work/upkg" "$work/catalog"
+	printf 'name: Test\n' >"$work/catalog/only-in-config"
+	printf '# a comment\nUPKG_CATALOG="%s"\n' "$work/catalog" >"$work/upkg/config"
+	from_config=$(
+		unset UPKG_CATALOG
+		XDG_CONFIG_HOME="$work" ./upkg catalog ids
+	)
+	from_environment=$(XDG_CONFIG_HOME="$work" UPKG_CATALOG="$ROOT/packages" \
+		./upkg catalog ids delta)
+	rm -rf "$work"
+	[ "$from_config" = only-in-config ] && [ "$from_environment" = delta ]
+}
+
 # Dry-run the package commands on a system.
 # $1: system
 dry_runs() {
@@ -189,6 +222,8 @@ need "workflows" actionlint && check "workflows" actionlint .github/workflows/*.
 check "versions" versions
 check "catalog" env UPKG_SYSTEM=debian ./upkg catalog check
 check "install" install_test
+check "config" config_test
+need "sync" curl gzip && check "sync" sync_test
 for system in $SYSTEMS; do
 	check "dry runs on $system" dry_runs "$system"
 done

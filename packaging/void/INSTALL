@@ -1,0 +1,15 @@
+#!/bin/sh
+# INSTALL script of the upkg package that the release workflow builds with
+# xbps-create: after installing, make the _upkg user, who syncs the catalog,
+# and the cache it owns. (The template's system_accounts does the same.)
+# $1: action; xbps runs it in the root directory.
+case $1 in
+post)
+	if ! getent passwd _upkg >/dev/null 2>&1; then
+		nologin=$(command -v nologin || echo /bin/false)
+		useradd -r -U -M -d /var/cache/upkg -s "$nologin" \
+			-c "upkg catalog sync" _upkg
+	fi
+	install -d -o _upkg -g _upkg -m 755 var/cache/upkg
+	;;
+esac

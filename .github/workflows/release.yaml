@@ -129,6 +129,8 @@ jobs:
         run: |
           version=${{ needs.source.outputs.version }}
           sh install.sh -p /usr -d /stage
+          # Makes the _upkg user and its cache when installed.
+          install -m 755 packaging/void/INSTALL /stage/INSTALL
           mkdir out && cd out
           xbps-create -q -A noarch -n "upkg-${version}_1" \
             -s "One package command and package catalog for several systems" \

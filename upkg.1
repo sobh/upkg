@@ -7,6 +7,7 @@
 .Sh SYNOPSIS
 .Nm
 .Op Fl hnV
+.Op Fl o Ar format
 .Ar command
 .Op Ar argument ...
 .Sh DESCRIPTION
@@ -47,6 +48,14 @@ The options are as follows:
 Print the help and exit.
 .It Fl n
 Dry run: print the commands that change the system, without running them.
+.It Fl o Ar format
+The output format:
+.Cm human ,
+.Cm text ,
+or
+.Cm json ;
+see
+.Sx OUTPUT .
 .It Fl V
 Print the version and exit.
 .El
@@ -91,7 +100,7 @@ the installed ones, all or those starting with
 .Ar prefix .
 On Arch Linux, the installable ones include the AUR's.
 The installable names are cached for a day in
-.Pa ~/.cache/upkg/names/ .
+.Pa /var/cache/upkg/names/ .
 The shell completions use it for package arguments.
 .It Cm prune Oo Fl a Oc Oo Fl k Ar versions Oc Op Fl u
 Remove downloaded packages from the package cache: the outdated ones, or
@@ -183,10 +192,15 @@ the package name lists older than a day, and the leftovers of interrupted
 downloads, then print the cache's size.
 With
 .Fl a ,
-remove every answer, so the next lookups ask Repology again.
+remove every answer and name list, so the next lookups ask Repology again;
+the synced catalog stays.
+It runs as the cache's owner; see
+.Sx SYNC .
 .It Cm catalog update Oo Fl f Oc Oo Fl j Ar jobs Oc Op Ar directory
-Fill the details of a directory of package files, by default the shared
-catalog, from this system, fetching up to
+Fill the details of a directory of package files, by default the catalog
+that came with
+.Nm ,
+from this system, fetching up to
 .Ar jobs
 packages at once, 8 by default.
 The
@@ -235,7 +249,97 @@ A package name can belong to another project than the one meant; review
 the changes with
 .Fl n
 first.
+.It Cm catalog sync Oo Fl flv Oc Op Fl j Ar jobs
+Download the latest catalog into the system's cache, refresh it from this
+system, and use it in place of the catalog that came with
+.Nm ;
+see
+.Sx SYNC .
+.Bl -tag -width Ds
+.It Fl f
+Download even when the server says the catalog has not changed.
+.It Fl j Ar jobs
+Refresh up to
+.Ar jobs
+packages at once, 4 by default.
+.It Fl l
+Ask only the package manager: no Repology or git host lookups.
+.It Fl v
+Print each package as it is refreshed, and each detail that changes;
+otherwise a sync prints only what it downloads and a summary.
 .El
+.It Cm catalog schedule Op Cm on | off | status
+Turn the daily sync on or off, or print its state, the default: the method,
+whether it is on, the last sync and its source, and the number of packages.
+On systemd it enables
+.Pa upkg-sync.timer ;
+elsewhere it adds a line, at a random time of day, to the crontab of
+.Cm _upkg .
+The sync's messages go to the journal,
+.Ic journalctl -u upkg-sync.service ,
+or to syslog through
+.Xr logger 1 ,
+tagged
+.Ql upkg-sync .
+It needs root, through
+.Xr doas 1
+or
+.Xr sudo 8 .
+.El
+.Sh OUTPUT
+The query commands print the same fields on every system, parsed from the
+package manager's output:
+.Bl -tag -width version -compact
+.It Cm search
+name, version, repository, installed, description
+.It Cm info
+name, version, repository, size, license, url, depends, description, and
+from the catalog source, language, loc, and category
+.It Cm version
+name, version
+.It Cm files
+package, path
+.It Cm owner
+path, package, version
+.El
+.Pp
+So do
+.Cm names ,
+.Cm group ,
+.Cm group list ,
+.Cm catalog search ,
+.Cm catalog ids ,
+and
+.Cm catalog show .
+A system that lacks a field leaves it empty; sizes are in MiB.
+.Pp
+The format is
+.Cm human
+on a terminal and
+.Cm text
+otherwise, unless
+.Fl o
+or
+.Ev UPKG_OUTPUT
+picks one:
+.Bl -tag -width human
+.It Cm human
+A bordered table with a bold header, each kind of field in its color, aligned columns,
+and every other row shaded, fitted to the terminal: the last column, then the
+widest, wraps, and names link to their websites, else their source
+repositories, from the catalog;
+.Cm info
+prints a box per package, with long values wrapped.
+Lines of code show in thousands or millions, such as
+.Ql 56.9k .
+.It Cm text
+Tab-separated fields, one record per line, without a header or colors.
+.It Cm json
+An array of objects named by the fields; it needs
+.Xr jq 1 .
+.El
+.Pp
+Commands that change the system show the package manager's own output.
 .Sh CATALOG
 The catalog is a directory with one file per package, named after the
 package's id: lowercase letters, digits, and
@@ -301,7 +405,7 @@ will do.
 Requests are spaced a second apart, name
 .Nm ,
 and are cached for a week in
-.Pa ~/.cache/upkg/repology/ ,
+.Pa /var/cache/upkg/repology/ ,
 keeping only the packages of the systems
 .Nm
 supports, and only their names.
@@ -316,10 +420,64 @@ Lookups need
 and
 .Xr jq 1 ,
 and send the names asked for to repology.org.
+.Sh SYNC
+The system's cache,
+.Pa /var/cache/upkg ,
+belongs to the
+.Cm _upkg
+user, which upkg's packages make, or
+.Ic install.sh -S .
+Everyone reads it; only
+.Cm _upkg
+writes to it, so that downloads and lookups never run as root.
+Others run
+.Cm catalog sync
+and
+.Cm catalog clean
+as
+.Cm _upkg
+through
+.Ic doas -u _upkg
+or
+.Ic sudo -u _upkg ,
+and root through
+.Xr su 1 .
+The Repology lookups of other users are not cached.
+.Pp
+A sync downloads the main branch's tarball, or
+.Ev UPKG_SYNC_URL ,
+and stops there when its ETag says nothing changed.
+It then refreshes the catalog from this system's package manager: sizes
+always, and descriptions, urls, and licenses where empty.
+For the packages that still miss details, it asks the git hosts for the
+repository, language, and lines of code, and Repology for this system's
+package name.
+Without a logged-in
+.Xr gh 1 ,
+GitHub answers 60 requests an hour.
+The new catalog replaces the old one at once, in
+.Pa /var/cache/upkg/catalog/ ,
+and a fresh list of installable names follows.
+.Pp
+The shared catalog is
+.Ev UPKG_CATALOG ,
+else a checkout's
+.Pa packages/ ,
+else the synced catalog, else the one that came with
+.Nm .
 .Sh ENVIRONMENT
 .Bl -tag -width UPKG_CATALOG
 .It Ev UPKG_CATALOG
 The shared catalog's directory.
+.It Ev UPKG_CACHE
+The cache's directory, by default
+.Pa /var/cache/upkg .
+.It Ev UPKG_SYNC_URL
+The tarball
+.Cm catalog sync
+downloads, with a
+.Pa packages/
+directory under its top directory.
 .It Ev UPKG_AUR_HELPER
 The AUR helper on Arch Linux:
 .Cm yay
@@ -328,6 +486,50 @@ or
 By default, the first installed of the two.
 .It Ev UPKG_GROUPS
 The groups directory.
+.It Ev UPKG_OUTPUT
+The output format:
+.Cm human ,
+.Cm text ,
+or
+.Cm json .
+.It Ev UPKG_COLORS
+Colors of fields in
+.Cm human
+output, as
+.Ar field Ns = Ns Ar SGR
+pairs separated by colons, such as
+.Ql name=1;36:version=33 ,
+which change or add to the defaults.
+.It Ev UPKG_TABLE
+The style of tables in
+.Cm human
+output:
+.Cm box ,
+with borders, the default, or
+.Cm plain .
+.It Ev UPKG_HEADER
+The SGR code of table headers in
+.Cm human
+output, by default
+.Ql 1;34 ,
+bold and blue, in a box, and
+.Ql 1;4;34 ,
+also underlined, in a plain table.
+.It Ev UPKG_LINKS
+Whether names in
+.Cm human
+tables link to their websites, as OSC 8 hyperlinks:
+.Cm on ,
+.Cm off ,
+or
+.Cm auto ,
+the default: on, except on the Linux console.
+.It Ev UPKG_ZEBRA
+The SGR code that shades every other table row, by default
+.Ql 48;5;236 ;
+empty for none.
+.It Ev NO_COLOR
+When set, no colors.
 .It Ev UPKG_REPOLOGY
 Set to
 .Cm off
@@ -358,10 +560,27 @@ in a checkout.
 Your own package files.
 .It Pa ~/.config/upkg/groups/
 Your groups.
-.It Pa ~/.cache/upkg/repology/
+.It Pa /etc/upkg/config
+.It Pa ~/.config/upkg/config
+Settings, one
+.Ar KEY Ns = Ns Ar value
+line each, with the names of
+.Sx ENVIRONMENT
+and
+.Ev NO_COLOR ;
+the value may be in quotes, and lines starting with
+.Ql #
+are comments.
+The user's file wins over the system's, and the environment over both.
+The files are read, never run.
+.It Pa /var/cache/upkg/catalog/
+The synced catalog.
+.It Pa /var/cache/upkg/repology/
 Repology's answers, kept for a week.
-.It Pa ~/.cache/upkg/names/
+.It Pa /var/cache/upkg/names/
 The installable package names, kept for a day.
+.It Pa /var/cache/upkg/sync/
+The sync's ETag and time stamp.
 .It Pa /usr/local/share/upkg/upkg.ksh
 Completion for
 .Ox Ns 's
@@ -405,6 +624,11 @@ Find packages about fonts:
 Install a package that is not in the catalog, by its Repology project:
 .Pp
 .Dl $ upkg install fd
+.Pp
+Turn the daily catalog sync on, and sync now:
+.Pp
+.Dl $ upkg catalog schedule on
+.Dl $ upkg catalog sync
 .Pp
 Add a package of your own, then install it:
 .Pp

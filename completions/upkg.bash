@@ -10,7 +10,7 @@ _upkg() {
 	# The words before the cursor, without options and their values.
 	for ((i = 1; i < COMP_CWORD; i++)); do
 		case ${COMP_WORDS[i]} in
-		-s | -k | -j) ((i++)) ;;
+		-s | -k | -j | -o) ((i++)) ;;
 		-*) ;;
 		*) words+=("${COMP_WORDS[i]}") ;;
 		esac
@@ -30,11 +30,15 @@ _upkg() {
 		mapfile -t COMPREPLY < <(compgen -W "1 2 4 8 16" -- "$cur")
 		return
 		;;
+	-o)
+		mapfile -t COMPREPLY < <(compgen -W "human text json" -- "$cur")
+		return
+		;;
 	esac
 
 	if ((${#words[@]} == 0)); then
 		if [[ $cur == -* ]]; then
-			mapfile -t COMPREPLY < <(compgen -W "-h -n -V" -- "$cur")
+			mapfile -t COMPREPLY < <(compgen -W "-h -n -o -V" -- "$cur")
 		else
 			mapfile -t COMPREPLY < <(compgen -W "install remove update search
 				info files owner version names prune autoremove group catalog
@@ -46,14 +50,14 @@ _upkg() {
 	case ${words[0]} in
 	ins* | inf* | s*)
 		mapfile -t COMPREPLY < <({
-			upkg catalog ids "$cur"
-			upkg names "$cur"
+			upkg -o text catalog ids "$cur"
+			upkg -o text names "$cur"
 		} 2>/dev/null | sort -u)
 		;;
 	r* | f* | v*)
 		mapfile -t COMPREPLY < <({
-			upkg catalog ids "$cur"
-			upkg names -i "$cur"
+			upkg -o text catalog ids "$cur"
+			upkg -o text names -i "$cur"
 		} 2>/dev/null | sort -u)
 		;;
 	o*)
@@ -71,17 +75,17 @@ _upkg() {
 		elif [[ $cur == -* && ${words[1]} == l* ]]; then
 			mapfile -t COMPREPLY < <(compgen -W "-s" -- "$cur")
 		else
-			mapfile -t COMPREPLY < <(compgen -W "$(upkg group 2>/dev/null)" -- "$cur")
+			mapfile -t COMPREPLY < <(compgen -W "$(upkg -o text group 2>/dev/null | cut -f1)" -- "$cur")
 		fi
 		;;
 	c*)
 		if ((${#words[@]} == 1)); then
-			mapfile -t COMPREPLY < <(compgen -W "show search ids check update clean" -- "$cur")
+			mapfile -t COMPREPLY < <(compgen -W "show search ids check update sync schedule clean" -- "$cur")
 			return
 		fi
 		case ${words[1]} in
 		sh*)
-			mapfile -t COMPREPLY < <(upkg catalog ids "$cur" 2>/dev/null)
+			mapfile -t COMPREPLY < <(upkg -o text catalog ids "$cur" 2>/dev/null)
 			;;
 		i*)
 			[[ $cur == -* ]] && mapfile -t COMPREPLY < <(compgen -W "-d" -- "$cur")
@@ -92,6 +96,12 @@ _upkg() {
 			else
 				mapfile -t COMPREPLY < <(compgen -d -- "$cur")
 			fi
+			;;
+		sy*)
+			[[ $cur == -* ]] && mapfile -t COMPREPLY < <(compgen -W "-f -j -l -v" -- "$cur")
+			;;
+		sc*)
+			((${#words[@]} == 2)) && mapfile -t COMPREPLY < <(compgen -W "on off status" -- "$cur")
 			;;
 		cl*)
 			[[ $cur == -* ]] && mapfile -t COMPREPLY < <(compgen -W "-a" -- "$cur")

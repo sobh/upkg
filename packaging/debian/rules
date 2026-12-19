@@ -4,7 +4,7 @@
 	dh $@
 
 override_dh_auto_install:
-	sh install.sh -p /usr -d debian/upkg
+	sh install.sh -s -p /usr -d debian/upkg
 	# Debian's zsh reads packaged completions from vendor-completions.
 	mkdir -p debian/upkg/usr/share/zsh/vendor-completions
 	mv debian/upkg/usr/share/zsh/site-functions/_upkg \

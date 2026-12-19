@@ -1,0 +1,15 @@
+#!/bin/sh
+# Make the _upkg user, who syncs the catalog, and the cache it owns.
+set -e
+
+if [ "$1" = configure ]; then
+	if command -v systemd-sysusers >/dev/null 2>&1; then
+		systemd-sysusers upkg.conf
+	elif ! getent passwd _upkg >/dev/null; then
+		adduser --system --group --home /var/cache/upkg --no-create-home \
+			--gecos "upkg catalog sync" _upkg
+	fi
+	install -d -o _upkg -g _upkg -m 755 /var/cache/upkg
+fi
+
+#DEBHELPER#

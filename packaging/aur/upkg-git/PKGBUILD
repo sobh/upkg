@@ -40,5 +40,5 @@ check() {
 
 package() {
 	cd "$_pkgname"
-	sh install.sh -p /usr -d "$pkgdir"
+	sh install.sh -s -p /usr -d "$pkgdir"
 }

@@ -17,8 +17,15 @@
 #   share/fish/vendor_completions.d. doas or sudo is used when PREFIX is not
 #   writable.
 #
+#   The catalog sync runs as the _upkg user, who owns the system's cache,
+#   /var/cache/upkg. -s installs its systemd files, for packages: the
+#   service and timer in lib/systemd/system, and the user and cache in
+#   lib/sysusers.d and lib/tmpfiles.d. -S sets the system up: it makes the
+#   user and the cache, and on systemd installs those files. Then
+#   "upkg catalog schedule on" turns the daily sync on.
+#
 # Usage:
-#   {{SCRIPT}} [-h] [-n] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]
+#   {{SCRIPT}} [-h] [-n] [-s] [-S] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]
 #
 # Options:
 #   -d DESTDIR Install into DESTDIR as if it were /, without root, for
@@ -27,6 +34,10 @@
 #   -n         Dry run: print the commands without running them
 #   -p PREFIX  Install under PREFIX (default: /usr/local)
 #   -r REF     Branch or tag to download (default: main)
+#   -s         Install the systemd service, timer, sysusers, and tmpfiles
+#              files
+#   -S         Set the system up for the catalog sync: the _upkg user, the
+#              cache, and on systemd the files of -s; needs root
 #   -u         Install for this user only: PREFIX is ~/.local
 #
 # Environment:
@@ -44,6 +55,9 @@
 
 # ==== Constants ===============================================================
 REPO_URL=${UPKG_REPO_URL:-https://github.com/sobh/upkg/archive}
+# The user that syncs the catalog, and the cache it owns.
+SYNC_USER=_upkg
+CACHE=/var/cache/upkg
 
 # ==== Functions ===============================================================
 usage() {
@@ -52,7 +66,7 @@ usage() {
 		sed -n '2,/^$/s/^#[[:space:]]\{0,1\}//p' "$0" |
 			sed "s/{{SCRIPT}}/install.sh/g"
 	else
-		echo "Usage: install.sh [-h] [-n] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]"
+		echo "Usage: install.sh [-h] [-n] [-s] [-S] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]"
 	fi
 }
 
@@ -106,12 +120,49 @@ find_root() {
 	exit 2
 }
 
+# Set ROOT to doas or sudo unless this is root, for the system's setup.
+find_system_root() {
+	ROOT=""
+	[ "$(id -u)" -eq 0 ] && return 0
+	for command in doas sudo; do
+		if command -v "$command" >/dev/null 2>&1; then
+			ROOT=$command
+			return 0
+		fi
+	done
+	error "-S needs root, and no doas or sudo found."
+	exit 2
+}
+
+# Make the _upkg user, who syncs the catalog, and the cache it owns.
+setup_system() {
+	find_system_root
+	if ! id "$SYNC_USER" >/dev/null 2>&1; then
+		if [ "$(uname)" = OpenBSD ]; then
+			run useradd -L daemon -g =uid -d /var/empty -s /sbin/nologin \
+				-c "upkg catalog sync" "$SYNC_USER"
+		else
+			nologin=$(command -v nologin || echo /sbin/nologin)
+			run useradd -r -U -M -d "$CACHE" -s "$nologin" \
+				-c "upkg catalog sync" "$SYNC_USER"
+		fi
+	fi
+	run install -d -o "$SYNC_USER" -g "$SYNC_USER" -m 755 "$CACHE"
+	if [ -d /run/systemd/system ]; then
+		run systemctl daemon-reload
+	fi
+	info "Set up $SYNC_USER and $CACHE; turn the daily sync on with:"
+	info "  upkg catalog schedule on"
+}
+
 # ==== Main ====================================================================
 dry_run=false
+systemd=false
+system_setup=false
 destdir=""
 prefix=/usr/local
 ref=main
-while getopts ':d:hnp:r:u' opt; do
+while getopts ':d:hnp:r:sSu' opt; do
 	case $opt in
 	d) destdir=$OPTARG ;;
 	h)
@@ -121,6 +172,8 @@ while getopts ':d:hnp:r:u' opt; do
 	n) dry_run=true ;;
 	p) prefix=$OPTARG ;;
 	r) ref=$OPTARG ;;
+	s) systemd=true ;;
+	S) system_setup=true ;;
 	u) prefix=$HOME/.local ;;
 	:)
 		error "Option -$OPTARG needs a value."
@@ -140,6 +193,12 @@ if [ "$#" -gt 0 ]; then
 	usage >&2
 	exit 1
 fi
+if [ "$system_setup" = true ] && [ -n "$destdir" ]; then
+	error "-S sets this system up: not with -d."
+	exit 1
+fi
+# On systemd, the system's setup needs the systemd files.
+[ "$system_setup" = true ] && [ -d /run/systemd/system ] && systemd=true
 
 # ---- Source --------------------------
 # A checkout has upkg next to this script; otherwise download the tarball,
@@ -200,10 +259,28 @@ run install -m 644 "$source_dir/completions/upkg.ksh" \
 run install -m 644 "$source_dir/completions/upkg.fish" \
 	"$target/share/fish/vendor_completions.d/upkg.fish"
 
+if [ "$systemd" = true ]; then
+	lib="$target/lib"
+	run mkdir -p "$lib/systemd/system" "$lib/sysusers.d" "$lib/tmpfiles.d"
+	# The service runs upkg from where it is installed.
+	service=$(mktemp) || exit 2
+	sed "s|@BINDIR@|$prefix/bin|" "$source_dir/packaging/systemd/upkg-sync.service" \
+		>"$service" || exit 2
+	run install -m 644 "$service" "$lib/systemd/system/upkg-sync.service"
+	rm -f "$service"
+	run install -m 644 "$source_dir/packaging/systemd/upkg-sync.timer" \
+		"$lib/systemd/system/upkg-sync.timer"
+	run install -m 644 "$source_dir/packaging/systemd/upkg.sysusers" \
+		"$lib/sysusers.d/upkg.conf"
+	run install -m 644 "$source_dir/packaging/systemd/upkg.tmpfiles" \
+		"$lib/tmpfiles.d/upkg.conf"
+fi
+
 if [ -n "$destdir" ]; then
 	info "Installed upkg in $target."
 	exit 0
 fi
+[ "$system_setup" = true ] && setup_system
 info "Installed upkg in $prefix/bin."
 case :$PATH: in
 *":$prefix/bin:"*) ;;

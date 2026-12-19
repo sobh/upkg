@@ -27,7 +27,11 @@ if [ "$#" -gt 0 ]; then
 fi
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
+# The user that syncs the catalog: a uid from the range ports leave to
+# local packages, until the port is in the tree.
 cat <<'PLIST'
+@newgroup _upkg:899
+@newuser _upkg:899:_upkg:daemon:upkg catalog sync:/var/empty:/sbin/nologin
 bin/upkg
 @man man/man1/upkg.1
 share/bash-completion/
@@ -47,4 +51,11 @@ share/upkg/upkg.ksh
 share/zsh/
 share/zsh/site-functions/
 share/zsh/site-functions/_upkg
+@mode 755
+@owner _upkg
+@group _upkg
+@sample /var/cache/upkg/
+@mode
+@owner
+@group
 PLIST

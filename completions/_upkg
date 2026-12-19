@@ -6,7 +6,7 @@
 # Catalog ids starting with the word, with their descriptions.
 _upkg_ids() {
 	local -a ids
-	ids=(${(f)"$(upkg catalog ids -d "$PREFIX" 2>/dev/null |
+	ids=(${(f)"$(upkg -o text catalog ids -d "$PREFIX" 2>/dev/null |
 		sed 's/:/\\:/g; s/	/:/')"})
 	_describe -t catalog-ids 'catalog package' ids
 }
@@ -15,13 +15,13 @@ _upkg_ids() {
 # or the installed ones. _alternative passes compadd options as arguments.
 _upkg_available() {
 	local -a names
-	names=(${(f)"$(upkg names "$PREFIX" 2>/dev/null)"})
+	names=(${(f)"$(upkg -o text names "$PREFIX" 2>/dev/null)"})
 	compadd "$@" -a names
 }
 
 _upkg_installed() {
 	local -a names
-	names=(${(f)"$(upkg names -i "$PREFIX" 2>/dev/null)"})
+	names=(${(f)"$(upkg -o text names -i "$PREFIX" 2>/dev/null)"})
 	compadd "$@" -a names
 }
 
@@ -35,7 +35,7 @@ _upkg_packages() {
 
 _upkg_groups() {
 	local -a groups expl
-	groups=(${(f)"$(upkg group 2>/dev/null)"})
+	groups=(${(f)"$(upkg -o text group 2>/dev/null | cut -f1)"})
 	_wanted groups expl 'group' compadd -a groups
 }
 
@@ -57,7 +57,7 @@ _upkg() {
 		'prune:remove downloaded packages from the package cache'
 		'autoremove:remove dependencies nothing needs any more'
 		'group:list, show, or install groups'
-		'catalog:show, search, check, update, or clean the catalog'
+		'catalog:show, search, check, update, sync, or clean the catalog'
 		'help:show the help'
 	)
 	upkg_group_commands=(
@@ -71,6 +71,8 @@ _upkg() {
 		'ids:print the ids'
 		'check:check the package files'
 		'update:fill the details of a directory of package files'
+		'sync:download the latest catalog and refresh it from this system'
+		'schedule:turn the daily sync on or off, or print its state'
 		'clean:remove expired entries from the cache'
 	)
 
@@ -78,6 +80,7 @@ _upkg() {
 		'(- *)-h[show the help]' \
 		'(- *)-V[print the version]' \
 		'-n[dry run: print the commands that change the system]' \
+		'-o[output format]:format:((human\:"aligned, colored tables" text\:"tab-separated fields" json\:"an array of objects"))' \
 		'1:command:->command' \
 		'*::argument:->argument' && ret=0
 
@@ -149,6 +152,16 @@ _upkg() {
 						'-f[overwrite fields that have a value]' \
 						'-j[packages to fetch at once]:jobs:(1 2 4 8 16)' \
 						'1:directory of package files:_files -/' && ret=0
+					;;
+				sy*)
+					_arguments \
+						'-f[download even when unchanged]' \
+						'-l[ask only the package manager]' \
+						'-v[print every package and change]' \
+						'-j[packages to refresh at once]:jobs:(1 2 4 8 16)' && ret=0
+					;;
+				sc*)
+					_arguments '1:action:((on\:"turn the daily sync on" off\:"turn the daily sync off" status\:"print its state"))' && ret=0
 					;;
 				cl*)
 					_arguments '-a[remove the whole cache]' && ret=0

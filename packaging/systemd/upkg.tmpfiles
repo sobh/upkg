@@ -1,0 +1,3 @@
+# upkg's cache: the synced catalog, Repology answers, and package names,
+# written by _upkg, read by everyone.
+d /var/cache/upkg 0755 _upkg _upkg -

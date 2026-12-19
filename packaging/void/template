@@ -10,6 +10,10 @@ homepage="https://github.com/sobh/upkg"
 distfiles="https://github.com/sobh/upkg/archive/v${version}.tar.gz"
 # The release workflow sets the checksum.
 checksum=0000000000000000000000000000000000000000000000000000000000000000
+# The user that syncs the catalog, and the cache it owns.
+system_accounts="_upkg"
+_upkg_homedir="/var/cache/upkg"
+make_dirs="/var/cache/upkg 0755 _upkg _upkg"
 
 do_install() {
 	sh install.sh -p /usr -d "${DESTDIR}"

@@ -40,8 +40,9 @@ The script downloads the repository's tarball and installs `upkg`, the catalog,
 the man page, and zsh, bash, and fish completions under `/usr/local`, using
 `doas` or `sudo`. Pass options after `sh -s --`: `-u` installs under `~/.local`
 without root, `-p PREFIX` picks another prefix, `-r REF` a branch or tag,
-`-d DESTDIR` installs into a staging directory for packaging, and `-n` prints
-the steps only.
+`-d DESTDIR` installs into a staging directory for packaging, `-S` sets the
+system up for the catalog sync (see below), `-s` installs the systemd files for
+packages, and `-n` prints the steps only.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sobh/upkg/main/install.sh | sh -s -- -u
@@ -91,6 +92,65 @@ that change the system run through `doas` or `sudo`, unless you are root, and
 ```sh
 upkg -n install neovim
 ```
+
+### 🖨️ Output
+
+The query commands print the same fields on every system, parsed from the
+package manager's output:
+
+| Command   | Fields                                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `search`  | name, version, repository, installed, description                                                                         |
+| `info`    | name, version, repository, size, license, url, depends, description, and from the catalog source, language, loc, category |
+| `version` | name, version                                                                                                             |
+| `files`   | package, path                                                                                                             |
+| `owner`   | path, package, version                                                                                                    |
+
+So do upkg's own: `names` (name), `group` (group, packages), `group list` (id,
+package), `catalog search` (id, description), `catalog ids` (id, and with `-d`
+description), and `catalog show` (every field; in human, the id, name, category,
+this system's package, and description). A system that lacks a field leaves it
+empty, such as Debian's search versions; sizes are in MiB. In `info`,
+`repository` is the system's package repository, such as Arch's `extra`, and
+`source` the project's code repository, from the catalog.
+
+`-o` picks the format, or `UPKG_OUTPUT`; by default human on a terminal and text
+when piped:
+
+| Format  | Looks                                                                                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `human` | A bordered table with a bold header, aligned columns, and every other row shaded, wrapped to fit the terminal, names linked to their websites; `info` prints a box per package |
+| `text`  | Tab-separated fields, one record per line, no header or colors: for `cut`, `awk`, and `while read`                                                                             |
+| `json`  | An array of objects named by the fields; needs `jq`                                                                                                                            |
+
+```sh
+upkg search ripgrep                   # a table
+upkg version bash | cut -f2           # 5.3.20-1
+upkg -o json info ripgrep | jq -r '.[].url'
+```
+
+In human output each kind of field has its color: names in bold green, versions
+in magenta, repositories in blue, sizes, paths, counts, and lines of code in
+cyan, licenses, languages, and system package names in yellow, urls and sources
+underlined, dependencies dimmed, and `installed` green for yes, dimmed for no.
+`UPKG_COLORS` changes or adds colors as `field=SGR` pairs, such as
+`UPKG_COLORS='name=1;36:version=33'`; `UPKG_TABLE` picks the tables' style:
+`box`, with borders (the default), or `plain`; `UPKG_HEADER` sets the headers'
+SGR code (default `1;34`, bold and blue, in a box; `1;4;34`, also underlined, in
+a plain table); `UPKG_ZEBRA` sets the shaded rows' SGR code (default `48;5;236`;
+empty for none); `NO_COLOR` turns colors off.
+
+Human output shows lines of code in thousands or millions, such as `56.9k`; text
+and json keep the exact count.
+
+Tables fit the terminal: the last column, usually the description, wraps between
+words down to 20 characters, then the widest column gives way. Names link to
+their websites, else their source repositories, from the catalog, as terminal
+hyperlinks (OSC 8) that most terminals open on Ctrl+click; `UPKG_LINKS=off`
+turns them off, and `auto`, the default, leaves them out on the Linux console.
+
+Commands that change the system, `install`, `remove`, `update`, `prune`, and
+`autoremove`, show the package manager's own output and prompts.
 
 ### ✂️ Short commands
 
@@ -159,14 +219,16 @@ printf 'arch: foo-bin\nvoid: foo\n' > ~/.config/upkg/packages/foo
 upkg install foo
 ```
 
-| Command                           | Does                                                                |
-| --------------------------------- | ------------------------------------------------------------------- |
-| `upkg catalog show [ID…]`         | Prints packages as aligned columns; all of them by default          |
-| `upkg catalog search TERM`        | Prints the ids whose id, name, description, category, or tags match |
-| `upkg catalog ids [PREFIX]`       | Prints every id, or those starting with PREFIX                      |
-| `upkg catalog check`              | Checks for bad ids, unknown or repeated fields, malformed lines     |
-| `upkg catalog update [DIRECTORY]` | Fills the details from this system; see below                       |
-| `upkg catalog clean [-a]`         | Removes expired Repology answers from the cache; `-a` all of them   |
+| Command                           | Does                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------- |
+| `upkg catalog show [ID…]`         | Prints packages as aligned columns; all of them by default                |
+| `upkg catalog search TERM`        | Prints the ids whose id, name, description, category, or tags match       |
+| `upkg catalog ids [PREFIX]`       | Prints every id, or those starting with PREFIX                            |
+| `upkg catalog check`              | Checks for bad ids, unknown or repeated fields, malformed lines           |
+| `upkg catalog update [DIRECTORY]` | Fills the details from this system; see below                             |
+| `upkg catalog sync [-f] [-l]`     | Downloads the latest catalog and refreshes it from this system; see below |
+| `upkg catalog schedule [on\|off]` | Turns the daily sync on or off, or prints its state                       |
+| `upkg catalog clean [-a]`         | Removes expired Repology answers from the cache; `-a` all of them         |
 
 ### 🔄 Updating the details
 
@@ -226,7 +288,7 @@ one part of a split project, such as `pipewire-alsa` of `pipewire`, only that
 part's name will do, so a system without it gets none rather than a wrong one.
 
 upkg keeps Repology's terms: no more than one request a second, an identifying
-`User-Agent`, and answers cached for a week in `~/.cache/upkg/repology/`. Of a
+`User-Agent`, and answers cached for a week in `/var/cache/upkg/repology/`. Of a
 project's packages, the cache keeps only those of the systems upkg supports, and
 only their names, a tenth of Repology's answer or less. The repository for this
 system comes from `/etc/os-release`, such as `debian_13` or `ubuntu_24_04`; set
@@ -239,6 +301,50 @@ so the next lookups ask again.
 
 > [!NOTE]
 > Lookups send the package names you ask for to repology.org.
+
+### 🔄 Sync
+
+The catalog that comes with upkg is as old as its release. `upkg catalog sync`
+fetches the latest one, from the main branch, into the system's cache, where it
+replaces the one that came with upkg:
+
+1. **Download** the tarball, unless its ETag says nothing changed.
+2. **Refresh from this system:** sizes from the package manager every time;
+   descriptions, urls, and licenses where empty.
+3. **Fill the gaps:** for packages that still miss details, the git hosts
+   (GitHub, Codeberg, GitLab) give the repository, language, and lines of code,
+   and Repology this system's package name. `-l` skips these lookups.
+4. **Swap** the new catalog in at once, and refresh the list of installable
+   names used by completion.
+
+```sh
+upkg catalog sync              # now
+upkg catalog schedule on       # daily: a systemd timer, else a cron job
+upkg catalog schedule          # method, state, log, last sync, packages
+```
+
+A sync prints what it downloads and a summary, or with `-v` every package and
+changed detail. Scheduled syncs log to the journal on systemd
+(`journalctl -u upkg-sync.service`) and elsewhere to syslog, tagged `upkg-sync`.
+
+> [!NOTE]
+> The cache, `/var/cache/upkg`, belongs to the `_upkg` user, which the packages
+> and `install.sh -S` make. Everyone reads it; only `_upkg` writes, so downloads
+> and lookups never run as root. Others run `catalog sync` and `catalog clean`
+> through `doas -u _upkg` or `sudo -u _upkg`, which upkg does for you. Without
+> `gh` logged in, GitHub allows 60 requests an hour, plenty for the gaps.
+
+The shared catalog is `UPKG_CATALOG`, else a checkout's `packages/`, else the
+synced catalog, else the one that came with upkg; `UPKG_CACHE` and
+`UPKG_SYNC_URL` change where the cache is and what sync downloads.
+
+### ⚙️ Config
+
+`/etc/upkg/config` holds the system's settings and `~/.config/upkg/config` the
+user's, as `KEY=value` lines with the names of the environment variables, such
+as `UPKG_OUTPUT=text` or `UPKG_TABLE=plain`; `#` starts a comment. The user's
+file wins over the system's, and the environment over both. upkg reads the
+files, never runs them, and names unknown settings.
 
 ### 🤖 Weekly refresh
 
@@ -259,7 +365,7 @@ fish), and the system's own package names: the ones it can install for
 for `remove`, `files`, and `version`. `owner` completes commands and files.
 
 The package names come from `upkg names [-i] PREFIX`. The installable ones are
-cached for a day in `~/.cache/upkg/names/`, so completing is quick on every
+cached for a day in `/var/cache/upkg/names/`, so completing is quick on every
 system: from `pacman -Slq` and the AUR's package list, `xbps-query`,
 `apt-cache pkgnames`, `dnf repoquery`, or the OpenBSD mirror's `index.txt`. The
 installed ones are asked for each time.

@@ -10,6 +10,7 @@ URL:            https://github.com/sobh/upkg
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 
 BuildArch:      noarch
+BuildRequires:  systemd-rpm-macros
 Requires:       coreutils
 Requires:       dnf
 Requires:       findutils
@@ -30,7 +31,11 @@ together. Names not in the catalog are looked up on Repology.
 %build
 
 %install
-sh install.sh -p %{_prefix} -d %{buildroot}
+sh install.sh -s -p %{_prefix} -d %{buildroot}
+mkdir -p %{buildroot}/var/cache/upkg
+
+%post
+%tmpfiles_create %{name}.conf
 
 %check
 UPKG_SYSTEM=fedora sh ./upkg -V
@@ -45,6 +50,11 @@ UPKG_SYSTEM=fedora sh ./upkg catalog check
 %{_datadir}/zsh/site-functions/_upkg
 %{_datadir}/bash-completion/completions/upkg
 %{_datadir}/fish/vendor_completions.d/upkg.fish
+%{_unitdir}/upkg-sync.service
+%{_unitdir}/upkg-sync.timer
+%{_sysusersdir}/upkg.conf
+%{_tmpfilesdir}/upkg.conf
+%dir %attr(0755,_upkg,_upkg) /var/cache/upkg
 
 # The release workflow adds the changelog entry for the version it builds.
 %changelog
