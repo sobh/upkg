@@ -199,6 +199,8 @@ DEFAULT_CACHE=/var/cache/upkg
 SYNC_USER=_upkg
 SYNC_URL=https://codeload.github.com/sobh/upkg/tar.gz/refs/heads/main
 SYNC_TIMER=upkg-sync.timer
+# The most repository packages that search asks pkgstats about one by one.
+PKGSTATS_MORE=30
 # Debian's popularity contest: installs and regular users of each package.
 POPCON_URL=https://popcon.debian.org/by_inst.gz
 # Minutes after which a sync's lock counts as left behind.
@@ -939,7 +941,7 @@ TO_MIB='function to_mib(size,   number, unit) {
 search_arch() {
 	out=$(LC_ALL=C pacman -Ss "$1")
 	status=$?
-	printf '%s\n' "$out" | awk -v OFS='\t' '
+	repo=$(printf '%s\n' "$out" | awk -v OFS='\t' '
 		/^[^ ]/ {
 			split($1, part, "/")
 			repo = part[1]
@@ -949,12 +951,42 @@ search_arch() {
 			next
 		}
 		NF { sub(/^ +/, ""); print name, version, repo, installed, $0 }
-	' | add_pkgstats "$(pkgstats_search "$1")"
+	' | add_pkgstats "$(pkgstats_search "$1")")
 	aur=$(search_aur "$1")
-	if [ -n "$aur" ]; then
-		printf '%s\n' "$aur"
-		status=0
+	[ -z "$aur" ] || status=0
+	# A regular expression keeps pacman's order: it names no package.
+	case $1 in
+	? | *[!A-Za-z0-9@._+-]*)
+		printf '%s\n' "$repo" "$aur" | sed '/^$/d'
+		return "$status"
+		;;
+	esac
+	# pkgstats matched names with the term; ask for the others, as found
+	# through their descriptions, one request each, up to PKGSTATS_MORE.
+	missing=$(printf '%s\n' "$repo" | awk -F'\t' '$7 == "" { print $1 }' |
+		head -n "$PKGSTATS_MORE")
+	if [ -n "$missing" ]; then
+		more=$(for package in $missing; do pkgstats_package "$package"; done)
+		repo=$(printf '%s\n' "$repo" | awk -F'\t' -v OFS='\t' -v stats="$more" '
+			BEGIN {
+				count = split(stats, line, "\n")
+				for (i = 1; i <= count; i++)
+					if (split(line[i], part, "\t") == 2) share[part[1]] = part[2]
+			}
+			$7 == "" && $1 in share { $7 = share[$1] }
+			{ print }
+		')
 	fi
+	# The package named the term first, then the repositories' packages and
+	# the AUR's, each by popularity, highest first; none last, by name.
+	printf '%s\n' "$repo" "$aur" | sed '/^$/d' |
+		awk -F'\t' -v OFS='\t' -v term="$1" '{
+			group = ($1 == term) ? 0 : ($3 == "aur") ? 2 : 1
+			popularity = $7
+			sub(/%$/, "", popularity)
+			print group, (popularity == "" ? -1 : popularity), $0
+		}' |
+		sort -t "$TAB" -k1,1n -k2,2gr -k3,3 | cut -f3-
 	return "$status"
 }
 

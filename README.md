@@ -126,13 +126,15 @@ empty, such as Debian's search versions; sizes are in MiB. In `info`,
 `repository` is the system's package repository, such as Arch's `extra`, and
 `source` the project's code repository, from the catalog.
 
-`votes` and `popularity` come from the system where it has them. On Arch, AUR
-packages have the AUR's votes and popularity score, such as `2.56`, and the
-repositories' packages pkgstats' share of systems that have them installed, such
-as `79.79%`. On Debian, `catalog sync` keeps popcon's table: votes are the
-systems that use a package regularly, popularity the share that have it
-installed. `stars` are the project's stars on its git host, from the catalog.
-Human output shows votes and stars in thousands, such as `5.2k`.
+On Arch, `search` puts the package named the term first, then the repositories'
+packages and the AUR's, each most popular first. `votes` and `popularity` come
+from the system where it has them. On Arch, AUR packages have the AUR's votes
+and popularity score, such as `2.56`, and the repositories' packages pkgstats'
+share of systems that have them installed, such as `79.79%`. On Debian,
+`catalog sync` keeps popcon's table: votes are the systems that use a package
+regularly, popularity the share that have it installed. `stars` are the
+project's stars on its git host, from the catalog. Human output shows votes and
+stars in thousands, such as `5.2k`.
 
 `-o` picks the format, or `UPKG_OUTPUT`; by default human on a terminal and text
 when piped:
