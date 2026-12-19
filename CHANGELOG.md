@@ -6,6 +6,18 @@ Conventional Commits, and polished in its release pull request. Versions follow
 [Semantic Versioning](https://semver.org/): before 1.0.0, a minor release may
 change commands or the catalog format.
 
+## [0.3.0](https://github.com/sobh/upkg/compare/v0.2.1...v0.3.0) (2026-12-19)
+
+
+### Added
+
+* **install:** reinstall with -f, building AUR packages again ([1eef7dd](https://github.com/sobh/upkg/commit/1eef7dd993e5a314f3a26199398ae7aef55050df))
+
+
+### Fixed
+
+* **update:** update AUR and -git packages with yay or paru on Arch ([1eef7dd](https://github.com/sobh/upkg/commit/1eef7dd993e5a314f3a26199398ae7aef55050df))
+
 ## [0.2.1](https://github.com/sobh/upkg/compare/v0.2.0...v0.2.1) (2026-12-19)
 
 
