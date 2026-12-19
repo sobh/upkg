@@ -9,15 +9,14 @@ License:        GPL-3.0-or-later
 URL:            https://github.com/sobh/upkg
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 
-BuildArch:      noarch
+# go build without Fedora's Go macros sets no GNU build-id, which the debug
+# package needs.
+%global debug_package %{nil}
+
+BuildRequires:  gcc
+BuildRequires:  golang >= 1.24
 BuildRequires:  systemd-rpm-macros
-Requires:       coreutils
 Requires:       dnf
-Requires:       findutils
-Requires:       gawk
-Requires:       sed
-Recommends:     curl
-Recommends:     jq
 
 %description
 upkg runs the same package commands on Arch Linux, Void Linux, Debian and its
@@ -29,17 +28,21 @@ together. Names not in the catalog are looked up on Repology.
 %autosetup
 
 %build
+# Linked against libc, as PIE, as Fedora's binaries are: a static binary is
+# an rpmlint error.
+GOFLAGS='-trimpath -mod=readonly -buildmode=pie' go build -o build/upkg ./cmd/upkg
 
 %install
-sh install.sh -s -p %{_prefix} -d %{buildroot}
+sh install.sh -b build/upkg -s -p %{_prefix} -d %{buildroot}
 mkdir -p %{buildroot}/var/cache/upkg
 
 %post
 %tmpfiles_create %{name}.conf
 
 %check
-UPKG_SYSTEM=fedora sh ./upkg -V
-UPKG_SYSTEM=fedora sh ./upkg catalog check
+go test ./...
+UPKG_SYSTEM=fedora ./build/upkg -V
+UPKG_SYSTEM=fedora UPKG_CATALOG=packages ./build/upkg catalog check
 
 %files
 %license LICENSE

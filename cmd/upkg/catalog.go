@@ -277,10 +277,6 @@ func (a *app) runGroup(args []string) int {
 	case "show":
 		return a.catalogShow(ids)
 	case "install":
-		if a.backend() == nil {
-			a.ui.Error("group install on %s is not ported to Go yet; use the shell version, ./upkg.", a.system)
-			return exitUnsupported
-		}
 		return a.groupInstall(ids)
 	}
 	// list: each id and its names in the column; ids without any left out.

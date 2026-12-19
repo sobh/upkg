@@ -423,8 +423,7 @@ field unless
 .Fl c
 picks some.
 .It Cm json
-An array of objects named by the fields; it needs
-.Xr jq 1 .
+An array of objects named by the fields.
 .El
 .Pp
 Commands that change the system show the package manager's own output.
@@ -544,11 +543,7 @@ such as
 .Cm debian_13
 or
 .Cm ubuntu_24_04 .
-Lookups need
-.Xr curl 1
-and
-.Xr jq 1 ,
-and send the names asked for to repology.org.
+Lookups send the names asked for to repology.org.
 .Sh SYNC
 The system's cache,
 .Pa /var/cache/upkg ,

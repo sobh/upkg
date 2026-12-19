@@ -2,15 +2,14 @@ Source: upkg
 Section: admin
 Priority: optional
 Maintainer: Mohamed Sobh <m@sobh.dev>
-Build-Depends: debhelper-compat (= 13)
+Build-Depends: debhelper-compat (= 13), golang-go (>= 2:1.24~)
 Standards-Version: 4.7.0
 Homepage: https://github.com/sobh/upkg
 Rules-Requires-Root: no
 
 Package: upkg
-Architecture: all
-Depends: ${misc:Depends}, adduser, apt
-Recommends: curl, jq
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, adduser, apt
 Description: one package command and package catalog for several systems
  upkg runs the same package commands on Arch Linux, Void Linux, Debian and
  its derivatives, Fedora and its relatives, and OpenBSD. Its catalog maps

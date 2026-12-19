@@ -95,7 +95,7 @@ Options:
       name,version,rank
   -o FORMAT
       Output format: human (aligned, colored tables), text (tab-separated
-      fields, one record per line, no header), or json (needs jq)
+      fields, one record per line, no header), or json
   -V  Print the version
 
 Output:
@@ -168,11 +168,10 @@ Environment:
   project.
 
 Requirements:
-  POSIX sh and utilities; pacman (and yay or paru for the AUR), xbps, apt,
-  dnf, or pkg_add; doas or sudo unless run as root. catalog update and
-  sync also need curl and jq, and expac on Arch; gh, logged in, raises
-  GitHub's limit of 60 requests an hour. The daily sync needs systemd or a
-  cron daemon.
+  pacman (and yay or paru for the AUR), xbps, apt, dnf, or pkg_add; doas
+  or sudo unless run as root. catalog update also needs expac on Arch; gh,
+  logged in, raises GitHub's limit of 60 requests an hour. The daily sync
+  needs systemd or a cron daemon.
 
 Exit codes:
   0  Success or help displayed

@@ -2,9 +2,10 @@
 # {{SCRIPT}}
 #
 # Description:
-#   Run every check CI runs: lint the scripts, completions, docs, man page,
-#   and workflows; check the versions and the catalog; install into a
-#   temporary directory; and dry-run the package commands on every system.
+#   Run every check CI runs: build upkg into build/, and vet, format-check,
+#   and test the Go code; lint the scripts, completions, docs, man page, and
+#   workflows; check the versions and the catalog; install into a temporary
+#   directory; and dry-run the package commands on every system.
 #   Offline and harmless: no Repology lookups, and dry runs only. A missing
 #   tool skips its check with a warning, unless -s is given.
 #
@@ -12,12 +13,12 @@
 #   {{SCRIPT}} [-h] [-f] [-s]
 #
 # Options:
-#   -f  Fix formatting first: shfmt and rumdl rewrite what they can
+#   -f  Fix formatting first: gofmt, shfmt, and rumdl rewrite what they can
 #   -h, --help Show this help message
 #   -s  Strict: a missing tool fails, as in CI
 #
 # Requirements:
-#   POSIX sh; for the lint checks: shellcheck, shfmt, checkbashisms, bash,
+#   POSIX sh and go 1.24 or later; for the lint checks: shellcheck, shfmt, checkbashisms, bash,
 #   zsh, fish, rumdl, groff, typos, and actionlint
 #
 # Exit codes:
@@ -25,9 +26,11 @@
 #   1  Invalid usage, or a check failed
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPTS="upkg install.sh packaging/check.sh packaging/local.sh
+SCRIPTS="install.sh packaging/check.sh packaging/local.sh
 packaging/openbsd/plist.sh packaging/void/INSTALL packaging/debian/postinst"
 SYSTEMS="arch void debian fedora openbsd"
+# The upkg the checks run: built from this checkout.
+UPKG="$ROOT/build/upkg"
 
 usage() {
 	sed -n '2,/^$/s/^#[[:space:]]\{0,1\}//p' "$0" |
@@ -88,6 +91,15 @@ man_page() {
 	}
 }
 
+# Succeed when gofmt would change nothing.
+go_format() {
+	unformatted=$(gofmt -l .)
+	[ -z "$unformatted" ] || {
+		printf 'Not formatted: %s\n' "$unformatted"
+		return 1
+	}
+}
+
 # Succeed when every version release-please keeps agrees with its manifest.
 versions() {
 	expected=$(sed -n 's/^[[:space:]]*"\.": "\([^"]*\)".*/\1/p' .release-please-manifest.json)
@@ -96,7 +108,8 @@ versions() {
 		return 1
 	}
 	{
-		printf 'upkg %s\n' "$(sed -n 's/^VERSION=\([0-9.]*\).*/\1/p' upkg)"
+		printf 'cmd/upkg/main.go %s\n' \
+			"$(sed -n 's/^var version = "\([0-9.]*\)".*/\1/p' cmd/upkg/main.go)"
 		printf 'packaging/aur/upkg/PKGBUILD %s\n' \
 			"$(sed -n 's/^pkgver=\([0-9.]*\).*/\1/p' packaging/aur/upkg/PKGBUILD)"
 		printf 'packaging/void/template %s\n' \
@@ -130,7 +143,7 @@ sync_test() {
 		cp -R packages "$work/src/upkg-main/" &&
 		(cd "$work/src" && tar -cf - upkg-main | gzip >../main.tar.gz) &&
 		UPKG_SYSTEM=openbsd UPKG_CACHE="$work/cache" \
-			UPKG_SYNC_URL="file://$work/main.tar.gz" ./upkg catalog sync -l &&
+			UPKG_SYNC_URL="file://$work/main.tar.gz" "$UPKG" catalog sync -l &&
 		diff -r packages "$work/cache/catalog"
 	status=$?
 	rm -rf "$work"
@@ -145,10 +158,10 @@ config_test() {
 	printf '# a comment\nUPKG_CATALOG="%s"\n' "$work/catalog" >"$work/upkg/config"
 	from_config=$(
 		unset UPKG_CATALOG
-		XDG_CONFIG_HOME="$work" ./upkg catalog ids
+		XDG_CONFIG_HOME="$work" "$UPKG" catalog ids
 	)
 	from_environment=$(XDG_CONFIG_HOME="$work" UPKG_CATALOG="$ROOT/packages" \
-		./upkg catalog ids delta)
+		"$UPKG" catalog ids delta)
 	rm -rf "$work"
 	[ "$from_config" = only-in-config ] && [ "$from_environment" = delta ]
 }
@@ -158,13 +171,13 @@ config_test() {
 dry_runs() {
 	group=$(mktemp) || return 1
 	printf 'bat\ndelta\nneovim\n' >"$group"
-	UPKG_SYSTEM=$1 ./upkg -n install delta bat &&
-		UPKG_SYSTEM=$1 ./upkg -n group install "$group" &&
-		UPKG_SYSTEM=$1 ./upkg group list -s "$1" "$group" &&
-		UPKG_SYSTEM=$1 ./upkg -n remove delta &&
-		UPKG_SYSTEM=$1 ./upkg -n update &&
-		UPKG_SYSTEM=$1 ./upkg -n autoremove &&
-		UPKG_SYSTEM=$1 ./upkg -n prune
+	UPKG_SYSTEM=$1 "$UPKG" -n install delta bat &&
+		UPKG_SYSTEM=$1 "$UPKG" -n group install "$group" &&
+		UPKG_SYSTEM=$1 "$UPKG" group list -s "$1" "$group" &&
+		UPKG_SYSTEM=$1 "$UPKG" -n remove delta &&
+		UPKG_SYSTEM=$1 "$UPKG" -n update &&
+		UPKG_SYSTEM=$1 "$UPKG" -n autoremove &&
+		UPKG_SYSTEM=$1 "$UPKG" -n prune
 	status=$?
 	rm -f "$group"
 	return "$status"
@@ -212,9 +225,21 @@ export UPKG_REPOLOGY
 
 # shellcheck disable=SC2086 # split intended: one script per word
 if [ "$fix" = true ]; then
+	need "fix Go format" gofmt && gofmt -w .
 	need "fix shell format" shfmt && shfmt -ln posix -w $SCRIPTS
 	need "fix Markdown" rumdl && rumdl fmt . >/dev/null
 fi
+
+# Everything after needs upkg built.
+need "go" go || exit 1
+mkdir -p build
+if ! CGO_ENABLED=0 go build -o "$UPKG" ./cmd/upkg; then
+	printf 'FAIL  build\n'
+	exit 1
+fi
+check "go vet" go vet ./...
+check "go format" go_format
+check "go test" go test ./...
 
 # shellcheck disable=SC2086 # split intended: one script per word
 {
@@ -232,7 +257,7 @@ need "man page" groff && check "man page" man_page
 need "spelling" typos && check "spelling" typos
 need "workflows" actionlint && check "workflows" actionlint .github/workflows/*.yaml
 check "versions" versions
-check "catalog" env UPKG_SYSTEM=debian ./upkg catalog check
+check "catalog" env UPKG_SYSTEM=debian "$UPKG" catalog check
 check "install" install_test
 check "config" config_test
 need "sync" curl gzip && check "sync" sync_test

@@ -9,8 +9,9 @@
 #      CHANGELOG.md.
 #   3. 📦 This workflow then builds the packages, each on its own system, and
 #      publishes them:
-#        🗂️ every package, the Void template, and the OpenBSD port, attached
-#           to the GitHub release
+#        🗂️ every package, the static binaries install.sh falls back on, the
+#           Void template, and the OpenBSD port, attached to the GitHub
+#           release
 #        🏛️ the AUR packages upkg and upkg-git
 #        🎩 a build on Fedora COPR
 #
@@ -106,7 +107,7 @@ jobs:
       - name: 🔢 Read the version
         id: version
         run: |
-          version=$(sed -n 's/^VERSION=\([0-9.]*\).*/\1/p' upkg)
+          version=$(sed -n 's/^var version = "\([0-9.]*\)".*/\1/p' cmd/upkg/main.go)
           echo "version=$version" >>"$GITHUB_OUTPUT"
           echo "🔢 upkg $version"
       - name: 📄 Make the source tarball
@@ -119,6 +120,37 @@ jobs:
           name: source
           path: upkg-*.tar.gz
 
+  binaries:
+    name: ⚙️ Static binaries
+    needs: source
+    if: ${{ !cancelled() && needs.source.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.publish_tag || github.sha }}
+      - name: 🧰 Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: 🔨 Build for each system and architecture
+        # install.sh downloads upkg-OS-ARCH where it cannot build.
+        run: |
+          mkdir out
+          for os in linux openbsd; do
+            for arch in amd64 arm64; do
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+                -ldflags '-s -w' -o "out/upkg-$os-$arch" ./cmd/upkg
+            done
+          done
+          (cd out && sha256sum upkg-* >SHA256SUMS)
+      - name: 📤 Keep the binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: out/*
+
   arch:
     name: 🏛️ Arch package
     needs: source
@@ -127,7 +159,7 @@ jobs:
     container: archlinux:latest
     steps:
       - name: 🧰 Install the build tools
-        run: pacman -Syu --noconfirm --needed base-devel git
+        run: pacman -Syu --noconfirm --needed base-devel git go
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
@@ -161,7 +193,7 @@ jobs:
       - name: 🧰 Install the build tools
         run: |
           xbps-install -Syu xbps
-          xbps-install -Sy git
+          xbps-install -Sy git go
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
@@ -173,7 +205,7 @@ jobs:
           # Makes the _upkg user and its cache when installed.
           install -m 755 packaging/void/INSTALL /stage/INSTALL
           mkdir out && cd out
-          xbps-create -q -A noarch -n "upkg-${version}_1" \
+          xbps-create -q -A "$(xbps-uhelper arch)" -n "upkg-${version}_1" \
             -s "One package command and package catalog for several systems" \
             -l GPL-3.0-or-later -H https://github.com/sobh/upkg \
             -m "Mohamed Sobh <m@sobh.dev>" /stage
@@ -193,7 +225,7 @@ jobs:
       - name: 🧰 Install the build tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev git lintian
+          apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev git golang-go lintian
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
@@ -211,9 +243,9 @@ jobs:
       - name: 🔨 Build with dpkg-buildpackage
         run: dpkg-buildpackage -us -uc -b
       - name: 🔍 Check with lintian
-        run: lintian --fail-on error ../upkg_*_all.deb
+        run: lintian --fail-on error ../upkg_*.deb
       - name: 📤 Keep the package
-        run: mkdir out && cp ../upkg_*_all.deb out/
+        run: mkdir out && cp ../upkg_*.deb out/
       - uses: actions/upload-artifact@v4
         with:
           name: debian
@@ -227,7 +259,7 @@ jobs:
     container: fedora:latest
     steps:
       - name: 🧰 Install the build tools
-        run: dnf install -y git rpm-build rpmlint systemd-rpm-macros
+        run: dnf install -y gcc git golang rpm-build rpmlint systemd-rpm-macros
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
@@ -250,9 +282,9 @@ jobs:
           cp upkg-*.tar.gz ~/rpmbuild/SOURCES/
           rpmbuild -ba packaging/fedora/upkg.spec
       - name: 🔍 Check with rpmlint
-        run: rpmlint packaging/fedora/upkg.spec ~/rpmbuild/RPMS/noarch/*.rpm
+        run: rpmlint packaging/fedora/upkg.spec ~/rpmbuild/RPMS/*/*.rpm
       - name: 📤 Keep the packages
-        run: mkdir out && cp ~/rpmbuild/RPMS/noarch/*.rpm ~/rpmbuild/SRPMS/*.rpm out/
+        run: mkdir out && cp ~/rpmbuild/RPMS/*/*.rpm ~/rpmbuild/SRPMS/*.rpm out/
       - uses: actions/upload-artifact@v4
         with:
           name: fedora
@@ -261,10 +293,11 @@ jobs:
   # ---- 3. Publish: only when a release was just made -------------------------
   github-release:
     name: 🗂️ Attach to the GitHub release
-    needs: [release-please, source, arch, void, debian, fedora]
+    needs: [release-please, source, binaries, arch, void, debian, fedora]
     # Only with every package built, so a release never lacks one.
     if: >-
       !cancelled() && (needs.release-please.outputs.released == 'true' || inputs.publish_tag) &&
+      needs.binaries.result == 'success' &&
       needs.arch.result == 'success' && needs.void.result == 'success' &&
       needs.debian.result == 'success' && needs.fedora.result == 'success'
     runs-on: ubuntu-latest
@@ -279,7 +312,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: assets
-          pattern: "{arch,void,debian,fedora}"
+          pattern: "{binaries,arch,void,debian,fedora}"
           merge-multiple: true
       - name: 🐡 Make the OpenBSD port and the Void template
         run: |

@@ -2,8 +2,8 @@
 # {{SCRIPT}}
 #
 # Description:
-#   Install upkg, its catalog, man page, and zsh, bash, fish, and ksh
-#   completions.
+#   Build and install upkg, its catalog, man page, and zsh, bash, fish, and
+#   ksh completions.
 #   Run it from a checkout to install that checkout, or straight from the
 #   web to download it:
 #
@@ -16,6 +16,10 @@
 #   -d, -p, or -u, on OpenBSD, and when the system lacks a build tool, which
 #   it names. A release's tarball builds that release; a branch's, its
 #   version and the build time.
+#
+#   upkg is built with Go. Without go, a downloaded release installs its
+#   prebuilt binary from the GitHub release, and a downloaded branch the
+#   latest release's; -b installs a binary built before, as packages do.
 #
 #   Files go under PREFIX: bin/upkg, the catalog in share/upkg/packages (one
 #   file per package; packages no longer in the catalog are removed), the man
@@ -33,9 +37,11 @@
 #   "upkg catalog schedule on" turns the daily sync on.
 #
 # Usage:
-#   {{SCRIPT}} [-h] [-n] [-F] [-s] [-S] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]
+#   {{SCRIPT}} [-h] [-n] [-F] [-s] [-S] [-u] [-b BINARY] [-d DESTDIR]
+#              [-p PREFIX] [-r REF]
 #
 # Options:
+#   -b BINARY  Install this upkg binary instead of building one
 #   -d DESTDIR Install into DESTDIR as if it were /, without root, for
 #              packaging: files go to DESTDIR/PREFIX/...
 #   -F         Install the files, not a package
@@ -50,12 +56,14 @@
 #   -u         Install for this user only: PREFIX is ~/.local
 #
 # Environment:
-#   UPKG_REPO_URL  Base URL of the release tarballs, REF.tar.gz (default:
-#                  https://github.com/sobh/upkg/archive)
+#   UPKG_REPO_URL     Base URL of the release tarballs, REF.tar.gz
+#                     (default: https://github.com/sobh/upkg/archive)
+#   UPKG_RELEASE_URL  Base URL of the releases' binaries, TAG/upkg-OS-ARCH
+#                     (default: https://github.com/sobh/upkg/releases/download)
 #
 # Requirements:
-#   POSIX sh and tar with gzip; curl, wget, or OpenBSD's ftp to download; doas
-#   or sudo for a PREFIX you cannot write to
+#   POSIX sh and tar with gzip; Go 1.24 or later to build; curl, wget, or
+#   OpenBSD's ftp to download; doas or sudo for a PREFIX you cannot write to
 #
 # Exit codes:
 #   0  Success or help displayed
@@ -64,6 +72,7 @@
 
 # ==== Constants ===============================================================
 REPO_URL=${UPKG_REPO_URL:-https://github.com/sobh/upkg/archive}
+RELEASE_URL=${UPKG_RELEASE_URL:-https://github.com/sobh/upkg/releases/download}
 # The user that syncs the catalog, and the cache it owns.
 SYNC_USER=_upkg
 CACHE=/var/cache/upkg
@@ -75,7 +84,7 @@ usage() {
 		sed -n '2,/^$/s/^#[[:space:]]\{0,1\}//p' "$0" |
 			sed "s/{{SCRIPT}}/install.sh/g"
 	else
-		echo "Usage: install.sh [-h] [-n] [-F] [-s] [-S] [-u] [-d DESTDIR] [-p PREFIX] [-r REF]"
+		echo "Usage: install.sh [-h] [-n] [-F] [-s] [-S] [-u] [-b BINARY] [-d DESTDIR] [-p PREFIX] [-r REF]"
 	fi
 }
 
@@ -107,6 +116,67 @@ download() {
 		error "No curl, wget, or ftp to download with."
 		return 1
 	fi
+}
+
+# Print the release binary's name for this system, such as
+# upkg-linux-amd64, or fail on a system no release has a binary for.
+release_binary() {
+	os=$(uname -s | tr '[:upper:]' '[:lower:]')
+	case $(uname -m) in
+	x86_64 | amd64) machine=amd64 ;;
+	aarch64 | arm64) machine=arm64 ;;
+	*)
+		error "No release binary for $(uname -m): install go to build upkg."
+		return 1
+		;;
+	esac
+	case $os in
+	linux | openbsd) printf 'upkg-%s-%s\n' "$os" "$machine" ;;
+	*)
+		error "No release binary for $os: install go to build upkg."
+		return 1
+		;;
+	esac
+}
+
+# Build upkg from the source with go, into a file; without go, download a
+# downloaded release's binary, or the latest release's for a branch.
+# $1: file
+build_binary() {
+	if command -v go >/dev/null 2>&1; then
+		info "Building upkg with $(go version | cut -d' ' -f3)..."
+		if [ "$dry_run" = true ]; then
+			printf 'Dry run: go build -o %s ./cmd/upkg\n' "$1"
+			return 0
+		fi
+		(cd "$source_dir" && CGO_ENABLED=0 go build -trimpath \
+			-ldflags '-s -w' -o "$1" ./cmd/upkg) || {
+			error "go build failed."
+			exit 2
+		}
+		return 0
+	fi
+	if [ "$downloaded" = false ]; then
+		error "Building upkg needs go 1.24 or later: install go (golang-go on Debian, golang on Fedora), or pass -b."
+		exit 2
+	fi
+	name=$(release_binary) || exit 2
+	case $ref in
+	v[0-9]*) url="$RELEASE_URL/$ref/$name" ;;
+	*)
+		url="${RELEASE_URL%/download}/latest/download/$name"
+		info "No go: installing the latest release's upkg with $ref's catalog."
+		;;
+	esac
+	info "Downloading $url..."
+	if [ "$dry_run" = true ]; then
+		printf 'Dry run: download %s\n' "$url"
+		return 0
+	fi
+	download "$url" "$1" || {
+		error "Cannot download $url."
+		exit 2
+	}
 }
 
 # Set ROOT to doas or sudo when the target cannot be written by this user;
@@ -172,6 +242,7 @@ systemd=false
 system_setup=false
 files=false
 destdir=""
+binary=""
 prefix=/usr/local
 ref=main
 # --help is -h, up to --.
@@ -186,8 +257,9 @@ for arg; do
 	fi
 	set -- "$@" "$arg"
 done
-while getopts ':d:Fhnp:r:sSu' opt; do
+while getopts ':b:d:Fhnp:r:sSu' opt; do
 	case $opt in
+	b) binary=$OPTARG ;;
 	d) destdir=$OPTARG ;;
 	h)
 		usage
@@ -228,24 +300,28 @@ if [ "$system_setup" = true ] && [ -n "$destdir" ]; then
 	error "-S sets this system up: not with -d."
 	exit 1
 fi
+if [ -n "$binary" ] && [ ! -f "$binary" ]; then
+	error "No such binary: $binary"
+	exit 1
+fi
 # On systemd, the system's setup needs the systemd files.
 [ "$system_setup" = true ] && [ -d /run/systemd/system ] && systemd=true
 
 # ---- Source --------------------------
 downloaded=false
-# A checkout has upkg next to this script; otherwise download the tarball,
-# whose files are in one top directory, such as upkg-main/.
+# A checkout has upkg's source next to this script; otherwise download the
+# tarball, whose files are in one top directory, such as upkg-main/.
+temp_dir=$(mktemp -d) || exit 2
+trap 'rm -rf "$temp_dir"' EXIT
+trap 'exit 2' HUP INT TERM
 source_dir=""
 if [ -f "$0" ]; then
 	script_dir=$(cd "$(dirname "$0")" && pwd)
-	[ -f "$script_dir/upkg" ] && [ -d "$script_dir/packages" ] &&
+	[ -f "$script_dir/cmd/upkg/main.go" ] && [ -d "$script_dir/packages" ] &&
 		source_dir=$script_dir
 fi
 if [ -z "$source_dir" ]; then
 	downloaded=true
-	temp_dir=$(mktemp -d) || exit 2
-	trap 'rm -rf "$temp_dir"' EXIT
-	trap 'exit 2' HUP INT TERM
 	info "Downloading upkg ($ref) from $REPO_URL..."
 	download "$REPO_URL/$ref.tar.gz" "$temp_dir/upkg.tar.gz" || {
 		error "Cannot download $REPO_URL/$ref.tar.gz."
@@ -258,8 +334,8 @@ if [ -z "$source_dir" ]; then
 	for directory in "$temp_dir"/*/; do
 		source_dir=${directory%/}
 	done
-	if [ ! -f "$source_dir/upkg" ] || [ ! -d "$source_dir/packages" ]; then
-		error "The tarball has no upkg and packages/."
+	if [ ! -f "$source_dir/cmd/upkg/main.go" ] || [ ! -d "$source_dir/packages" ]; then
+		error "The tarball has no cmd/upkg and packages/."
 		exit 2
 	fi
 else
@@ -268,8 +344,9 @@ fi
 
 # ---- Package -------------------------
 # Build and install this system's package, unless files are asked for or
-# the system cannot build one; packaging (-d) installs files.
+# the system cannot build one; packaging (-d, -b) installs files.
 [ -n "$destdir" ] && files=true
+[ -n "$binary" ] && files=true
 if [ "$files" = false ]; then
 	local_build="$source_dir/packaging/local.sh"
 	if [ -f "$local_build" ] && missing=$(sh "$local_build" -t 2>&1); then
@@ -304,13 +381,17 @@ fi
 target=$destdir$prefix
 man_dir="$target/share/man/man1"
 [ "$(uname)" = OpenBSD ] && man_dir="$target/man/man1"
+if [ -z "$binary" ]; then
+	binary="$temp_dir/upkg"
+	build_binary "$binary"
+fi
 find_root
 
 run mkdir -p "$target/bin" "$target/share/upkg" "$man_dir" \
 	"$target/share/zsh/site-functions" \
 	"$target/share/bash-completion/completions" \
 	"$target/share/fish/vendor_completions.d"
-run install -m 755 "$source_dir/upkg" "$target/bin/upkg"
+run install -m 755 "$binary" "$target/bin/upkg"
 # Replace the catalog whole, so packages taken out of it go too.
 run rm -rf "$target/share/upkg/packages" "$target/share/upkg/catalog.tsv"
 run cp -R "$source_dir/packages" "$target/share/upkg/packages"

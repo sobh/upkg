@@ -1,6 +1,7 @@
 # 📚 Catalog: refreshes the package files' details every week.
 #
 # How it works:
+#   0. 🔨 upkg is built once, a static binary every container runs.
 #   1. 🔄 Each system, in its own container, updates the package files from
 #      its package manager, the projects' repositories, and Repology, and
 #      hands them to the next: Arch, then Void, Debian, and Fedora. Their
@@ -34,17 +35,43 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
+  build:
+    name: 🔨 Build upkg
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 🧰 Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: 🔨 Build a static binary
+        run: CGO_ENABLED=0 go build -trimpath -o build/upkg ./cmd/upkg
+      - name: 📤 Keep it for the systems
+        uses: actions/upload-artifact@v4
+        with:
+          name: upkg
+          path: build/upkg
+
   arch:
     name: 🏛️ Update from Arch
+    needs: build
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
       - name: 🧰 Install the tools
-        run: pacman -Syu --noconfirm --needed expac curl jq github-cli git
+        run: pacman -Syu --noconfirm --needed expac github-cli git
       - name: 📥 Check out the code
         uses: actions/checkout@v4
+      - name: 📥 Get upkg
+        uses: actions/download-artifact@v4
+        with:
+          name: upkg
+          path: build
       - name: 🔄 Update the package files
-        run: ./upkg catalog update -j 8
+        run: |
+          chmod +x build/upkg
+          build/upkg catalog update -j 8
       - name: 📤 Hand them to the next system
         uses: actions/upload-artifact@v4
         with:
@@ -60,7 +87,7 @@ jobs:
       - name: 🧰 Install the tools
         run: |
           xbps-install -Syu xbps
-          xbps-install -Syu curl jq github-cli git
+          xbps-install -Syu github-cli git
       - name: 📥 Check out the code
         uses: actions/checkout@v4
       - name: 📥 Take the files from Arch
@@ -68,8 +95,15 @@ jobs:
         with:
           name: catalog-arch
           path: packages
+      - name: 📥 Get upkg
+        uses: actions/download-artifact@v4
+        with:
+          name: upkg
+          path: build
       - name: 🔄 Update the package files
-        run: ./upkg catalog update -j 8
+        run: |
+          chmod +x build/upkg
+          build/upkg catalog update -j 8
       - name: 📤 Hand them to the next system
         uses: actions/upload-artifact@v4
         with:
@@ -85,7 +119,7 @@ jobs:
       - name: 🧰 Install the tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl jq gh git
+          apt-get install -y --no-install-recommends ca-certificates gh git
       - name: 📥 Check out the code
         uses: actions/checkout@v4
       - name: 📥 Take the files from Void
@@ -93,8 +127,15 @@ jobs:
         with:
           name: catalog-void
           path: packages
+      - name: 📥 Get upkg
+        uses: actions/download-artifact@v4
+        with:
+          name: upkg
+          path: build
       - name: 🔄 Update the package files
-        run: ./upkg catalog update -j 8
+        run: |
+          chmod +x build/upkg
+          build/upkg catalog update -j 8
       - name: 📤 Hand them to the next system
         uses: actions/upload-artifact@v4
         with:
@@ -108,7 +149,7 @@ jobs:
     container: fedora:latest
     steps:
       - name: 🧰 Install the tools
-        run: dnf install -y curl jq gh git
+        run: dnf install -y gh git
       - name: 📥 Check out the code
         uses: actions/checkout@v4
       - name: 📥 Take the files from Debian
@@ -116,8 +157,15 @@ jobs:
         with:
           name: catalog-debian
           path: packages
+      - name: 📥 Get upkg
+        uses: actions/download-artifact@v4
+        with:
+          name: upkg
+          path: build
       - name: 🔄 Update the package files
-        run: ./upkg catalog update -j 8
+        run: |
+          chmod +x build/upkg
+          build/upkg catalog update -j 8
       - name: 📤 Hand them on for the pull request
         uses: actions/upload-artifact@v4
         with:
@@ -139,13 +187,20 @@ jobs:
         with:
           name: catalog-fedora
           path: packages
+      - name: 📥 Get upkg
+        uses: actions/download-artifact@v4
+        with:
+          name: upkg
+          path: build
       - name: 🏆 Rank the packages
         # Popularity on Arch, Debian, the AUR, the git hosts, and Repology.
-        run: ./upkg catalog rank
+        run: |
+          chmod +x build/upkg
+          build/upkg catalog rank
         env:
           UPKG_SYSTEM: debian
       - name: ✅ Check the catalog
-        run: ./upkg catalog check
+        run: build/upkg catalog check
         env:
           UPKG_SYSTEM: debian
       - name: 🤖 Get the bot's token

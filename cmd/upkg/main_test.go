@@ -1,7 +1,7 @@
 package main
 
 import (
-	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -54,13 +54,14 @@ func TestExpandCommand(t *testing.T) {
 	}
 }
 
-// The help is the shell version's, while it is here to compare.
-func TestHelpMatchesShell(t *testing.T) {
-	out, err := exec.Command("sh", "../../upkg", "-h").Output()
-	if err != nil {
-		t.Skip("no shell version to compare with")
-	}
-	if string(out) != help {
-		t.Error("help.txt differs from the shell version's help: run sh upkg -h > cmd/upkg/help.txt")
+// The help names every command but help itself, which -h is.
+func TestHelpNamesCommands(t *testing.T) {
+	for _, command := range commands {
+		if command == "help" {
+			continue
+		}
+		if !strings.Contains(help, "\n  "+command+" ") && !strings.Contains(help, "\n  "+command+"\n") {
+			t.Errorf("help.txt does not name the command %s", command)
+		}
 	}
 }

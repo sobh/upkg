@@ -34,9 +34,10 @@
 #              else print what is missing
 #
 # Requirements:
-#   POSIX sh, tar, and gzip, and git in a checkout; makepkg and fakeroot
-#   (not as root), xbps-create, dpkg-buildpackage with debhelper, or
-#   rpmbuild with systemd-rpm-macros; doas or sudo to install
+#   POSIX sh, tar, gzip, and go 1.24 or later, and git in a checkout;
+#   makepkg and fakeroot (not as root), xbps-create, dpkg-buildpackage with
+#   debhelper, or rpmbuild with systemd-rpm-macros, and gcc on Debian and
+#   Fedora; doas or sudo to install
 #
 # Exit codes:
 #   0  Success or help displayed
@@ -94,14 +95,15 @@ missing_tools() {
 		[ "$(id -u)" -eq 0 ] && echo "makepkg run as a user other than root"
 		;;
 	void) tools="xbps-create xbps-rindex" ;;
-	debian) tools="dpkg-buildpackage dh" ;;
+	# Debian's and Fedora's packages link upkg against libc, with cgo.
+	debian) tools="dpkg-buildpackage dh gcc" ;;
 	fedora)
-		tools=rpmbuild
+		tools="rpmbuild gcc"
 		rpm -q systemd-rpm-macros >/dev/null 2>&1 || echo systemd-rpm-macros
 		;;
 	esac
 	is_checkout && tools="git $tools"
-	for tool in tar gzip $tools; do
+	for tool in tar gzip go $tools; do
 		command -v "$tool" >/dev/null 2>&1 || echo "$tool"
 	done
 }
@@ -129,6 +131,18 @@ detect_system() {
 	fi
 }
 
+# Print the version in upkg's source, such as 0.3.0.
+own_version() {
+	sed -n 's/^var version = "\([0-9.]*\)".*/\1/p' "$ROOT/cmd/upkg/main.go"
+}
+
+# Write upkg's source with a version in a staged copy.
+# $1: directory; $2: version
+set_version() {
+	sed "s/^var version = \"[^\"]*\"/var version = \"$2\"/" \
+		"$ROOT/cmd/upkg/main.go" >"$1/cmd/upkg/main.go" || exit 2
+}
+
 # Set base (the last release, such as 0.3.0), count (commits since it), and
 # commit (such as g403f9a6), and snapshot (a build time when the checkout
 # has uncommitted changes, else empty).
@@ -136,7 +150,7 @@ read_version() {
 	snapshot=""
 	if ! is_checkout; then
 		# A tarball: upkg's own version, and the build time for a branch's.
-		base=$(sed -n 's/^VERSION=\([0-9.]*\).*/\1/p' "$ROOT/upkg")
+		base=$(own_version)
 		count=""
 		commit=""
 		if [ -n "${UPKG_LOCAL_SNAPSHOT-}" ]; then
@@ -154,7 +168,7 @@ read_version() {
 		base=${rest%-*}
 		base=${base#v}
 	else
-		base=$(sed -n 's/^VERSION=\([0-9.]*\).*/\1/p' "$ROOT/upkg")
+		base=$(own_version)
 		count=$(git -C "$ROOT" rev-list --count HEAD)
 		commit=g$(git -C "$ROOT" rev-parse --short HEAD)
 	fi
@@ -177,14 +191,14 @@ version_as() {
 }
 
 # Copy the checkout's files, tracked and new but not ignored, as they are on
-# disk, into a directory, with the version in upkg.
+# disk, into a directory, with the version in upkg's source.
 # $1: directory; $2: version
 stage_source() {
 	mkdir -p "$1" || exit 2
 	if ! is_checkout; then
 		cp -R "$ROOT/." "$1" || exit 2
-		rm -rf "$1/dist"
-		sed "s/^VERSION=[0-9.]*/VERSION=$2/" "$ROOT/upkg" >"$1/upkg" || exit 2
+		rm -rf "$1/dist" "$1/build"
+		set_version "$1" "$2"
 		return
 	fi
 	# File names in this repository have no newlines.
@@ -195,7 +209,7 @@ stage_source() {
 			mkdir -p "$1/$(dirname "$file")" &&
 				cp -p "$ROOT/$file" "$1/$file" || exit 2
 		done || exit 2
-	sed "s/^VERSION=[0-9.]*/VERSION=$2/" "$ROOT/upkg" >"$1/upkg" || exit 2
+	set_version "$1" "$2"
 }
 
 # Make a tarball of a staged source, with its directory as the top one.
@@ -219,7 +233,7 @@ build_arch() {
 		error "makepkg failed."
 		exit 2
 	}
-	package="$DIST/upkg-$version-1-any.pkg.tar.zst"
+	package="$DIST/upkg-$version-1-$(uname -m).pkg.tar.zst"
 }
 
 build_void() {
@@ -230,10 +244,11 @@ build_void() {
 	# Makes the _upkg user and its cache when installed.
 	install -m 755 "$source/packaging/void/INSTALL" "$work/stage/INSTALL" ||
 		exit 2
-	(cd "$DIST" && xbps-create -q -A noarch -n "upkg-${version}_1" \
+	machine=$(xbps-uhelper arch)
+	(cd "$DIST" && xbps-create -q -A "$machine" -n "upkg-${version}_1" \
 		-s "$SUMMARY" -l GPL-3.0-or-later -H "$HOMEPAGE" -m "$MAINTAINER" \
 		"$work/stage") || exit 2
-	package="$DIST/upkg-${version}_1.noarch.xbps"
+	package="$DIST/upkg-${version}_1.$machine.xbps"
 	xbps-rindex -a "$package" >/dev/null || exit 2
 }
 
@@ -252,8 +267,9 @@ build_debian() {
 		error "dpkg-buildpackage failed."
 		exit 2
 	}
-	package="$DIST/upkg_${version}_all.deb"
-	mv "$work/upkg_${version}_all.deb" "$package" || exit 2
+	machine=$(dpkg --print-architecture)
+	package="$DIST/upkg_${version}_$machine.deb"
+	mv "$work/upkg_${version}_$machine.deb" "$package" || exit 2
 }
 
 build_fedora() {
@@ -272,8 +288,9 @@ build_fedora() {
 		error "rpmbuild failed."
 		exit 2
 	}
-	package="$DIST/upkg-$version-1.noarch.rpm"
-	for built in "$work"/rpm/RPMS/noarch/upkg-*.rpm; do
+	machine=$(rpm --eval '%{_arch}')
+	package="$DIST/upkg-$version-1.$machine.rpm"
+	for built in "$work"/rpm/RPMS/"$machine"/upkg-*.rpm; do
 		mv "$built" "$package" || exit 2
 	done
 }

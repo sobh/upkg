@@ -62,8 +62,16 @@ func (l Locations) Shipped() string {
 	if l.Override != "" {
 		return l.Override
 	}
-	if isDir(filepath.Join(l.ExeDir, "packages")) {
-		return filepath.Join(l.ExeDir, "packages")
+	// Installed: PREFIX/share/upkg/packages; built in a checkout:
+	// build/upkg with packages/ beside build/.
+	for _, dir := range []string{
+		filepath.Join(l.ExeDir, "packages"),
+		filepath.Join(l.ExeDir, "..", "share", "upkg", "packages"),
+		filepath.Join(l.ExeDir, "..", "packages"),
+	} {
+		if isDir(dir) {
+			return dir
+		}
 	}
 	return filepath.Join(l.ExeDir, "..", "share", "upkg", "packages")
 }

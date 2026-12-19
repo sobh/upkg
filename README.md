@@ -1,6 +1,6 @@
 # 📦 upkg: one package command, one package catalog
 
-`upkg` is a POSIX shell script with the same package commands on every system it
+`upkg` is one Go program with the same package commands on every system it
 supports. Its catalog maps each package to its name on every system, with
 details such as its description, category, tags, url, repository, language,
 license, size, and lines of code. Groups are lists of catalog ids you install
@@ -25,7 +25,7 @@ From your system's packages:
 | ---------------------- | ----------------------------------------------------------------------------------------- |
 | Arch Linux             | From the AUR: `yay -S upkg` or `paru -S upkg`, or `upkg-git` for the development version  |
 | Fedora and relatives   | `dnf copr enable msobh/upkg && dnf install upkg`                                          |
-| Debian and derivatives | `apt install ./upkg_VERSION_all.deb`, from the latest release                             |
+| Debian and derivatives | `apt install ./upkg_VERSION_amd64.deb` (or `arm64`), from the latest release              |
 | Void Linux             | `xbps-rindex -a upkg-*.xbps && xbps-install --repository=. upkg`, from the latest release |
 | OpenBSD                | The port in the latest release: `upkg-VERSION-openbsd-port.tar.gz`                        |
 
@@ -39,12 +39,14 @@ curl -fsSL https://raw.githubusercontent.com/sobh/upkg/main/install.sh | sh
 The script downloads the repository's tarball, and on Arch, Void, Debian, and
 Fedora builds this system's package from it and installs it with the package
 manager, so that the package makes the `_upkg` user and the cache. Elsewhere, or
-without the build tools (`makepkg` and `fakeroot`, `xbps-create`,
-`dpkg-buildpackage` and `debhelper`, or `rpmbuild` and `systemd-rpm-macros`),
-which it names, it installs `upkg`, the catalog, the man page, and zsh, bash,
-and fish completions under `/usr/local`, using `doas` or `sudo`. Pass options
-after `sh -s --`: `-F` installs the files even where it could build a package,
-`-u` installs them under `~/.local` without root, `-p PREFIX` under another
+without the build tools (Go 1.24 or later, and `makepkg` and `fakeroot`,
+`xbps-create`, `dpkg-buildpackage`, `debhelper`, and `gcc`, or `rpmbuild`,
+`systemd-rpm-macros`, and `gcc`), which it names, it builds `upkg` with Go, or
+without Go downloads the release's static binary, and installs it, the catalog,
+the man page, and zsh, bash, and fish completions under `/usr/local`, using
+`doas` or `sudo`. Pass options after `sh -s --`: `-F` installs the files even
+where it could build a package, `-u` installs them under `~/.local` without
+root, `-b BINARY` installs a binary built before, `-p PREFIX` under another
 prefix, `-r REF` picks a branch or tag, `-d DESTDIR` installs into a staging
 directory for packaging, `-S` sets the system up for the catalog sync (see
 below), `-s` installs the systemd files for packages, and `-n` prints the steps
@@ -177,7 +179,7 @@ when piped:
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `human` | A bordered table with a bold header, aligned columns, and every other row shaded, wrapped to fit the terminal, with links; `info` prints a box per package, with every field |
 | `text`  | Tab-separated fields, one record per line, no header or colors: for `cut`, `awk`, and `while read`                                                                           |
-| `json`  | An array of objects named by the fields; needs `jq`                                                                                                                          |
+| `json`  | An array of objects named by the fields                                                                                                                                      |
 
 ```sh
 upkg search ripgrep                       # a table
@@ -370,7 +372,7 @@ project's packages, the cache keeps only those of the systems upkg supports, and
 only their names, a tenth of Repology's answer or less. The repository for this
 system comes from `/etc/os-release`, such as `debian_13` or `ubuntu_24_04`; set
 `UPKG_REPOLOGY_REPO` to pick another. Set `UPKG_REPOLOGY=off` to never ask
-Repology; lookups also need `curl` and `jq`.
+Repology.
 
 `upkg catalog clean` removes the expired answers and the leftovers of
 interrupted downloads, then prints the cache's size; `-a` removes every answer,
@@ -463,8 +465,9 @@ refresh them. `man upkg` covers every command; `upkg -h` prints a summary.
 
 ## 📦 Packaging and releases
 
-[`packaging/`](packaging/) holds a package for each system; each installs
-through `install.sh -p /usr -d STAGING`, so the files go to the same places:
+[`packaging/`](packaging/) holds a package for each system; each builds the
+binary with `go build ./cmd/upkg` and installs through
+`install.sh -b BINARY -p /usr -d STAGING`, so the files go to the same places:
 
 | Path                               | Package                                                               |
 | ---------------------------------- | --------------------------------------------------------------------- |
@@ -498,10 +501,11 @@ On OpenBSD, use `./install.sh`.
 
 ### 🧪 Checks
 
-`packaging/check.sh` runs every check: lint for the scripts, completions, docs,
-man page, and workflows; the versions; the catalog; an install into a temporary
-directory; and dry runs on every system. Run it before pushing; `-f` fixes
-formatting first, and `-s` makes a missing tool a failure, as
+`packaging/check.sh` runs every check: it builds `build/upkg`, runs `go vet`,
+`gofmt`, and `go test`, then lint for the scripts, completions, docs, man page,
+and workflows; the versions; the catalog; an install into a temporary directory;
+and dry runs on every system. Run it before pushing; `-f` fixes formatting
+first, and `-s` makes a missing tool a failure, as
 [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml) does on every push and
 pull request.
 
@@ -524,17 +528,19 @@ Releases come from
    [`.github/workflows/release.yaml`](.github/workflows/release.yaml) builds the
    Arch, Void, Debian, and Fedora packages in their own containers and
    publishes:
-   - every package, the Void template with its checksum, and the OpenBSD port
-     with its `distinfo` and `PLIST`, attached to the GitHub release;
+   - every package, static binaries for Linux and OpenBSD on amd64 and arm64
+     (`upkg-OS-ARCH`, which `install.sh` downloads where it cannot build), the
+     Void template with its checksum, and the OpenBSD port with its `distinfo`
+     and `PLIST`, attached to the GitHub release;
    - the AUR packages `upkg` and `upkg-git`, with the tarball's checksum;
    - a build on Fedora COPR.
 
-release-please sets the version in `upkg`, the PKGBUILD, the Void template, the
-RPM spec, and the OpenBSD Makefile, at their `x-release-please` markers; the
-release workflow writes the Debian and Fedora changelog entries and the OpenBSD
-`PLIST` at build time. Run by hand from the Actions tab, the release workflow
-only builds. Publishing needs the `AUR_SSH_PRIVATE_KEY` and `COPR_CONFIG`
-secrets, and optionally the `COPR_PROJECT` variable.
+release-please sets the version in `cmd/upkg/main.go`, the PKGBUILD, the Void
+template, the RPM spec, and the OpenBSD Makefile, at their `x-release-please`
+markers; the release workflow writes the Debian and Fedora changelog entries and
+the OpenBSD `PLIST` at build time. Run by hand from the Actions tab, the release
+workflow only builds. Publishing needs the `AUR_SSH_PRIVATE_KEY` and
+`COPR_CONFIG` secrets, and optionally the `COPR_PROJECT` variable.
 
 > [!NOTE]
 > A GitHub App opens the release and catalog pull requests and turns auto-merge
@@ -551,10 +557,11 @@ see [`LICENSE`](LICENSE).
 
 ## ➕ Adding a system
 
-1. Detect it in `detect_system`, add it to `SYSTEMS`, and add its commands to
-   `package_command`.
-2. Add a field named after it to `FIELDS` in `upkg`, and the package's name
-   there to each package file.
-3. For `catalog update`, add `<system>_info` and `<system>_sources`, and a job
-   to the workflow.
+1. Detect it in `system.Detect`, add it to `system.Systems`, and write its
+   backend in `internal/pkgmgr`: the `Backend` interface, with parsers tested
+   against recorded output.
+2. Add a field named after it to `catalog.Fields`, and the package's name there
+   to each package file.
+3. For `catalog update`, implement `update.Source` (`Detail` and `RecipeURLs`),
+   and add a job to the catalog workflow.
 4. Add the field to the completions and the man page.

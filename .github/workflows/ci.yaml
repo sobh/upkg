@@ -1,6 +1,6 @@
 # 🧪 CI: checks every push and pull request.
 #
-# It installs the linters, then runs packaging/check.sh -s: the same checks
+# It installs Go and the linters, then runs packaging/check.sh -s: the same checks
 # you run locally before pushing. -s makes a missing tool a failure.
 name: 🧪 CI
 
@@ -20,6 +20,11 @@ jobs:
     steps:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
+
+      - name: 🧰 Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
 
       - name: 🧰 Install the linters
         run: |

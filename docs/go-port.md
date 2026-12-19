@@ -4,8 +4,12 @@ upkg grew from a small POSIX shell script into about 4,300 lines with 86
 embedded awk programs. Most of its recent bugs came from the shell and awk
 themselves: one global namespace, text passed between pipes as tab-separated
 fields, input-model traps such as `NR == FNR` with an empty file, and no Unicode
-width. This note plans a port to Go that keeps upkg's behavior and makes it
-maintainable.
+width. This note planned a port to Go that keeps upkg's behavior and makes it
+maintainable; the port is done, and the shell version has left the tree.
+
+> [!NOTE]
+> `test/parity.sh` still compares upkg with the shell version: it reads the last
+> one from git history, or the script `PARITY_SHELL` names.
 
 ## 🎯 Goals
 
@@ -35,8 +39,12 @@ internal/pkgmgr/     one backend per package manager: arch (with the AUR),
 internal/catalog/    package files, groups, name resolution
 internal/repology/   Repology's API, rate limited and cached
 internal/popularity/ pkgstats, popcon, the AUR's dump, and the index
-internal/sync/       catalog sync, schedule, and clean
+internal/update/     catalog update: package managers, forges, and Repology
+internal/cache/      the shared cache's files and who may write them
+internal/ui/         formats, colors, labels, and messages
 ```
+
+`catalog sync`, `schedule`, and `clean` live in `cmd/upkg/sync.go`.
 
 Go's standard library only, so that every system's Go package builds it without
 fetching modules. The module targets Go 1.24, which Debian 13 and OpenBSD 7.8
@@ -63,12 +71,12 @@ version gets the same fix when it is cheap:
 - `--help` prints the help, as `-h` does; the shell version rejects it.
 - `-o json` needs no jq.
 - The AUR's dump is read as JSON, a package a line, not matched with patterns.
-- The popularity index is written in byte order; the shell version sorts it
-  by the locale. Lookups go by name, so the order shows nowhere.
+- The popularity index is written in byte order; the shell version sorts it by
+  the locale. Lookups go by name, so the order shows nowhere.
 - An AUR url with quotes in it stays as the AUR has it; the shell version's
-  `jq @tsv` turns it into `\\`.
-- `catalog sync` downloads with Go's HTTP client, so it needs no curl, and
-  reads `file:` URLs for tests.
+  `jq @tsv` turns it into `\`.
+- `catalog sync` downloads with Go's HTTP client, so it needs no curl, and reads
+  `file:` URLs for tests.
 - Exit codes the shell version loses in pipelines: `version` of a package that
   is not installed, and `names` with two prefixes, exit 0 there; the port exits
   with the package manager's status, or 1.
@@ -94,7 +102,7 @@ version gets the same fix when it is cheap:
 6. ✅ Popularity: the sources, the index, ranks, links, and out-of-date
    versions.
 7. ✅ `catalog update`, `rank`, `sync`, `schedule`, and `clean`.
-8. Packaging: per-architecture builds in the release workflow, `install.sh`, and
-   `packaging/local.sh`; then the shell version goes.
+8. ✅ Packaging: per-architecture builds in the release workflow, `install.sh`,
+   and `packaging/local.sh`; then the shell version goes.
 
-Each step lands with its tests, and the shell version stays until step 8.
+Each step landed with its tests.

@@ -2,7 +2,9 @@
 pkgname=upkg
 version=0.3.0 # x-release-please-version
 revision=1
-archs=noarch
+build_style=go
+go_import_path="github.com/sobh/upkg"
+go_package="${go_import_path}/cmd/upkg"
 short_desc="One package command and package catalog for several systems"
 maintainer="Mohamed Sobh <m@sobh.dev>"
 license="GPL-3.0-or-later"
@@ -15,6 +17,9 @@ system_accounts="_upkg"
 _upkg_homedir="/var/cache/upkg"
 make_dirs="/var/cache/upkg 0755 _upkg _upkg"
 
-do_install() {
-	sh install.sh -p /usr -d "${DESTDIR}"
+# build_style=go builds and installs bin/upkg; install.sh adds the rest
+# around the same binary.
+post_install() {
+	mv "${DESTDIR}/usr/bin/upkg" upkg.bin
+	sh install.sh -b upkg.bin -p /usr -d "${DESTDIR}"
 }

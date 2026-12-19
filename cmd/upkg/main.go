@@ -1,8 +1,5 @@
 // Command upkg is one package command and package catalog for Arch Linux
 // (with the AUR), Void Linux, Debian, Fedora, and OpenBSD.
-//
-// This is the Go port in progress; see docs/go-port.md. The shell version,
-// ./upkg, is the reference until the port passes its checks.
 package main
 
 import (
@@ -23,15 +20,15 @@ import (
 	"github.com/sobh/upkg/internal/ui"
 )
 
-// version is set at build time: go build -ldflags "-X main.version=0.4.0".
-var version = "dev"
+// version is release-please's; packaging/local.sh sets a build's.
+var version = "0.3.0" // x-release-please-version
 
-// help is the shell version's help, which this port keeps.
+// help is upkg -h's text, which upkg.1 and README.md follow.
 //
 //go:embed help.txt
 var help string
 
-// Exit codes, as the shell version's.
+// Exit codes.
 const (
 	exitOK          = 0
 	exitUsage       = 1
@@ -118,10 +115,6 @@ func run(args, environ []string) int {
 		return a.runCatalog(rest[1:])
 	case "group":
 		return a.runGroup(rest[1:])
-	}
-	if a.backend() == nil {
-		u.Error("%s on %s is not ported to Go yet; use the shell version, ./upkg.", command, a.system)
-		return exitUnsupported
 	}
 	return a.runPackages(command, rest[1:])
 }

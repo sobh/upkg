@@ -23,7 +23,7 @@
     ".": {
       "package-name": "upkg",
       "extra-files": [
-        "upkg",
+        "cmd/upkg/main.go",
         "packaging/aur/upkg/PKGBUILD",
         "packaging/void/template",
         "packaging/fedora/upkg.spec",

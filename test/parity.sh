@@ -2,21 +2,27 @@
 # {{SCRIPT}}
 #
 # Description:
-#   Compare the Go port with the shell version, the reference, on the same
-#   commands: stdout, stderr, and exit code. Builds the port into build/
-#   first. Run from the repository's root.
+#   Compare upkg with its shell version, the reference, on the same
+#   commands: stdout, stderr, and exit code. Builds upkg into build/ first.
+#   Run from the repository's root.
+#
+#   The shell version left the tree when the Go port replaced it: the
+#   reference is its last version, read from git history, or the script
+#   PARITY_SHELL names.
 #
 # Usage:
 #   {{SCRIPT}} [-h|--help]
 #
 # Environment:
 #   PARITY_NETWORK  off to leave out the cases that ask Repology
+#   PARITY_SHELL    The shell version to compare with (default: the last
+#                   one in git history)
 #
 # Options:
 #   -h, --help Show this help message
 #
 # Requirements:
-#   POSIX sh, go, and the shell version, ./upkg
+#   POSIX sh, go, and git or PARITY_SHELL
 #
 # Exit codes:
 #   0  Every case matched
@@ -46,6 +52,18 @@ elif [ ! -x build/upkg ]; then
 	echo "No go, and no build/upkg to compare." >&2
 	exit 1
 fi
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+# The reference: the shell version, from before the commit that removed it.
+reference=${PARITY_SHELL-}
+if [ -z "$reference" ]; then
+	removed=$(git rev-list -1 HEAD -- upkg 2>/dev/null)
+	reference="$work/upkg"
+	if [ -z "$removed" ] || ! git show "$removed^:upkg" >"$reference" 2>/dev/null; then
+		echo "No shell version in git history: set PARITY_SHELL." >&2
+		exit 1
+	fi
+fi
 # The system the tests run on: its package commands are compared.
 if command -v pacman >/dev/null 2>&1; then
 	system=arch
@@ -58,8 +76,6 @@ elif command -v dnf >/dev/null 2>&1; then
 else
 	system=arch
 fi
-work=$(mktemp -d) || exit 1
-trap 'rm -rf "$work"' EXIT
 mkdir "$work/groups" "$work/empty"
 printf 'bat # the cat\n\ndelta\n' >"$work/groups/base"
 printf 'nope\n' >"$work/groups/bad"
@@ -73,11 +89,17 @@ compare() {
 	assignments="LC_ALL=C XDG_CONFIG_HOME=$work/empty UPKG_CATALOG=packages UPKG_GROUPS=$work/groups UPKG_SYSTEM=$system COLUMNS=100 $2"
 	shift 2
 	# shellcheck disable=SC2086 # split intended: one assignment per word
-	env $assignments sh ./upkg "$@" >"$work/sh.out" 2>"$work/sh.err"
+	env $assignments sh "$reference" "$@" >"$work/sh.out" 2>"$work/sh.err"
 	sh_code=$?
 	# shellcheck disable=SC2086
 	env $assignments ./build/upkg "$@" >"$work/go.out" 2>"$work/go.err"
 	go_code=$?
+	# The help's requirements changed with the port: jq, curl, and POSIX
+	# utilities are no longer needed.
+	for file in "$work"/sh.out "$work"/sh.err "$work"/go.out "$work"/go.err; do
+		sed -e 's/ (needs jq)$//' -e '/^Requirements:$/,/^$/d' "$file" >"$work/normalized"
+		cat "$work/normalized" >"$file"
+	done
 	if cmp -s "$work/sh.out" "$work/go.out" && cmp -s "$work/sh.err" "$work/go.err" &&
 		[ "$sh_code" = "$go_code" ]; then
 		printf 'same  %s\n' "$label"

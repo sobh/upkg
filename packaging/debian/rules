@@ -1,10 +1,26 @@
 #!/usr/bin/make -f
 
+# Linked against libc, as PIE, as Debian's binaries are: a static binary is
+# a lintian error.
+export GOFLAGS = -trimpath -mod=readonly -buildmode=pie
+
 %:
 	dh $@
 
+override_dh_auto_build:
+	go build -o build/upkg ./cmd/upkg
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	go test ./...
+	UPKG_SYSTEM=debian UPKG_CATALOG=packages ./build/upkg catalog check
+endif
+
+# Go binaries have no DWARF for dwz to compress.
+override_dh_dwz:
+
 override_dh_auto_install:
-	sh install.sh -s -p /usr -d debian/upkg
+	sh install.sh -b build/upkg -s -p /usr -d debian/upkg
 	# Debian's zsh reads packaged completions from vendor-completions.
 	mkdir -p debian/upkg/usr/share/zsh/vendor-completions
 	mv debian/upkg/usr/share/zsh/site-functions/_upkg \
