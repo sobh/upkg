@@ -59,7 +59,7 @@ func (a *app) completionTree() *cobra.Command {
 
 	install := command("install", "install packages", a.completePackages(false))
 	install.Flags().BoolP("force", "f", false, "reinstall, and build AUR packages again")
-	search := command("search", "search the package lists", nil)
+	search := command("search", "search the package lists", a.completePackages(false))
 	search.Flags().BoolP("installed", "i", false, "installed packages only")
 	names := command("names", "print package names, for completion", nil)
 	names.Flags().BoolP("installed", "i", false, "installed packages only")
