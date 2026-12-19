@@ -162,7 +162,11 @@ A version is out of date, and red in human output, for any of these:
   packages.
 
 On every system, `search` lists the package named the term first, then the
-highest ranked; `-i` lists only installed packages.
+system's packages, then the AUR's, each highest ranked first; `-i` lists only
+installed packages. In human output, the list runs the other way, the most
+relevant last, just above the prompt, so that a long list ends with the best
+matches; `UPKG_SEARCH_ORDER=first` puts them first. Text and json always list
+them first.
 
 ### 🎨 Human output
 
@@ -183,14 +187,15 @@ upkg version bash | cut -f2               # 5.3.20-1
 upkg -o json info ripgrep | jq -r '.[].url'
 ```
 
-Human listings show a few columns: `search` the name, version, repository,
-installed, rank, and description; `catalog show` the id, name, category, this
-system's package, rank, and description. `-c` picks others, in its order,
-separated by commas, for any command and format; `UPKG_SEARCH_COLUMNS` and
-`UPKG_SHOW_COLUMNS` set the human defaults, in the environment or a config file.
-Text and json keep every field without `-c`. Headers name `repository` `REPO`
-and `installed` `INS`; `UPKG_LABELS` changes or adds labels as `field=LABEL`
-pairs, such as `UPKG_LABELS='repository=REPOSITORY'`.
+Human listings show a few columns: `search` the name, version, installed,
+repository, rank, rank per loc, and description; `catalog show` the id, name,
+category, this system's package, rank, rank per loc, and description. `-c` picks
+others, in its order, separated by commas, for any command and format;
+`UPKG_SEARCH_COLUMNS` and `UPKG_SHOW_COLUMNS` set the human defaults, in the
+environment or a config file. Text and json keep every field without `-c`.
+Headers name `repository` `REPO`, `installed` `INS`, and `rank_per_loc` `RPL`;
+`UPKG_LABELS` changes or adds labels as `field=LABEL` pairs, such as
+`UPKG_LABELS='repository=REPOSITORY'`.
 
 Each kind of field has its color: names in bold magenta, versions in cyan, red
 when out of date, repositories in blue, sizes, paths, counts, and lines of code
@@ -207,6 +212,8 @@ off.
 Human output shows lines of code, stars, and votes in thousands or millions,
 such as `56.9k`, and `-git` versions without their commit, such as
 `0.10.10.462-1`; text and json keep the exact values.
+
+A table taller than the terminal repeats its header at the bottom.
 
 Tables fit the terminal: the description wraps between words down to 20
 characters, then the widest column gives way. Links are terminal hyperlinks (OSC

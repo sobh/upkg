@@ -106,7 +106,8 @@ with
 as their repository.
 The package named
 .Ar term
-comes first, then the highest ranked.
+comes first, then the system's packages, then the AUR's, each highest ranked
+first.
 With
 .Fl i ,
 only installed packages.
@@ -385,9 +386,11 @@ columns, and every other row shaded, fitted to the terminal: the description,
 then the widest column, wraps.
 Listings show a few columns:
 .Cm search
-the name, version, repository, installed, rank, and description, and
+the name, version, installed, repository, rank, rank per loc, and description,
+and
 .Cm catalog show
-the id, name, category, this system's package, rank, and description;
+the id, name, category, this system's package, rank, rank per loc, and
+description;
 .Fl c ,
 .Ev UPKG_SEARCH_COLUMNS ,
 and
@@ -397,13 +400,16 @@ Headers name
 .Cm repository
 REPO and
 .Cm installed
-INS;
+INS, and
+.Cm rank_per_loc
+RPL;
 .Ev UPKG_LABELS
 changes them.
 Names link to their websites, else their source repositories; versions to
 their source repositories; repositories to the package's page, such as
 Arch's or the AUR's.
 An out-of-date version is red.
+A table taller than the terminal repeats its header at the bottom.
 Lines of code, votes, and stars show in thousands or millions, such as
 .Ql 56.9k ,
 and
@@ -655,7 +661,17 @@ tables, as
 pairs separated by colons, such as
 .Ql repository=REPOSITORY ,
 which change or add to the defaults,
-.Ql repository=REPO:installed=INS .
+.Ql repository=REPO:installed=INS:rank_per_loc=RPL .
+.It Ev UPKG_SEARCH_ORDER
+Where
+.Cm search
+puts the most relevant packages in
+.Cm human
+output:
+.Cm last ,
+the default, just above the prompt, or
+.Cm first .
+Text and json list them first.
 .It Ev UPKG_SEARCH_COLUMNS , UPKG_SHOW_COLUMNS
 The columns of
 .Cm search

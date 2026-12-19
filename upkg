@@ -24,7 +24,8 @@
 #                            -git packages from their latest commits
 #   search [-i] TERM         Search the system's package lists, and on Arch
 #                            the AUR's: the package named TERM first, then
-#                            the highest ranked; -i: installed ones only
+#                            the system's, then the AUR's, each highest
+#                            ranked first; -i: installed ones only
 #   info PACKAGE...          Describe packages from the package lists, and on
 #                            Arch the AUR's
 #   files PACKAGE...         List the files of installed packages
@@ -143,11 +144,15 @@
 #                 auto, on except on the Linux console (default: auto)
 #   UPKG_LABELS   Header labels in human tables, as field=LABEL pairs, such
 #                 as "repository=REPOSITORY"; added to the defaults,
-#                 repository=REPO and installed=INS
+#                 repository=REPO, installed=INS, and rank_per_loc=RPL
+#   UPKG_SEARCH_ORDER
+#                 Where search puts the most relevant packages in human
+#                 output: last, above the prompt, or first (default: last)
 #   UPKG_SEARCH_COLUMNS, UPKG_SHOW_COLUMNS
 #                 The columns of search and catalog show in human output
-#                 (default: name version repository installed rank
-#                 description; id name category SYSTEM rank description)
+#                 (default: name version installed repository rank
+#                 rank_per_loc description; id name category SYSTEM rank
+#                 rank_per_loc description)
 #   UPKG_HEADER   SGR code of table headers in human output (default: 1;34,
 #                 bold and blue, in a box; else 1;4;34, also underlined)
 #   UPKG_REPOLOGY Set to "off" to never ask Repology
@@ -205,7 +210,7 @@ FEDORA_REPOLOGY=${UPKG_FEDORA_REPOLOGY:-fedora_45}
 # The settings a config file may hold, and the system-wide config file.
 CONFIG_KEYS="UPKG_CATALOG UPKG_AUR_HELPER UPKG_GROUPS UPKG_OUTPUT UPKG_COLORS
 UPKG_TABLE UPKG_HEADER UPKG_ZEBRA UPKG_LINKS UPKG_LABELS UPKG_SEARCH_COLUMNS
-UPKG_SHOW_COLUMNS UPKG_REPOLOGY UPKG_REPOLOGY_REPO
+UPKG_SHOW_COLUMNS UPKG_SEARCH_ORDER UPKG_REPOLOGY UPKG_REPOLOGY_REPO
 UPKG_DEBIAN_REPOLOGY UPKG_FEDORA_REPOLOGY UPKG_SYSTEM UPKG_CACHE UPKG_SYNC_URL
 NO_COLOR"
 SYSTEM_CONFIG=/etc/upkg/config
@@ -403,6 +408,13 @@ setup_output() {
 		;;
 	esac
 	measure_terminal
+	case ${UPKG_SEARCH_ORDER:-last} in
+	first | last) ;;
+	*)
+		error "Unknown search order: $UPKG_SEARCH_ORDER (first or last)"
+		exit 1
+		;;
+	esac
 	table_style=${UPKG_TABLE:-box}
 	case $table_style in
 	box | plain) ;;
@@ -414,16 +426,23 @@ setup_output() {
 	setup_colors
 }
 
-# Set TERMINAL_WIDTH: COLUMNS when exported, else the terminal's, when
-# stdout is one, else 0. Measured once, at the start: in a command
-# substitution or a pipeline, stdout is no longer the terminal.
+# Set TERMINAL_WIDTH and TERMINAL_HEIGHT: COLUMNS and LINES when exported,
+# else the terminal's, when stdout is one, else 0. Measured once, at the
+# start: in a command substitution or a pipeline, stdout is no longer the
+# terminal.
 measure_terminal() {
 	TERMINAL_WIDTH=${COLUMNS-}
-	if [ -z "$TERMINAL_WIDTH" ] && [ -t 1 ]; then
-		TERMINAL_WIDTH=$(stty size 2>/dev/null </dev/tty | cut -d' ' -f2)
+	TERMINAL_HEIGHT=${LINES-}
+	if [ -t 1 ]; then
+		size=$(stty size 2>/dev/null </dev/tty)
+		[ -n "$TERMINAL_WIDTH" ] || TERMINAL_WIDTH=${size#* }
+		[ -n "$TERMINAL_HEIGHT" ] || TERMINAL_HEIGHT=${size% *}
 	fi
 	case $TERMINAL_WIDTH in
 	'' | *[!0-9]*) TERMINAL_WIDTH=0 ;;
+	esac
+	case $TERMINAL_HEIGHT in
+	'' | *[!0-9]*) TERMINAL_HEIGHT=0 ;;
 	esac
 }
 
@@ -552,11 +571,9 @@ function paint(field, value, text,   code) {
 # or millions, such as 56.9k for 56854; versions without a -git commit;
 # other values as they are.
 function readable(field, value) {
-	# A -git version without its commit, such as 0.10.10.462-1.
-	if (field == "version") {
-		gsub(/\.g[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]+/, "", value)
-		return value
-	}
+	# A -git version without its commit, such as 0.10.10.462-1: the parts
+	# of 7 or more hex digits, with a letter, after an optional g.
+	if (field == "version") return without_commit(value)
 	if ((field != "loc" && field != "stars" && field != "aur_votes") ||
 		value !~ /^[0-9]+$/) return value
 	# The limits are where rounding reaches the next unit.
@@ -564,6 +581,22 @@ function readable(field, value) {
 	if (value >= 99950) return sprintf("%.0fk", value / 1000)
 	if (value >= 1000) return sprintf("%.1fk", value / 1000)
 	return value
+}
+function without_commit(version,   release, count, part, i, kept, piece) {
+	release = ""
+	if (match(version, /-[^-]*$/)) {
+		release = substr(version, RSTART)
+		version = substr(version, 1, RSTART - 1)
+	}
+	count = split(version, part, ".")
+	kept = ""
+	for (i = 1; i <= count; i++) {
+		piece = part[i]
+		sub(/^g/, "", piece)
+		if (length(piece) >= 7 && piece ~ /^[0-9a-f]+$/ && piece ~ /[a-f]/) continue
+		kept = kept (kept == "" ? "" : ".") part[i]
+	}
+	return kept release
 }
 # Text that links to a url, as an OSC 8 hyperlink.
 function link(url, text) {
@@ -575,14 +608,39 @@ function repeat(char, count,   text) {
 	while (count-- > 0) text = text char
 	return text
 }
-# Split text into lines of at most size characters, at spaces when it can;
+# The columns a character takes: 2 for wide ones, such as CJK, Hangul,
+# fullwidth forms, and emoji, else 1. An awk that counts bytes, not
+# characters, cannot tell, and counts them as it does.
+function char_width(c) {
+	return (multibyte && c ~ /[ᄀ-ᅟ⺀-〾ぁ-ㆎ㈀-㋾㐀-䶿一-鿿ꀀ-꓆가-힣豈-﫿︐-︙︰-﹯＀-｠￠-￦🌀-🫿]/) ? 2 : 1
+}
+# The columns a text takes in a terminal.
+function display_width(text,   count, i, columns) {
+	if (!multibyte || text ~ /^[ -~]*$/) return length(text)
+	count = length(text)
+	columns = 0
+	for (i = 1; i <= count; i++) columns += char_width(substr(text, i, 1))
+	return columns
+}
+# Split text into lines of at most size columns, at spaces when it can;
 # return their count.
-function wrap(text, size, out,   count, cut) {
+function wrap(text, size, out,   count, length_of, i, columns, fits, space) {
 	count = 0
-	while (length(text) > size) {
-		cut = size
-		while (cut > 0 && substr(text, cut + 1, 1) != " ") cut--
-		if (cut == 0) cut = size
+	while (display_width(text) > size) {
+		# The longest start that fits, and the last space in it.
+		length_of = length(text)
+		columns = 0
+		fits = 0
+		space = 0
+		for (i = 1; i <= length_of; i++) {
+			columns += char_width(substr(text, i, 1))
+			if (columns > size) break
+			fits = i
+			if (substr(text, i, 1) == " ") space = i
+		}
+		if (fits == 0) fits = 1
+		cut = fits
+		if (substr(text, fits + 1, 1) != " " && space > 1) cut = space - 1
 		out[++count] = substr(text, 1, cut)
 		text = substr(text, cut + 1)
 		sub(/^ +/, "", text)
@@ -602,11 +660,13 @@ box_lines() {
 }
 
 render_table() {
-	awk -F'\t' -v width="$(terminal_width)" -v head="$C_HEAD" \
+	awk -F'\t' -v width="$(terminal_width)" -v rows_tall="$TERMINAL_HEIGHT" \
+		-v head="$C_HEAD" \
 		-v zebra="$C_ZEBRA" -v reset="$C_RESET" -v colors="$C_FIELDS" \
 		-v box="$([ "$table_style" = box ] && echo yes)" -v lines="$(box_lines)" \
 		-v esc="$esc" -v links="$C_LINKS" \
-		-v labels="repository=REPO:installed=INS:${UPKG_LABELS-}" "$RENDER_AWK"'
+		-v labels="repository=REPO:installed=INS:rank_per_loc=RPL:${UPKG_LABELS-}" \
+		"$RENDER_AWK"'
 		function rule(left, middle, right,   i, text) {
 			text = left
 			for (i = 1; i <= n; i++) {
@@ -617,6 +677,8 @@ render_table() {
 		}
 		BEGIN {
 			load_colors(colors)
+			# Whether this awk counts characters, which width needs.
+			multibyte = length("é") == 1
 			split(lines, l, " ")
 			line_h = l[10]
 			line_v = l[11]
@@ -644,8 +706,9 @@ render_table() {
 		{
 			for (i = 1; i <= NF; i++)
 				cell[NR, i] = NR == 1 ? $i : readable(name[i], $i)
+			# The width of what is shown, such as 56.9k, not of the value.
 			for (i = 1; i <= n; i++)
-				if (length($i) > w[i]) w[i] = length($i)
+				if (display_width(cell[NR, i]) > w[i]) w[i] = display_width(cell[NR, i])
 			rows = NR
 		}
 		END {
@@ -655,7 +718,7 @@ render_table() {
 				if (!key && (field[i] == "name" || field[i] == "id" ||
 					field[i] == "package")) key = i
 				# No column narrower than its header.
-				least[i] = length(cell[1, i])
+				least[i] = display_width(cell[1, i])
 			}
 			# The widths with their gaps or borders; when they are too wide
 			# for the terminal, take from the description, else the last
@@ -681,6 +744,7 @@ render_table() {
 				total--
 			}
 			if (box) print rule(l[1], l[2], l[3])
+			printed = box ? 1 : 0
 			for (r = 1; r <= rows; r++) {
 				shaded = r > 1 && r % 2 == 1 && zebra != ""
 				style = r == 1 ? head : shaded ? zebra : ""
@@ -715,19 +779,31 @@ render_table() {
 								text = link(cell[r, pkg_column], text)
 						}
 						if (box || i < n || shaded || (r == 1 && head != ""))
-							text = text repeat(" ", w[i] - length(v))
+							text = text repeat(" ", w[i] - display_width(v))
 						# In a box, the header style goes on each cell, so that the
 						# borders between them keep their own color.
 						if (box && r == 1 && head != "") text = head text reset
 						if (box) line = line " " text " " (i < n ? line_v : "")
 						else line = line text (i < n ? "  " : "")
 					}
-					if (box && r == 1) print line_v line line_v
-					else if (box) print line_v style line reset line_v
-					else if (style != "") print style line reset
-					else print line
+					if (box && r == 1) out = line_v line line_v
+					else if (box) out = line_v style line reset line_v
+					else if (style != "") out = style line reset
+					else out = line
+					print out
+					printed++
+					if (r == 1) header[++header_lines] = out
 				}
-				if (box && r == 1) print rule(l[4], l[5], l[6])
+				if (box && r == 1) {
+					print rule(l[4], l[5], l[6])
+					printed++
+				}
+			}
+			# Taller than the terminal: the header again at the bottom, where
+			# the list ends.
+			if (rows_tall > 0 && printed + 2 > rows_tall) {
+				if (box) print rule(l[4], l[5], l[6])
+				for (i = 1; i <= header_lines; i++) print header[i]
 			}
 			if (box) print rule(l[7], l[8], l[9])
 		}
@@ -848,6 +924,7 @@ render_details() {
 		}
 		BEGIN {
 			load_colors(colors)
+			multibyte = length("é") == 1
 			split(lines, l, " ")
 		}
 		# Columns named _url, _src, and _pkg hold links, not shown.
@@ -868,10 +945,10 @@ render_details() {
 			records++
 			for (i = 1; i <= NF; i++) {
 				cell[records, i] = readable(field[i], $i)
-				if (i > 1 && i <= n && length(cell[records, i]) > vw)
-					vw = length(cell[records, i])
+				if (i > 1 && i <= n && display_width(cell[records, i]) > vw)
+					vw = display_width(cell[records, i])
 			}
-			if (length($1) > tw) tw = length($1)
+			if (display_width($1) > tw) tw = display_width($1)
 		}
 		END {
 			# The values column: as wide as the widest value, within the
@@ -894,7 +971,7 @@ render_details() {
 					continue
 				}
 				print l[1] repeat(l[10], w + vw + 5) l[3]
-				print l[11] " " title repeat(" ", w + vw + 3 - length(cell[r, 1])) " " l[11]
+				print l[11] " " title repeat(" ", w + vw + 3 - display_width(cell[r, 1])) " " l[11]
 				print l[4] repeat(l[10], w + 2) l[2] repeat(l[10], vw + 2) l[6]
 				for (i = 2; i <= n; i++) {
 					if (cell[r, i] == "") continue
@@ -902,7 +979,7 @@ render_details() {
 					for (k = 1; k <= count; k++)
 						printf "%s %s%-" w "s%s %s %s %s\n", l[11], key,
 							k == 1 ? field[i] : "", reset, l[11],
-							value_text(r, i, part[k]) repeat(" ", vw - length(part[k])),
+							value_text(r, i, part[k]) repeat(" ", vw - display_width(part[k])),
 							l[11]
 				}
 				print l[7] repeat(l[10], w + 2) l[8] repeat(l[10], vw + 2) l[9]
@@ -1417,6 +1494,17 @@ info_catalog() {
 	return "$status"
 }
 
+# In human output, reverse lines, so that the most relevant come last,
+# above the prompt, after a long list has scrolled, unless UPKG_SEARCH_ORDER
+# is first; text and json keep the most relevant first.
+most_relevant_last() {
+	if [ "$output_format" = human ] && [ "${UPKG_SEARCH_ORDER:-last}" = last ]; then
+		awk '{ line[NR] = $0 } END { for (i = NR; i > 0; i--) print line[i] }'
+	else
+		cat
+	fi
+}
+
 # Print search records with their popularity, sorted, and with -i only the
 # installed packages.
 # $1: term
@@ -1436,14 +1524,15 @@ search_catalog() {
 	case $1 in
 	# A regular expression keeps the package manager's order.
 	? | *[!A-Za-z0-9@._+-]*) printf '%s\n' "$records" | sed '/^$/d' ;;
-	# The package named the term first, then the highest ranked; unranked
-	# ones last, by name.
+	# The package named the term first, then the system's packages, then
+	# the AUR's, each highest ranked first; unranked ones last, by name.
 	*)
 		printf '%s\n' "$records" | sed '/^$/d' |
 			awk -F'\t' -v OFS='\t' -v term="$1" '{
-				print ($1 == term) ? 0 : 1, ($11 == "" ? -1 : $11), $0
+				group = ($1 == term) ? 0 : ($3 == "aur") ? 2 : 1
+				print group, ($11 == "" ? -1 : $11), $0
 			}' |
-			sort -t "$TAB" -k1,1n -k2,2nr -k3,3 | cut -f3-
+			sort -t "$TAB" -k1,1n -k2,2nr -k3,3 | cut -f3- | most_relevant_last
 		;;
 	esac
 	return "$status"
@@ -2493,14 +2582,15 @@ catalog() {
 	catalog_table "$@"
 }
 
-# Print catalog rows, all or those of ids, with every field; human output
-# shows the id, name, category, this system's package, rank, and
-# description, unless -c or UPKG_SHOW_COLUMNS picks others.
+# Print catalog rows, all or those of ids, with every field and the rank
+# per 10,000 lines of code; human output shows the id, name, category,
+# this system's package, rank, rank per loc, and description, unless -c or
+# UPKG_SHOW_COLUMNS picks others.
 # $@: ids (optional)
 catalog_show() {
 	shown_columns=$(columns_for "${UPKG_SHOW_COLUMNS-}" \
-		"id name category $system rank description")
-	catalog | awk -F'\t' -v ids="$(printf '%s\n' "$@")" '
+		"id name category $system rank rank_per_loc description")
+	catalog | awk -F'\t' -v OFS='\t' -v ids="$(printf '%s\n' "$@")" '
 		NR == 1 {
 			count = split(ids, list, "\n")
 			for (i = 1; i <= count; i++)
@@ -2508,8 +2598,16 @@ catalog_show() {
 					wanted[list[i]] = 1
 					any = 1
 				}
+			for (i = 1; i <= NF; i++) col[$i] = i
+			print $0, "rank_per_loc"
+			next
 		}
-		NR == 1 || !any || $1 in wanted
+		# The rank per 10,000 lines of code, as search has it.
+		!any || $1 in wanted {
+			rank = $col["rank"]
+			loc = $col["loc"]
+			print $0, (rank != "" && loc > 0) ? sprintf("%.1f", rank / (loc / 10000)) : ""
+		}
 	' | render table
 }
 
@@ -3743,6 +3841,7 @@ catalog_sync() {
 	if [ "$code" = 304 ]; then
 		touch "$work/stamp"
 		info "The catalog is up to date."
+		sync_popularity
 		return 0
 	fi
 	if [ -s "$work/etag.new" ]; then
@@ -3788,13 +3887,19 @@ catalog_sync() {
 	# A fresh list of installable names, for completion.
 	rm -f "$root/names/$system"
 	available_names >/dev/null
-	# The popularity sources, weekly, and the index of this system's
-	# packages.
+	sync_popularity
+	info "Synced $count packages; $changes details from $system."
+}
+
+# Refresh the popularity sources, weekly, and index this system's packages,
+# readable by everyone.
+sync_popularity() {
 	refresh_popularity "$(popularity_dir)"
 	build_popularity_index "$(popularity_dir)" ||
 		info "Cannot index the popularity of this system's packages."
 	chmod -R u=rwX,go=rX "$(popularity_dir)" 2>/dev/null
-	info "Synced $count packages; $changes details from $system."
+	info "Indexed the popularity of $(wc -l <"$(popularity_dir)/index.tsv" 2>/dev/null |
+		tr -d ' ') packages."
 }
 
 # Print the method that schedules syncs: systemd when it runs the system,
@@ -4030,7 +4135,7 @@ search)
 		exit 1
 	fi
 	shown_columns=$(columns_for "${UPKG_SEARCH_COLUMNS-}" \
-		"name version repository installed rank description")
+		"name version installed repository rank rank_per_loc description")
 	query table "$SEARCH_FIELDS" search_catalog "$1"
 	;;
 owner)
