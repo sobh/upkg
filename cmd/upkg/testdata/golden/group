@@ -1,0 +1,6 @@
+$ upkg group
+exit 0
+--- stdout
+bad	1
+base	2
+--- stderr

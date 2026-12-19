@@ -1,0 +1,5 @@
+$ upkg catalog clean x
+exit 1
+--- stdout
+--- stderr
+upkg: error: catalog clean takes no arguments.

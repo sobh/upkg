@@ -3,9 +3,11 @@
 #
 # Description:
 #   Run every check CI runs: build upkg into build/, and vet, format-check,
-#   and test the Go code; lint the scripts, completions, docs, man page, and
-#   workflows; check the versions and the catalog; install into a temporary
-#   directory; and dry-run the package commands on every system.
+#   and test the Go code, which dry-runs the package commands on every
+#   system, checks config files and the catalog sync, and compares outputs
+#   with golden files; lint the scripts, completions, docs, man page, and
+#   workflows; check the versions and the catalog; and install into a
+#   temporary directory.
 #   Offline and harmless: no Repology lookups, and dry runs only. A missing
 #   tool skips its check with a warning, unless -s is given.
 #
@@ -28,7 +30,6 @@
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SCRIPTS="install.sh packaging/check.sh packaging/local.sh
 packaging/openbsd/plist.sh packaging/void/INSTALL packaging/debian/postinst"
-SYSTEMS="arch void debian fedora openbsd"
 # The upkg the checks run: built from this checkout.
 UPKG="$ROOT/build/upkg"
 
@@ -144,55 +145,6 @@ install_test() {
 	return "$status"
 }
 
-# Sync the catalog from a local tarball into a temporary cache: offline,
-# and on a system catalog update does not support, so that the download is
-# kept as it is.
-sync_test() {
-	work=$(mktemp -d) || return 1
-	mkdir -p "$work/src/upkg-main" "$work/cache" &&
-		cp -R packages "$work/src/upkg-main/" &&
-		(cd "$work/src" && tar -cf - upkg-main | gzip >../main.tar.gz) &&
-		UPKG_SYSTEM=openbsd UPKG_CACHE="$work/cache" \
-			UPKG_SYNC_URL="file://$work/main.tar.gz" "$UPKG" catalog sync -l &&
-		diff -r packages "$work/cache/catalog"
-	status=$?
-	rm -rf "$work"
-	return "$status"
-}
-
-# A config file sets what the environment does not.
-config_test() {
-	work=$(mktemp -d) || return 1
-	mkdir -p "$work/upkg" "$work/catalog"
-	printf 'name: Test\n' >"$work/catalog/only-in-config"
-	printf '# a comment\nUPKG_CATALOG="%s"\n' "$work/catalog" >"$work/upkg/config"
-	from_config=$(
-		unset UPKG_CATALOG
-		XDG_CONFIG_HOME="$work" "$UPKG" catalog ids
-	)
-	from_environment=$(XDG_CONFIG_HOME="$work" UPKG_CATALOG="$ROOT/packages" \
-		"$UPKG" catalog ids delta)
-	rm -rf "$work"
-	[ "$from_config" = only-in-config ] && [ "$from_environment" = delta ]
-}
-
-# Dry-run the package commands on a system.
-# $1: system
-dry_runs() {
-	group=$(mktemp) || return 1
-	printf 'bat\ndelta\nneovim\n' >"$group"
-	UPKG_SYSTEM=$1 "$UPKG" -n install delta bat &&
-		UPKG_SYSTEM=$1 "$UPKG" -n group install "$group" &&
-		UPKG_SYSTEM=$1 "$UPKG" group list -s "$1" "$group" &&
-		UPKG_SYSTEM=$1 "$UPKG" -n remove delta &&
-		UPKG_SYSTEM=$1 "$UPKG" -n update &&
-		UPKG_SYSTEM=$1 "$UPKG" -n autoremove &&
-		UPKG_SYSTEM=$1 "$UPKG" -n prune
-	status=$?
-	rm -f "$group"
-	return "$status"
-}
-
 # ==== Main ====================================================================
 fix=false
 strict=false
@@ -268,11 +220,6 @@ need "workflows" actionlint && check "workflows" actionlint .github/workflows/*.
 check "versions" versions
 check "catalog" env UPKG_SYSTEM=debian "$UPKG" catalog check
 check "install" install_test
-check "config" config_test
-need "sync" curl gzip && check "sync" sync_test
-for system in $SYSTEMS; do
-	check "dry runs on $system" dry_runs "$system"
-done
 
 printf '\n%s passed, %s failed, %s skipped\n' "$passed" "$failed" "$skipped"
 [ "$failed" -eq 0 ]

@@ -1,0 +1,5 @@
+$ upkg -c
+exit 1
+--- stdout
+--- stderr
+upkg: error: Option -c needs a value.

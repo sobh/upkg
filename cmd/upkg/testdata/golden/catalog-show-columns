@@ -1,0 +1,10 @@
+$ upkg -o human -c id,name,stars catalog show git ripgrep
+exit 0
+--- stdout
++---------+---------+-------+
+| ID      | NAME    | STARS |
++---------+---------+-------+
+| git     | git     | 64.8k |
+| ripgrep | ripgrep | 71.1k |
++---------+---------+-------+
+--- stderr

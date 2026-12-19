@@ -1,0 +1,10 @@
+$ upkg -o human group
+exit 0
+--- stdout
++-------+----------+
+| GROUP | PACKAGES |
++-------+----------+
+| bad   | 1        |
+| base  | 2        |
++-------+----------+
+--- stderr

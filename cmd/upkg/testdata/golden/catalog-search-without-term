@@ -1,0 +1,5 @@
+$ upkg catalog search
+exit 1
+--- stdout
+--- stderr
+upkg: error: catalog search needs one term.

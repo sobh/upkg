@@ -1,0 +1,3 @@
+# Vendored modules: upstream's code, left out of GitHub's language stats
+# and diffs.
+vendor/** linguist-vendored -diff

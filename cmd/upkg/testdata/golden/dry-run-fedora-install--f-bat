@@ -1,0 +1,5 @@
+$ upkg -n install -f bat
+exit 0
+--- stdout
+Dry run: sudo dnf install bat
+--- stderr

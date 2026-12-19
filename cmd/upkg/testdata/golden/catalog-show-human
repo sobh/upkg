@@ -1,0 +1,12 @@
+$ upkg -o human catalog show bat delta
+exit 0
+--- stdout
++-------+-------+----------+-----------+------+------+---------------------------------------------+
+| ID    | NAME  | CATEGORY | ARCH      | RANK | RPL  | DESCRIPTION                                 |
++-------+-------+----------+-----------+------+------+---------------------------------------------+
+| bat   | bat   | dev      | bat       | 80   | 37.2 | Cat(1) clone with syntax highlighting and   |
+|       |       |          |           |      |      | Git integration                             |
+| delta | delta | dev      | git-delta | 67   | 14.9 | Syntax-highlighting pager for git and diff  |
+|       |       |          |           |      |      | output                                      |
++-------+-------+----------+-----------+------+------+---------------------------------------------+
+--- stderr

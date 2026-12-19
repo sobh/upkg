@@ -1,0 +1,10 @@
+$ upkg -o human catalog search font
+exit 0
+--- stdout
++---------------+---------------------------------------------+
+| ID            | DESCRIPTION                                 |
++---------------+---------------------------------------------+
+| noto-fonts    | Google Noto fonts                           |
+| terminus-font | Monospace bitmap font (for X11 and console) |
++---------------+---------------------------------------------+
+--- stderr

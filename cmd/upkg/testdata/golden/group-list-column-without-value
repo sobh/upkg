@@ -1,0 +1,5 @@
+$ upkg group list -s
+exit 1
+--- stdout
+--- stderr
+upkg: error: -s needs a column.

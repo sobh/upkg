@@ -1,0 +1,103 @@
+package main
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// upkgIn runs upkg with only the environment given, and returns its stdout.
+func upkgIn(t *testing.T, env []string, args ...string) (string, error) {
+	t.Helper()
+	cmd := exec.Command(buildUpkg(t), args...)
+	cmd.Env = append([]string{"PATH=/usr/bin:/bin", "LC_ALL=C"}, env...)
+	out, err := cmd.Output()
+	return string(out), err
+}
+
+// A config file sets what the environment does not.
+func TestConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	catalog := filepath.Join(dir, "catalog")
+	os.MkdirAll(filepath.Join(dir, "upkg"), 0o755)
+	os.Mkdir(catalog, 0o755)
+	os.WriteFile(filepath.Join(catalog, "only-in-config"), []byte("name: Test\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "upkg", "config"),
+		[]byte("# a comment\nUPKG_CATALOG=\""+catalog+"\"\n"), 0o644)
+	env := []string{"XDG_CONFIG_HOME=" + dir, "UPKG_SYSTEM=debian"}
+
+	out, err := upkgIn(t, env, "catalog", "ids")
+	if err != nil || out != "only-in-config\n" {
+		t.Errorf("from the config file: %q, %v", out, err)
+	}
+	fixture, _ := filepath.Abs("testdata/catalog")
+	out, err = upkgIn(t, append(env, "UPKG_CATALOG="+fixture), "catalog", "ids", "delta")
+	if err != nil || out != "delta\n" {
+		t.Errorf("from the environment: %q, %v", out, err)
+	}
+}
+
+// catalog sync puts a tarball's packages/ in the cache, offline: on Void,
+// whose package manager is a stub here, without lookups, and with fresh
+// popularity sources, which it does not download again.
+func TestSyncFromTarball(t *testing.T) {
+	dir := t.TempDir()
+	fixture, _ := filepath.Abs("testdata/catalog")
+	tarball := filepath.Join(dir, "main.tar.gz")
+	writeTarball(t, tarball, "upkg-main/packages", fixture)
+	root := filepath.Join(dir, "cache")
+	os.MkdirAll(filepath.Join(root, "popularity"), 0o755)
+	os.WriteFile(filepath.Join(root, "popularity", "stamp"), nil, 0o644)
+	stubs := filepath.Join(dir, "bin")
+	os.Mkdir(stubs, 0o755)
+	os.WriteFile(filepath.Join(stubs, "xbps-query"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
+
+	cmd := exec.Command(buildUpkg(t), "catalog", "sync", "-l")
+	cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
+		"UPKG_SYSTEM=void", "UPKG_REPOLOGY=off", "UPKG_CACHE=" + root,
+		"UPKG_SYNC_URL=file://" + tarball}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("catalog sync: %v\n%s", err, out)
+	}
+	want, _ := os.ReadDir(fixture)
+	for _, e := range want {
+		got, err := os.ReadFile(filepath.Join(root, "catalog", e.Name()))
+		expected, _ := os.ReadFile(filepath.Join(fixture, e.Name()))
+		if err != nil || string(got) != string(expected) {
+			t.Errorf("%s: not synced as it was (%v)", e.Name(), err)
+		}
+		if info, err := os.Stat(filepath.Join(root, "catalog", e.Name())); err == nil &&
+			info.Mode().Perm() != 0o644 {
+			t.Errorf("%s: mode %v, not readable by everyone", e.Name(), info.Mode().Perm())
+		}
+	}
+	if stamp, _ := os.ReadFile(filepath.Join(root, "sync", "stamp")); !strings.Contains(string(stamp), tarball) {
+		t.Errorf("sync/stamp = %q", stamp)
+	}
+}
+
+// writeTarball writes a gzipped tarball with a directory's files under a
+// path.
+func writeTarball(t *testing.T, file, under, dir string) {
+	t.Helper()
+	out, err := os.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	gz := gzip.NewWriter(out)
+	tw := tar.NewWriter(gz)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		data, _ := os.ReadFile(filepath.Join(dir, e.Name()))
+		tw.WriteHeader(&tar.Header{Name: under + "/" + e.Name(), Mode: 0o644, Size: int64(len(data)),
+			Typeflag: tar.TypeReg})
+		tw.Write(data)
+	}
+	tw.Close()
+	gz.Close()
+}

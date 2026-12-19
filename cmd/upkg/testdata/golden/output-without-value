@@ -1,0 +1,5 @@
+$ upkg -o
+exit 1
+--- stdout
+--- stderr
+upkg: error: Option -o needs a value.

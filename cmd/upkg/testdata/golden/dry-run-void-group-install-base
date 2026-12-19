@@ -1,0 +1,5 @@
+$ upkg -n group install base
+exit 0
+--- stdout
+Dry run: sudo xbps-install -S bat delta
+--- stderr

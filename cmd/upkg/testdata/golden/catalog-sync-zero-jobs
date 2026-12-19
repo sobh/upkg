@@ -1,0 +1,5 @@
+$ upkg catalog sync -j 0
+exit 1
+--- stdout
+--- stderr
+upkg: error: -j needs a positive number: 0

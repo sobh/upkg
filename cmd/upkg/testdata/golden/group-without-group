@@ -1,0 +1,5 @@
+$ upkg group list
+exit 1
+--- stdout
+--- stderr
+upkg: error: Expected at least one group.

@@ -1,0 +1,5 @@
+$ upkg -o yaml search x
+exit 1
+--- stdout
+--- stderr
+upkg: error: Unknown output format: yaml (human, text, or json)

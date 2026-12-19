@@ -1,0 +1,5 @@
+$ upkg catalog ids -d de
+exit 0
+--- stdout
+delta	Syntax-highlighting pager for git and diff output
+--- stderr

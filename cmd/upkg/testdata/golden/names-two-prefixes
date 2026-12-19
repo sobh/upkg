@@ -1,0 +1,5 @@
+$ upkg names a b
+exit 1
+--- stdout
+--- stderr
+upkg: error: names takes at most one prefix.

@@ -1,0 +1,5 @@
+$ upkg catalog schedule bogus
+exit 1
+--- stdout
+--- stderr
+upkg: error: Unknown command: bogus

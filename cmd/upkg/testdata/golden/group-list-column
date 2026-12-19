@@ -1,0 +1,6 @@
+$ upkg group list -s void base
+exit 0
+--- stdout
+bat	bat
+delta	delta
+--- stderr

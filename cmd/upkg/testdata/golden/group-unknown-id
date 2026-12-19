@@ -1,0 +1,5 @@
+$ upkg group show bad
+exit 2
+--- stdout
+--- stderr
+upkg: error: Not in the catalog: nope 

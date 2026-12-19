@@ -1,0 +1,5 @@
+$ upkg catalog ids
+exit 1
+--- stdout
+--- stderr
+upkg: error: Unknown table style: round (box or plain)

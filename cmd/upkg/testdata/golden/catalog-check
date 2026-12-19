@@ -1,0 +1,5 @@
+$ upkg catalog check
+exit 0
+--- stdout
+--- stderr
+upkg: The catalog is fine: 9 packages.

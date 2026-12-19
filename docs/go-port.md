@@ -8,8 +8,10 @@ width. This note planned a port to Go that keeps upkg's behavior and makes it
 maintainable; the port is done, and the shell version has left the tree.
 
 > [!NOTE]
-> `test/parity.sh` still compares upkg with the shell version: it reads the last
-> one from git history, or the script `PARITY_SHELL` names.
+> During the port, `test/parity.sh` compared the two versions on the same
+> commands. Its cases now live on as golden files in
+> `cmd/upkg/testdata/golden/`, checked against the shell version when they were
+> recorded; `go test ./cmd/upkg -update` records them again.
 
 ## 🎯 Goals
 
@@ -56,8 +58,9 @@ Debian 13 and OpenBSD 7.8 ship.
 
 The shell version is the specification. Each of these must match it:
 
-- `test/parity.sh`, which runs both on the same commands and compares stdout,
-  stderr, and exit codes; each step adds its commands.
+- `test/parity.sh`, which ran both on the same commands and compared stdout,
+  stderr, and exit codes; each step added its commands. It was removed with the
+  shell version, its cases kept as golden files.
 - `packaging/check.sh`, run against the Go binary.
 - The output of every query command in text and json, byte for byte, on Arch,
   Void, Debian, and Fedora, compared in the same containers the shell version is

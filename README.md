@@ -507,9 +507,12 @@ On OpenBSD, use `./install.sh`.
 
 `packaging/check.sh` runs every check: it builds `build/upkg`, runs `go vet`,
 `gofmt`, and `go test`, then lint for the scripts, completions, docs, man page,
-and workflows; the versions; the catalog; an install into a temporary directory;
-and dry runs on every system. Run it before pushing; `-f` fixes formatting
-first, and `-s` makes a missing tool a failure, as
+and workflows; the versions; the catalog; and an install into a temporary
+directory. `go test` compares upkg's output, the dry runs on every system
+included, with the golden files in `cmd/upkg/testdata/golden/`: after an
+intended change, `go test ./cmd/upkg -update` records them again, and the diff
+shows what changed. Run it before pushing; `-f` fixes formatting first, and `-s`
+makes a missing tool a failure, as
 [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml) does on every push and
 pull request.
 

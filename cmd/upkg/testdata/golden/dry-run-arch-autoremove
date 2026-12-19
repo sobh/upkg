@@ -1,0 +1,5 @@
+$ upkg -n autoremove
+exit 0
+--- stdout
+--- stderr
+upkg: No orphaned packages.

@@ -1,0 +1,5 @@
+$ upkg catalog ids
+exit 1
+--- stdout
+--- stderr
+upkg: error: Unknown search order: middle (first or last)

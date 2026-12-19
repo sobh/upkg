@@ -1,0 +1,2 @@
+# Vendored modules are upstream's code, kept for offline builds.
+vendor/

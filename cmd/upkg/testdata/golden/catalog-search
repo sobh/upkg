@@ -1,0 +1,6 @@
+$ upkg catalog search font
+exit 0
+--- stdout
+noto-fonts	Google Noto fonts
+terminus-font	Monospace bitmap font (for X11 and console)
+--- stderr

@@ -1,0 +1,5 @@
+$ upkg catalog ids
+exit 2
+--- stdout
+--- stderr
+upkg: error: Unsupported system: bogus

@@ -1,0 +1,6 @@
+$ upkg -c id,bogus catalog show bat
+exit 0
+--- stdout
+bat
+--- stderr
+upkg: error: No such column: bogus; the columns: id, name, description, category, short, tags, groups, ui, url, repo, language, license, size, loc, stars, rank, repology, arch, aur, void, debian, fedora, openbsd, rank_per_loc

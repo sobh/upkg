@@ -1,0 +1,6 @@
+$ upkg group list base
+exit 0
+--- stdout
+bat	bat
+delta	git-delta
+--- stderr

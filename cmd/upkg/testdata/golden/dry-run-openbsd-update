@@ -1,0 +1,5 @@
+$ upkg -n update
+exit 0
+--- stdout
+Dry run: sudo pkg_add -u
+--- stderr
