@@ -1175,9 +1175,9 @@ owner_debian() {
 		case $line in diversion*) continue ;; esac
 		packages=${line%%: *}
 		path=${line#*: }
-		for package in $(printf '%s' "$packages" | tr ',' ' '); do
-			version=$(dpkg-query -W -f '${Version}' "$package" 2>/dev/null)
-			printf '%s\t%s\t%s\n' "$path" "$package" "$version"
+		for owning in $(printf '%s' "$packages" | tr ',' ' '); do
+			version=$(dpkg-query -W -f '${Version}' "$owning" 2>/dev/null)
+			printf '%s\t%s\t%s\n' "$path" "$owning" "$version"
 		done
 	done
 	return "$status"
