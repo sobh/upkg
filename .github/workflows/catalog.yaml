@@ -165,7 +165,7 @@ jobs:
             project. Merging adds this to the next patch release.
           delete-branch: true
       - name: 🔀 Merge the pull request once approved
-        if: steps.pr.outputs.pull-request-number != ''
+        if: steps.pr.outputs.pull-request-number
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
