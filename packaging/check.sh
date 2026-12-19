@@ -1,0 +1,174 @@
+#!/bin/sh
+# {{SCRIPT}}
+#
+# Description:
+#   Run every check CI runs: lint the scripts, completions, docs, man page,
+#   and workflows; check the versions and the catalog; install into a
+#   temporary directory; and dry-run the package commands on every system.
+#   Offline and harmless: no Repology lookups, and dry runs only. A missing
+#   tool skips its check with a warning, unless -s is given.
+#
+# Usage:
+#   {{SCRIPT}} [-h] [-f] [-s]
+#
+# Options:
+#   -f  Fix formatting first: shfmt and rumdl rewrite what they can
+#   -h  Show this help message
+#   -s  Strict: a missing tool fails, as in CI
+#
+# Requirements:
+#   POSIX sh; for the lint checks: shellcheck, shfmt, checkbashisms, bash,
+#   zsh, fish, rumdl, groff, typos, and actionlint
+#
+# Exit codes:
+#   0  Every check passed (or was skipped), or help displayed
+#   1  Invalid usage, or a check failed
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+SCRIPTS="upkg install.sh packaging/bump.sh packaging/check.sh packaging/release.sh packaging/openbsd/plist.sh"
+SYSTEMS="arch void debian fedora openbsd"
+
+usage() {
+	sed -n '2,/^$/s/^#[[:space:]]\{0,1\}//p' "$0" |
+		sed "s/{{SCRIPT}}/$(basename "$0")/g"
+}
+
+# ==== Reporting ===============================================================
+passed=0
+failed=0
+skipped=0
+
+# Run a check quietly; on failure, show its output.
+# $1: name; $2...: command
+check() {
+	name=$1
+	shift
+	if output=$("$@" 2>&1); then
+		printf 'ok    %s\n' "$name"
+		passed=$((passed + 1))
+	else
+		printf 'FAIL  %s\n' "$name"
+		printf '%s\n' "$output" | sed 's/^/      /'
+		failed=$((failed + 1))
+	fi
+}
+
+# Succeed when the tools are installed; else skip the check, or fail it
+# when strict.
+# $1: name; $2...: tools
+need() {
+	name=$1
+	shift
+	for tool; do
+		command -v "$tool" >/dev/null 2>&1 && continue
+		if [ "$strict" = true ]; then
+			printf 'FAIL  %s: %s is missing\n' "$name" "$tool"
+			failed=$((failed + 1))
+		else
+			printf 'skip  %s: %s is missing\n' "$name" "$tool"
+			skipped=$((skipped + 1))
+		fi
+		return 1
+	done
+}
+
+# ==== Checks ==================================================================
+syntax() {
+	for script; do
+		sh -n "$script" || return 1
+	done
+}
+
+man_page() {
+	warnings=$(groff -mdoc -ww -z upkg.1 2>&1)
+	[ -z "$warnings" ] || {
+		printf '%s\n' "$warnings"
+		return 1
+	}
+}
+
+install_test() {
+	stage=$(mktemp -d) || return 1
+	sh install.sh -p /usr -d "$stage" >/dev/null &&
+		"$stage/usr/bin/upkg" -V &&
+		UPKG_SYSTEM=debian "$stage/usr/bin/upkg" catalog check
+	status=$?
+	rm -rf "$stage"
+	return "$status"
+}
+
+# Dry-run the package commands on a system.
+# $1: system
+dry_runs() {
+	group=$(mktemp) || return 1
+	printf 'bat\ndelta\nneovim\n' >"$group"
+	UPKG_SYSTEM=$1 ./upkg -n install delta bat &&
+		UPKG_SYSTEM=$1 ./upkg -n group install "$group" &&
+		UPKG_SYSTEM=$1 ./upkg group list -s "$1" "$group" &&
+		UPKG_SYSTEM=$1 ./upkg -n remove delta &&
+		UPKG_SYSTEM=$1 ./upkg -n update &&
+		UPKG_SYSTEM=$1 ./upkg -n autoremove &&
+		UPKG_SYSTEM=$1 ./upkg -n prune
+	status=$?
+	rm -f "$group"
+	return "$status"
+}
+
+# ==== Main ====================================================================
+fix=false
+strict=false
+while getopts ':fhs' opt; do
+	case $opt in
+	f) fix=true ;;
+	h)
+		usage
+		exit 0
+		;;
+	s) strict=true ;;
+	*)
+		printf 'check: unknown option: -%s\n' "$OPTARG" >&2
+		usage >&2
+		exit 1
+		;;
+	esac
+done
+shift "$((OPTIND - 1))"
+if [ "$#" -gt 0 ]; then
+	usage >&2
+	exit 1
+fi
+cd "$ROOT" || exit 1
+# Offline: no Repology lookups.
+UPKG_REPOLOGY=off
+export UPKG_REPOLOGY
+
+# shellcheck disable=SC2086 # split intended: one script per word
+if [ "$fix" = true ]; then
+	need "fix shell format" shfmt && shfmt -ln posix -w $SCRIPTS
+	need "fix Markdown" rumdl && rumdl fmt . >/dev/null
+fi
+
+# shellcheck disable=SC2086 # split intended: one script per word
+{
+	need "shellcheck" shellcheck && check "shellcheck" shellcheck -s sh $SCRIPTS
+	need "shell format" shfmt && check "shell format" shfmt -ln posix -d $SCRIPTS
+	need "bashisms" checkbashisms && check "bashisms" checkbashisms $SCRIPTS
+	check "shell syntax" syntax $SCRIPTS completions/upkg.ksh
+}
+need "bash completion" shellcheck bash &&
+	check "bash completion" shellcheck -s bash completions/upkg.bash
+need "zsh completion" zsh && check "zsh completion" zsh -n completions/_upkg
+need "fish completion" fish && check "fish completion" fish -n completions/upkg.fish
+need "Markdown" rumdl && check "Markdown" rumdl check .
+need "man page" groff && check "man page" man_page
+need "spelling" typos && check "spelling" typos
+need "workflows" actionlint && check "workflows" actionlint .github/workflows/*.yml
+check "versions" sh packaging/bump.sh -c
+check "catalog" env UPKG_SYSTEM=debian ./upkg catalog check
+check "install" install_test
+for system in $SYSTEMS; do
+	check "dry runs on $system" dry_runs "$system"
+done
+
+printf '\n%s passed, %s failed, %s skipped\n' "$passed" "$failed" "$skipped"
+[ "$failed" -eq 0 ]

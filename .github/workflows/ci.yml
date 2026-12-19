@@ -1,0 +1,29 @@
+# Run packaging/check.sh on every push and pull request: the same checks as
+# before a release, strictly, so a missing tool fails.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends devscripts fish groff shellcheck shfmt zsh
+          pipx install rumdl
+          pipx install typos
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          sudo install -m 755 actionlint /usr/local/bin/actionlint
+          rm actionlint
+      - name: Check
+        run: sh packaging/check.sh -s
