@@ -10,13 +10,13 @@
 #   {{SCRIPT}} [-h] > sysutils/upkg/pkg/PLIST
 #
 # Options:
-#   -h  Show this help message
+#   -h, --help Show this help message
 #
 # Exit codes:
 #   0  Success or help displayed
 #   1  Invalid usage
 
-if [ "${1-}" = -h ]; then
+if [ "${1-}" = -h ] || [ "${1-}" = --help ]; then
 	sed -n '2,/^$/s/^#[[:space:]]\{0,1\}//p' "$0" |
 		sed "s/{{SCRIPT}}/$(basename "$0")/g"
 	exit 0

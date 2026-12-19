@@ -13,7 +13,7 @@
 #
 # Options:
 #   -f  Fix formatting first: shfmt and rumdl rewrite what they can
-#   -h  Show this help message
+#   -h, --help Show this help message
 #   -s  Strict: a missing tool fails, as in CI
 #
 # Requirements:
@@ -173,6 +173,18 @@ dry_runs() {
 # ==== Main ====================================================================
 fix=false
 strict=false
+# --help is -h, up to --.
+end_options=false
+for arg; do
+	shift
+	if [ "$end_options" = false ]; then
+		case $arg in
+		--help) arg=-h ;;
+		--) end_options=true ;;
+		esac
+	fi
+	set -- "$@" "$arg"
+done
 while getopts ':fhs' opt; do
 	case $opt in
 	f) fix=true ;;
