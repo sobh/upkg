@@ -54,6 +54,7 @@ type options struct {
 type app struct {
 	opts     options
 	settings config.Settings
+	env      map[string]string
 	ui       *ui.UI
 	runner   *system.Runner
 	system   string
@@ -92,7 +93,7 @@ func run(args, environ []string) int {
 		io.WriteString(os.Stdout, help)
 		return exitOK
 	}
-	a := &app{opts: opts, settings: settings, ui: u, runner: system.New(opts.dryRun)}
+	a := &app{opts: opts, settings: settings, env: environMap(environ), ui: u, runner: system.New(opts.dryRun)}
 	a.runner.Dim, a.runner.Command, a.runner.Reset = u.DryRunStyle()
 	a.system = system.Detect(settings.Get("UPKG_SYSTEM"), exec.LookPath)
 	if a.system == "" {
@@ -103,8 +104,24 @@ func run(args, environ []string) int {
 		u.Error("Unsupported system: %s", a.system)
 		return exitUnsupported
 	}
+	switch command {
+	case "catalog":
+		return a.runCatalog(rest[1:])
+	case "group":
+		return a.runGroup(rest[1:])
+	}
 	u.Error("%s is not ported to Go yet; use the shell version, ./upkg.", command)
 	return exitUnsupported
+}
+
+func environMap(environ []string) map[string]string {
+	env := make(map[string]string, len(environ))
+	for _, entry := range environ {
+		if key, value, found := strings.Cut(entry, "="); found {
+			env[key] = value
+		}
+	}
+	return env
 }
 
 // expandCommand returns the command a word names: itself, or the only one

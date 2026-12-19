@@ -86,7 +86,8 @@ Commands:
   that names only it, such as "ins" for install or "g i" for group install.
 
 Options:
-  -h  Show this help message
+  -h, --help
+      Show this help message
   -n  Dry run: print the commands that change the system, without running
       them
   -c COLUMNS

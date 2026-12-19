@@ -46,6 +46,8 @@ ship.
 
 The shell version is the specification. Each of these must match it:
 
+- `test/parity.sh`, which runs both on the same commands and compares stdout,
+  stderr, and exit codes; each step adds its commands.
 - `packaging/check.sh`, run against the Go binary.
 - The output of every query command in text and json, byte for byte, on Arch,
   Void, Debian, and Fedora, compared in the same containers the shell version is
@@ -60,6 +62,8 @@ version gets the same fix when it is cheap:
 
 - `--help` prints the help, as `-h` does; the shell version rejects it.
 - `-o json` needs no jq.
+- The catalog is listed in byte order, the same everywhere; the shell version
+  lists it in the locale's order, which can put `gnu-diffutils` after `gnucash`.
 - No external tools for upkg's own work: the shell version needs `dirname`,
   `sed`, `awk`, `sort`, `curl`, `jq`, and more on the `PATH`.
 
@@ -68,8 +72,9 @@ version gets the same fix when it is cheap:
 1. ✅ Config files and the environment; the human, text, and json renderers.
 2. ✅ System detection; `run` and `run_root`; the dry run; `-h` and `-V`;
    command prefixes.
-3. The catalog: package files, ids, groups, `catalog show`, `search`, `ids`,
-   `check`; name resolution without Repology.
+3. ✅ The catalog: package files, ids, groups, `catalog show`, `search`, `ids`,
+   `check`, `group`, `group list`, `group show`; name resolution without
+   Repology. `group install` and `names` come with the package managers.
 4. The package managers' backends: `install`, `remove`, `update`, `search`,
    `info`, `files`, `owner`, `version`, `prune`, `autoremove`, with parsers
    tested against recorded output.

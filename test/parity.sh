@@ -1,0 +1,114 @@
+#!/bin/sh
+# {{SCRIPT}}
+#
+# Description:
+#   Compare the Go port with the shell version, the reference, on the same
+#   commands: stdout, stderr, and exit code. Builds the port into build/
+#   first. Run from the repository's root.
+#
+# Usage:
+#   {{SCRIPT}} [-h|--help]
+#
+# Options:
+#   -h, --help Show this help message
+#
+# Requirements:
+#   POSIX sh, go, and the shell version, ./upkg
+#
+# Exit codes:
+#   0  Every case matched
+#   1  A case differed, or invalid usage
+
+usage() {
+	sed -n '2,/^$/s/^#[[:space:]]\{0,1\}//p' "$0" |
+		sed "s/{{SCRIPT}}/$(basename "$0")/g"
+}
+
+case ${1-} in
+-h | --help)
+	usage
+	exit 0
+	;;
+'') ;;
+*)
+	usage >&2
+	exit 1
+	;;
+esac
+
+go build -o build/upkg ./cmd/upkg || exit 1
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/groups" "$work/empty"
+printf 'bat # the cat\n\ndelta\n' >"$work/groups/base"
+printf 'nope\n' >"$work/groups/bad"
+failed=0
+
+# Compare one case: the label, environment assignments, then the arguments.
+# The catalog is listed byte by byte (LC_ALL=C), as the port does, not by
+# the locale.
+compare() {
+	label=$1
+	assignments="LC_ALL=C XDG_CONFIG_HOME=$work/empty UPKG_CATALOG=packages UPKG_GROUPS=$work/groups UPKG_SYSTEM=arch COLUMNS=100 $2"
+	shift 2
+	# shellcheck disable=SC2086 # split intended: one assignment per word
+	env $assignments sh ./upkg "$@" >"$work/sh.out" 2>"$work/sh.err"
+	sh_code=$?
+	# shellcheck disable=SC2086
+	env $assignments ./build/upkg "$@" >"$work/go.out" 2>"$work/go.err"
+	go_code=$?
+	if cmp -s "$work/sh.out" "$work/go.out" && cmp -s "$work/sh.err" "$work/go.err" &&
+		[ "$sh_code" = "$go_code" ]; then
+		printf 'same  %s\n' "$label"
+	else
+		printf 'DIFF  %s: exit %s, port %s\n' "$label" "$sh_code" "$go_code"
+		diff "$work/sh.out" "$work/go.out" | head -6
+		diff "$work/sh.err" "$work/go.err" | head -6
+		failed=1
+	fi
+}
+
+# Options and dispatch.
+compare "-h" "" -h
+compare "no arguments" ""
+compare "unknown option" "" -x
+compare "combined options" "" -nx
+compare "unknown format" "" -o yaml search x
+compare "-o without a value" "" -o
+compare "-c without a value" "" -c
+compare "unknown command" "" frobnicate
+compare "ambiguous command" "" in
+compare "help" "" help
+compare "-- then a command" "" -- help
+compare "unknown table style" "UPKG_TABLE=round" catalog ids
+compare "unknown search order" "UPKG_SEARCH_ORDER=middle" catalog ids
+compare "unknown system" "UPKG_SYSTEM=bogus" catalog ids
+# The catalog.
+compare "catalog show" "" catalog show
+compare "catalog show ids" "" catalog show bat delta
+compare "catalog show, json" "" -o json catalog show bat
+compare "catalog show, human" "" -o human catalog show bat delta
+compare "catalog show, columns" "" -o human -c id,name,stars catalog show git ripgrep
+compare "unknown column" "" -c id,bogus catalog show bat
+compare "catalog search" "" catalog search font
+compare "catalog search, human" "" -o human catalog search font
+compare "catalog search without a term" "" catalog search
+compare "catalog ids" "" catalog ids
+compare "catalog ids -d" "" catalog ids -d de
+compare "catalog ids, json" "" -o json catalog ids z
+compare "catalog check" "" catalog check
+compare "unknown catalog command" "" catalog bogus
+compare "ambiguous catalog command" "" c s
+# Groups.
+compare "group" "" group
+compare "group, human" "" -o human group
+compare "group list" "" group list base
+compare "group list -s" "" group list -s void base
+compare "group list -s without a column" "" group list -s
+compare "group show" "" group show base
+compare "group show, human" "" -o human group show base
+compare "unknown group" "" group list nope
+compare "group without a group" "" group list
+compare "group with an unknown id" "" group show bad
+
+exit "$failed"
