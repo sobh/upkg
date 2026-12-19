@@ -49,6 +49,13 @@ func Fresh(file string, days int) bool {
 		time.Since(info.ModTime()) < time.Duration(days)*24*time.Hour
 }
 
+// Recent reports whether a file, such as an empty stamp, changed within
+// days.
+func Recent(file string, days int) bool {
+	info, err := os.Stat(file)
+	return err == nil && time.Since(info.ModTime()) < time.Duration(days)*24*time.Hour
+}
+
 // Write writes a file through a temporary one, readable by everyone
 // whatever the umask, so that a reader never sees half of it.
 func Write(file string, data []byte) error {

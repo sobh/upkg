@@ -44,3 +44,19 @@ func TestFreshAndWrite(t *testing.T) {
 		t.Error("old file fresh")
 	}
 }
+
+func TestRecent(t *testing.T) {
+	stamp := filepath.Join(t.TempDir(), "stamp")
+	if Recent(stamp, 1) {
+		t.Error("a missing file is recent")
+	}
+	os.WriteFile(stamp, nil, 0o644)
+	if !Recent(stamp, 1) {
+		t.Error("an empty stamp written now is not recent")
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	os.Chtimes(stamp, old, old)
+	if Recent(stamp, 1) {
+		t.Error("a stamp two days old is recent")
+	}
+}

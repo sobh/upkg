@@ -182,7 +182,8 @@ func clean(text string) string {
 // Refresh downloads the sources into dir when they are older than Days, or
 // with force; a source that fails keeps its last download, and is named.
 func (c *Client) Refresh(dir string, force bool) (failed []string) {
-	if !force && cache.Fresh(filepath.Join(dir, "stamp"), Days) {
+	// The stamp is empty: only its time counts.
+	if !force && cache.Recent(filepath.Join(dir, "stamp"), Days) {
 		return nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
