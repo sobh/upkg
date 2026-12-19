@@ -878,6 +878,7 @@ link_repology() {
 			for pair in "arch:$arch" "void:$void" "openbsd:$openbsd" \
 				"aur:$aur" "debian:$debian" "fedora:$fedora"; do
 				field=${pair%%:*}
+				# shellcheck disable=SC2030 # local to this loop's subshell
 				name=${pair#*:}
 				name=${name%% *}
 				[ -n "$name" ] || continue
@@ -1363,6 +1364,7 @@ repo_from_url() {
 # repository whose name is the package's, or part of the package's or row's
 # name, counts; an exact match wins. Uses fetch_row's package, aur_package,
 # and name.
+# shellcheck disable=SC2031 # runs from fetch_row, in fetch_file's loop
 recipe_repo() {
 	if [ "$package" != - ]; then
 		recipe_package=$package
@@ -1493,6 +1495,7 @@ fetch_file() {
 	' os_column="$system" "$1" |
 		{
 			running=0
+			# shellcheck disable=SC2030 # fetch_row reads these in this subshell
 			while IFS="$TAB" read -r row id name package aur_package url repo; do
 				fetch_row >"$rows_dir/$row" &
 				running=$((running + 1))
@@ -1508,6 +1511,7 @@ fetch_file() {
 }
 
 # Fetch the values for one row read by fetch_file, and print them.
+# shellcheck disable=SC2031 # runs in fetch_file's loop, which sets the fields
 fetch_row() {
 	[ "$name" = - ] && name=$id
 	new_description="" new_url="" new_repo="" new_size="" new_loc=""
