@@ -94,15 +94,9 @@ func (a *app) addLinks(t output.Table) output.Table {
 				missing = append(missing, name)
 				continue
 			}
-			get := func(i int) string {
-				if i < len(f) {
-					return f[i]
-				}
-				return ""
-			}
-			pages[name] = popularity.Homepage{Page: get(9), Home: get(7)}
-			if get(8) != "" {
-				sources[name] = get(8)
+			pages[name] = popularity.Homepage{Page: at(f, indexPage), Home: at(f, indexHome)}
+			if source := at(f, indexSource); source != "" {
+				sources[name] = source
 			}
 		}
 		if len(missing) > 0 {

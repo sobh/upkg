@@ -5,12 +5,9 @@ package update
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,11 +15,11 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/sobh/upkg/internal/catalog"
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/repology"
+	"github.com/sobh/upkg/internal/web"
 )
 
 // Details are the columns update fills, in this order; Refreshed are those
@@ -67,8 +64,8 @@ type Updater struct {
 	Info     func(format string, args ...any)
 	Log      io.Writer // where changes are noted, with Verbose
 
-	http   *http.Client
-	github string // "gh", "rest", or "" without lookups
+	http       *http.Client
+	githubWith string // "gh", "rest", or "" without lookups
 }
 
 // Change is a field to set in a package file.
@@ -76,12 +73,12 @@ type Change struct{ ID, Field, Value string }
 
 // Run fills a directory of package files and returns the changes made.
 func (u *Updater) Run(directory string) ([]Change, error) {
-	u.http = &http.Client{Timeout: 30 * time.Second}
+	u.http = web.Quick
 	if u.Lookups {
-		u.github = "rest"
+		u.githubWith = "rest"
 		if _, err := exec.LookPath("gh"); err == nil &&
 			exec.Command("gh", "auth", "status").Run() == nil {
-			u.github = "gh"
+			u.githubWith = "gh"
 		} else if u.Verbose {
 			u.Info("gh is missing or not logged in: GitHub allows 60 requests an hour.")
 		}
@@ -213,7 +210,7 @@ func (u *Updater) fetch(t output.Table, row []string) []string {
 	// homepage when the package manager has no url or only the repository
 	// page, the language, the lines, and the stars.
 	if newRepo != "" && online {
-		f := u.forgeInfo(newRepo)
+		f, forgeLoc := u.forgeInfo(newRepo)
 		if d.Description == "" {
 			d.Description = f.description
 		}
@@ -229,7 +226,7 @@ func (u *Updater) fetch(t output.Table, row []string) []string {
 		if d.License == "" {
 			d.License = f.license
 		}
-		loc = u.forgeLoc(newRepo)
+		loc = forgeLoc
 		stars = f.stars
 	}
 	if u.Verbose {
@@ -436,155 +433,6 @@ func recipeRepo(urls []string, pkg, name string) string {
 	}
 	return partial
 }
-
-// forge is what a repository's host says of it.
-type forge struct{ description, homepage, language, license, stars string }
-
-func (u *Updater) getJSON(address string, into any) bool {
-	request, err := http.NewRequest("GET", address, nil)
-	if err != nil {
-		return false
-	}
-	request.Header.Set("User-Agent", "upkg (https://github.com/sobh/upkg)")
-	response, err := u.http.Do(request)
-	if err != nil {
-		return false
-	}
-	defer response.Body.Close()
-	return response.StatusCode == http.StatusOK && json.NewDecoder(response.Body).Decode(into) == nil
-}
-
-// github asks GitHub's API: with gh when it is logged in, else without a
-// token.
-func (u *Updater) githubJSON(path string, into any) bool {
-	if u.github == "gh" {
-		out, err := exec.Command("gh", "api", path).Output()
-		return err == nil && json.Unmarshal(out, into) == nil
-	}
-	return u.getJSON("https://api.github.com/"+path, into)
-}
-
-func (u *Updater) forgeInfo(repo string) forge {
-	var f forge
-	switch {
-	case strings.HasPrefix(repo, "https://github.com/"):
-		var r struct {
-			Description string `json:"description"`
-			Homepage    string `json:"homepage"`
-			Language    string `json:"language"`
-			License     *struct {
-				SPDX string `json:"spdx_id"`
-			} `json:"license"`
-			Stars *int `json:"stargazers_count"`
-		}
-		if u.githubJSON("repos/"+strings.TrimPrefix(repo, "https://github.com/"), &r) {
-			f = forge{description: r.Description, homepage: r.Homepage, language: r.Language}
-			if r.License != nil && r.License.SPDX != "NOASSERTION" {
-				f.license = r.License.SPDX
-			}
-			if r.Stars != nil {
-				f.stars = fmt.Sprint(*r.Stars)
-			}
-		}
-	case strings.HasPrefix(repo, "https://codeberg.org/"):
-		var r struct {
-			Description string   `json:"description"`
-			Website     string   `json:"website"`
-			Language    string   `json:"language"`
-			Licenses    []string `json:"licenses"`
-			Stars       *int     `json:"stars_count"`
-		}
-		if u.getJSON("https://codeberg.org/api/v1/repos/"+strings.TrimPrefix(repo, "https://codeberg.org/"), &r) {
-			f = forge{description: r.Description, homepage: r.Website, language: r.Language,
-				license: strings.Join(r.Licenses, " ")}
-			if r.Stars != nil {
-				f.stars = fmt.Sprint(*r.Stars)
-			}
-		}
-	case strings.HasPrefix(repo, "https://git.sr.ht/"):
-	case strings.HasPrefix(repo, "https://"):
-		project := gitlabProject(repo)
-		var r struct {
-			Description string `json:"description"`
-			Stars       *int   `json:"star_count"`
-		}
-		if u.getJSON(project, &r) {
-			f.description = r.Description
-			if r.Stars != nil {
-				f.stars = fmt.Sprint(*r.Stars)
-			}
-		}
-		var languages map[string]float64
-		if u.getJSON(project+"/languages", &languages) {
-			f.language = largest(languages)
-		}
-	}
-	return f
-}
-
-// gitlabProject returns a GitLab repository's API address.
-func gitlabProject(repo string) string {
-	host, path, _ := strings.Cut(strings.TrimPrefix(repo, "https://"), "/")
-	return "https://" + host + "/api/v4/projects/" + strings.ReplaceAll(path, "/", "%2F")
-}
-
-// forgeLoc returns the lines of a repository's largest language: its bytes
-// on GitHub or Codeberg over bytesPerLine.
-func (u *Updater) forgeLoc(repo string) string {
-	var languages map[string]float64
-	switch {
-	case strings.HasPrefix(repo, "https://github.com/"):
-		if !u.githubJSON("repos/"+strings.TrimPrefix(repo, "https://github.com/")+"/languages", &languages) {
-			return ""
-		}
-	case strings.HasPrefix(repo, "https://codeberg.org/"):
-		if !u.getJSON("https://codeberg.org/api/v1/repos/"+strings.TrimPrefix(repo, "https://codeberg.org/")+"/languages", &languages) {
-			return ""
-		}
-	default:
-		return ""
-	}
-	most := 0.0
-	for _, bytes := range languages {
-		most = math.Max(most, bytes)
-	}
-	if lines := int(math.Floor(most / bytesPerLine)); lines > 0 {
-		return fmt.Sprint(lines)
-	}
-	return ""
-}
-
-func largest(languages map[string]float64) string {
-	best, most := "", -1.0
-	for name, bytes := range languages {
-		if bytes > most || (bytes == most && name < best) {
-			best, most = name, bytes
-		}
-	}
-	return best
-}
-
-// Fetch returns a URL's body, or "".
-func Fetch(client *http.Client, address string) string {
-	request, err := http.NewRequest("GET", address, nil)
-	if err != nil {
-		return ""
-	}
-	request.Header.Set("User-Agent", "upkg (https://github.com/sobh/upkg)")
-	response, err := client.Do(request)
-	if err != nil {
-		return ""
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return ""
-	}
-	body, _ := io.ReadAll(response.Body)
-	return string(body)
-}
-
-// PathEscape escapes a name for a URL path.
-func PathEscape(name string) string { return url.PathEscape(name) }
 
 // SetField sets a field in a package file: in place of its line, else
 // before the first field that follows it in catalog.Fields, else at the

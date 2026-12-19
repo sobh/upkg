@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/sobh/upkg/internal/cache"
+	"github.com/sobh/upkg/internal/web"
 )
 
 // Site is Repology.
@@ -55,9 +56,8 @@ var kept = regexp.MustCompile(`^(arch|aur|openbsd)$|^(void|debian|ubuntu|fedora)
 
 // Client asks Repology.
 type Client struct {
-	Root      string // the cache's directory
-	Override  bool   // whether the cache was set with UPKG_CACHE
-	UserAgent string
+	Root     string // the cache's directory
+	Override bool   // whether the cache was set with UPKG_CACHE
 
 	http *http.Client
 	mu   sync.Mutex
@@ -65,9 +65,9 @@ type Client struct {
 }
 
 // New returns a client caching in a cache's repology/ directory.
-func New(root string, override bool, userAgent string) *Client {
+func New(root string, override bool) *Client {
 	return &Client{
-		Root: root, Override: override, UserAgent: userAgent,
+		Root: root, Override: override,
 		http: &http.Client{
 			Timeout: 30 * time.Second,
 			// project-by answers with a redirect, which is the answer.
@@ -108,12 +108,7 @@ func (c *Client) wait() {
 // request asks Repology, as a polite client.
 func (c *Client) request(address string) (*http.Response, error) {
 	c.wait()
-	request, err := http.NewRequest("GET", address, nil)
-	if err != nil {
-		return nil, err
-	}
-	request.Header.Set("User-Agent", c.UserAgent)
-	return c.http.Do(request)
+	return web.Request(c.http, address)
 }
 
 // projectName matches the names Repology's projects have.

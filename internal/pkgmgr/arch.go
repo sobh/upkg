@@ -2,10 +2,7 @@ package pkgmgr
 
 import (
 	"bufio"
-	"compress/gzip"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +11,7 @@ import (
 
 	"github.com/sobh/upkg/internal/cache"
 	"github.com/sobh/upkg/internal/system"
+	"github.com/sobh/upkg/internal/web"
 )
 
 // namesDays is how long a list of installable names is kept.
@@ -262,31 +260,14 @@ func (b *arch) Available() []string {
 
 // aurNames returns every AUR package's name, from its list.
 func (b *arch) aurNames() []string {
-	request, err := http.NewRequest("GET", "https://aur.archlinux.org/packages.gz", nil)
+	body, _, err := web.Open(b.aur.client, "https://aur.archlinux.org/packages.gz")
 	if err != nil {
 		return nil
 	}
-	request.Header.Set("User-Agent", b.env.UserAgent)
-	response, err := b.aur.client.Do(request)
+	defer body.Close()
+	reader, err := web.Gunzip(body)
 	if err != nil {
 		return nil
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil
-	}
-	var reader io.Reader = response.Body
-	// The list may come compressed, or decompressed by the transport.
-	buffered := bufio.NewReader(response.Body)
-	if magic, err := buffered.Peek(2); err == nil && magic[0] == 0x1f && magic[1] == 0x8b {
-		gz, err := gzip.NewReader(buffered)
-		if err != nil {
-			return nil
-		}
-		defer gz.Close()
-		reader = gz
-	} else {
-		reader = buffered
 	}
 	var names []string
 	scanner := bufio.NewScanner(reader)

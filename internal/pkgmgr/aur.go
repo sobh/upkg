@@ -1,7 +1,6 @@
 package pkgmgr
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -9,21 +8,17 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"time"
+
+	"github.com/sobh/upkg/internal/web"
 )
 
 // aurRPC is the AUR's API.
 const aurRPC = "https://aur.archlinux.org/rpc/v5"
 
 // aur asks the AUR's API.
-type aur struct {
-	client    *http.Client
-	userAgent string
-}
+type aur struct{ client *http.Client }
 
-func newAUR(userAgent string) *aur {
-	return &aur{client: &http.Client{Timeout: 30 * time.Second}, userAgent: userAgent}
-}
+func newAUR() *aur { return &aur{client: web.Quick} }
 
 // aurPackage is a package in the AUR's answers.
 type aurPackage struct {
@@ -44,23 +39,10 @@ func (a *aur) get(path string, query url.Values) []aurPackage {
 	if len(query) > 0 {
 		address += "?" + query.Encode()
 	}
-	request, err := http.NewRequest("GET", address, nil)
-	if err != nil {
-		return nil
-	}
-	request.Header.Set("User-Agent", a.userAgent)
-	response, err := a.client.Do(request)
-	if err != nil {
-		return nil
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil
-	}
 	var answer struct {
 		Results []aurPackage `json:"results"`
 	}
-	if json.NewDecoder(response.Body).Decode(&answer) != nil {
+	if web.JSON(a.client, address, &answer) != nil {
 		return nil
 	}
 	return answer.Results

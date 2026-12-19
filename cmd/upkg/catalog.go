@@ -31,7 +31,7 @@ func (a *app) locations() catalog.Locations {
 	return catalog.Locations{
 		Override: a.settings.Get("UPKG_CATALOG"),
 		ExeDir:   exeDir,
-		Cache:    a.settings.Or("UPKG_CACHE", defaultCache),
+		Cache:    a.cacheDir(),
 		Config:   config,
 		Groups:   a.settings.Get("UPKG_GROUPS"),
 	}

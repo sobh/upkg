@@ -7,7 +7,6 @@ package popularity
 
 import (
 	"bufio"
-	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,6 +21,7 @@ import (
 
 	"github.com/sobh/upkg/internal/cache"
 	"github.com/sobh/upkg/internal/output"
+	"github.com/sobh/upkg/internal/web"
 )
 
 // The sources.
@@ -35,40 +35,14 @@ const (
 const Days = 7
 
 // Client downloads the sources.
-type Client struct {
-	UserAgent string
-	HTTP      *http.Client
-}
+type Client struct{ HTTP *http.Client }
 
 // New returns a client.
-func New(userAgent string) *Client {
-	return &Client{UserAgent: userAgent, HTTP: &http.Client{Timeout: 5 * time.Minute}}
-}
+func New() *Client { return &Client{HTTP: web.Slow} }
 
 func (c *Client) get(address string) (io.ReadCloser, error) {
-	request, err := http.NewRequest("GET", address, nil)
-	if err != nil {
-		return nil, err
-	}
-	request.Header.Set("User-Agent", c.UserAgent)
-	response, err := c.HTTP.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	if response.StatusCode != http.StatusOK {
-		response.Body.Close()
-		return nil, fmt.Errorf("%s: %s", address, response.Status)
-	}
-	return response.Body, nil
-}
-
-// gunzip reads a body that may be gzip-compressed.
-func gunzip(body io.Reader) (io.Reader, error) {
-	buffered := bufio.NewReader(body)
-	if magic, err := buffered.Peek(2); err == nil && magic[0] == 0x1f && magic[1] == 0x8b {
-		return gzip.NewReader(buffered)
-	}
-	return buffered, nil
+	body, _, err := web.Open(c.HTTP, address)
+	return body, err
 }
 
 // FetchPkgstats writes pkgstats.tsv: each Arch package's name, and its
@@ -115,7 +89,7 @@ func (c *Client) FetchPopcon(dir string) error {
 		return err
 	}
 	defer body.Close()
-	reader, err := gunzip(body)
+	reader, err := web.Gunzip(body)
 	if err != nil {
 		return err
 	}
@@ -158,7 +132,7 @@ func (c *Client) FetchAUR(dir string) error {
 		return err
 	}
 	defer body.Close()
-	reader, err := gunzip(body)
+	reader, err := web.Gunzip(body)
 	if err != nil {
 		return err
 	}

@@ -1,18 +1,16 @@
 package pkgmgr
 
 import (
-	"net/http"
 	"strings"
-	"time"
 
 	"github.com/sobh/upkg/internal/update"
+	"github.com/sobh/upkg/internal/web"
 )
-
-var recipeClient = &http.Client{Timeout: 30 * time.Second}
 
 // recipe fetches a build recipe and returns its URLs.
 func recipe(address, base string) []string {
-	return update.RecipeURLs(update.Fetch(recipeClient, address), base)
+	text, _ := web.Read(web.Quick, address)
+	return update.RecipeURLs(string(text), base)
 }
 
 func (b *arch) Detail(name string) (update.Detail, bool) {

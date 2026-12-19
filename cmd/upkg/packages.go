@@ -20,9 +20,6 @@ import (
 	"github.com/sobh/upkg/internal/ui"
 )
 
-// userAgent names upkg to the services it asks, with a link to its source.
-const userAgent = "upkg (https://github.com/sobh/upkg)"
-
 // The query commands' fields, the same on every system.
 var (
 	popularityFields = []string{"arch_installs", "debian_installs", "aur_votes",
@@ -47,11 +44,10 @@ type aurBackend interface {
 func (a *app) backend() pkgmgr.Backend {
 	if a.pm == nil {
 		a.pm = pkgmgr.For(a.system, pkgmgr.Env{
-			Settings:  a.settings,
-			Info:      a.ui.Info,
-			LookPath:  exec.LookPath,
-			Cache:     a.settings.Or("UPKG_CACHE", defaultCache),
-			UserAgent: userAgent,
+			Settings: a.settings,
+			Info:     a.ui.Info,
+			LookPath: exec.LookPath,
+			Cache:    a.cacheDir(),
 		})
 	}
 	return a.pm
@@ -206,7 +202,7 @@ func (a *app) unknownName(name, column string) string {
 func (a *app) repology() *repology.Client {
 	if a.repologyClient == nil {
 		_, override := a.settings.Lookup("UPKG_CACHE")
-		a.repologyClient = repology.New(a.settings.Or("UPKG_CACHE", defaultCache), override, userAgent)
+		a.repologyClient = repology.New(a.cacheDir(), override)
 	}
 	return a.repologyClient
 }
@@ -431,10 +427,7 @@ func (a *app) query(command string, names []string) int {
 	for i, record := range records {
 		// The index's fields after the name: arch_installs, debian_installs,
 		// aur_votes, aur_popularity, stars, rank, outdated, then links.
-		reason := ""
-		if f, ok := index[record[0]]; ok && len(f) > 6 {
-			reason = f[6]
-		}
+		reason := at(index[record[0]], indexOutdated)
 		rows[i] = []string{record[0], record[1], reason}
 	}
 	a.addUpdates(versionFields, rows, false)
@@ -503,6 +496,29 @@ var plainTerm = regexp.MustCompile(`^[A-Za-z0-9@._+-]{2,}$`)
 
 // index returns the popularity index, which catalog sync keeps: each
 // package's fields after its name.
+// The popularity index's fields after the name, as catalog sync writes
+// them.
+const (
+	indexArch       = iota // arch_installs
+	indexDebian            // debian_installs
+	indexVotes             // aur_votes
+	indexPopularity        // aur_popularity
+	indexStars             // stars
+	indexRank              // rank
+	indexOutdated          // outdated: flagged, upstream
+	indexHome              // the homepage
+	indexSource            // the source repository
+	indexPage              // the package's page
+)
+
+// at returns a record's field i, or "" when it has fewer.
+func at(record []string, i int) string {
+	if i < len(record) {
+		return record[i]
+	}
+	return ""
+}
+
 // recordNames returns the records' first fields: their package names.
 func recordNames(records pkgmgr.Records) []string {
 	names := make([]string, len(records))
@@ -532,7 +548,7 @@ func (a *app) index(names []string) map[string][]string {
 	if len(wanted) == 0 {
 		return a.popularity
 	}
-	cache := a.settings.Or("UPKG_CACHE", defaultCache)
+	cache := a.cacheDir()
 	data, err := os.ReadFile(filepath.Join(cache, "popularity", "index.tsv"))
 	if err != nil {
 		return a.popularity
@@ -573,41 +589,29 @@ func (a *app) addPopularity(records pkgmgr.Records, fields int, withCatalog bool
 		}
 	}
 	index := a.index(recordNames(records))
-	value := func(f []string, i int) string {
-		if i < len(f) {
-			return f[i]
-		}
-		return ""
-	}
 	var rows [][]string
 	for _, record := range records {
 		name := record[0]
 		f := index[name]
 		e, inCatalog := known[name]
-		field := func(i int) string {
-			if i < len(record) {
-				return record[i]
-			}
-			return ""
-		}
-		votes := field(fields + 2)
+		votes := at(record, fields+2)
 		if votes == "" {
-			votes = value(f, 2)
+			votes = at(f, indexVotes)
 		}
-		pop := field(fields + 3)
+		pop := at(record, fields+3)
 		if pop == "" {
-			pop = value(f, 3)
+			pop = at(f, indexPopularity)
 		}
 		stars := e.stars
 		if stars == "" {
-			stars = value(f, 4)
+			stars = at(f, indexStars)
 		}
-		rank := value(f, 5)
+		rank := at(f, indexRank)
 		if rank == "" {
 			rank = e.rank
 		}
-		outdated := value(f, 6)
-		if field(fields+4) != "" && !strings.Contains(outdated, "flagged") {
+		outdated := at(f, indexOutdated)
+		if at(record, fields+4) != "" && !strings.Contains(outdated, "flagged") {
 			if outdated == "" {
 				outdated = "flagged"
 			} else {
@@ -616,7 +620,7 @@ func (a *app) addPopularity(records pkgmgr.Records, fields int, withCatalog bool
 		}
 		row := make([]string, 0, fields+12)
 		for i := 0; i < fields; i++ {
-			row = append(row, field(i))
+			row = append(row, at(record, i))
 		}
 		if withCatalog {
 			if inCatalog {
@@ -625,7 +629,7 @@ func (a *app) addPopularity(records pkgmgr.Records, fields int, withCatalog bool
 				row = append(row, "", "", "", "")
 			}
 		}
-		row = append(row, value(f, 0), value(f, 1), votes, pop, stars, rank,
+		row = append(row, at(f, indexArch), at(f, indexDebian), votes, pop, stars, rank,
 			rankPerLoc(rank, e.loc), outdated)
 		rows = append(rows, row)
 	}

@@ -66,18 +66,17 @@ type PruneOptions struct {
 
 // Env is what the backends need from upkg.
 type Env struct {
-	Settings  map[string]string // the settings that are set
-	Info      func(format string, args ...any)
-	LookPath  func(string) (string, error)
-	Cache     string // the cache's directory
-	UserAgent string
+	Settings map[string]string // the settings that are set
+	Info     func(format string, args ...any)
+	LookPath func(string) (string, error)
+	Cache    string // the cache's directory
 }
 
 // For returns a system's backend.
 func For(name string, env Env) Backend {
 	switch name {
 	case "arch":
-		return &arch{env: env, aur: newAUR(env.UserAgent)}
+		return &arch{env: env, aur: newAUR()}
 	case "void":
 		return &void{env: env}
 	case "debian":
