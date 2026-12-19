@@ -93,7 +93,7 @@ man_page() {
 
 # Succeed when gofmt would change nothing.
 go_format() {
-	unformatted=$(gofmt -l .)
+	unformatted=$(gofmt -l cmd internal)
 	[ -z "$unformatted" ] || {
 		printf 'Not formatted: %s\n' "$unformatted"
 		return 1
@@ -225,7 +225,7 @@ export UPKG_REPOLOGY
 
 # shellcheck disable=SC2086 # split intended: one script per word
 if [ "$fix" = true ]; then
-	need "fix Go format" gofmt && gofmt -w .
+	need "fix Go format" gofmt && gofmt -w cmd internal
 	need "fix shell format" shfmt && shfmt -ln posix -w $SCRIPTS
 	need "fix Markdown" rumdl && rumdl fmt . >/dev/null
 fi

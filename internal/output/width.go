@@ -2,43 +2,25 @@ package output
 
 import (
 	"strings"
-	"unicode"
+
+	"github.com/mattn/go-runewidth"
 )
 
-// wide are the ranges of characters a terminal draws two columns wide: CJK,
-// Hangul, Japanese kana, fullwidth forms, and emoji.
-var wide = [][2]rune{
-	{0x1100, 0x115F}, {0x2E80, 0x303E}, {0x3041, 0x33FF}, {0x3400, 0x4DBF},
-	{0x4E00, 0x9FFF}, {0xA000, 0xA4CF}, {0xAC00, 0xD7A3}, {0xF900, 0xFAFF},
-	{0xFE10, 0xFE19}, {0xFE30, 0xFE6F}, {0xFF00, 0xFF60}, {0xFFE0, 0xFFE6},
-	{0x1F300, 0x1FAFF}, {0x20000, 0x3FFFD},
-}
+// terminal measures text as a terminal draws it: CJK, Hangul, kana,
+// fullwidth forms, and emoji two columns wide; combining marks none.
+// Ambiguous characters are one column, whatever the locale, so that the
+// output is the same everywhere.
+var terminal = func() *runewidth.Condition {
+	condition := runewidth.NewCondition()
+	condition.EastAsianWidth = false
+	return condition
+}()
 
-// RuneWidth returns the columns a character takes in a terminal: 0 for
-// combining marks and format characters, 2 for wide ones, else 1.
-func RuneWidth(r rune) int {
-	if r < 0x7F {
-		return 1
-	}
-	if unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf) {
-		return 0
-	}
-	for _, span := range wide {
-		if r >= span[0] && r <= span[1] {
-			return 2
-		}
-	}
-	return 1
-}
+// RuneWidth returns the columns a character takes in a terminal.
+func RuneWidth(r rune) int { return terminal.RuneWidth(r) }
 
 // Width returns the columns a text takes in a terminal.
-func Width(text string) int {
-	columns := 0
-	for _, r := range text {
-		columns += RuneWidth(r)
-	}
-	return columns
-}
+func Width(text string) int { return terminal.StringWidth(text) }
 
 // Wrap splits text into lines of at most size columns, at spaces when it
 // can, else inside a word. It always returns at least one line.

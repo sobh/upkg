@@ -35,7 +35,7 @@ pkgver() {
 build() {
 	cd "$_pkgname"
 	export CGO_ENABLED=0
-	export GOFLAGS='-trimpath -mod=readonly -modcacherw'
+	export GOFLAGS='-trimpath -mod=vendor -modcacherw'
 	go build -o build/upkg ./cmd/upkg
 }
 

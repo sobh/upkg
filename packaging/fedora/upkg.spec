@@ -30,7 +30,7 @@ together. Names not in the catalog are looked up on Repology.
 %build
 # Linked against libc, as PIE, as Fedora's binaries are: a static binary is
 # an rpmlint error.
-GOFLAGS='-trimpath -mod=readonly -buildmode=pie' go build -o build/upkg ./cmd/upkg
+GOFLAGS='-trimpath -mod=vendor -buildmode=pie' go build -o build/upkg ./cmd/upkg
 
 %install
 sh install.sh -b build/upkg -s -p %{_prefix} -d %{buildroot}

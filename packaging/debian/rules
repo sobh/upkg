@@ -2,7 +2,7 @@
 
 # Linked against libc, as PIE, as Debian's binaries are: a static binary is
 # a lintian error.
-export GOFLAGS = -trimpath -mod=readonly -buildmode=pie
+export GOFLAGS = -trimpath -mod=vendor -buildmode=pie
 
 %:
 	dh $@

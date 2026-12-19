@@ -3,3 +3,7 @@
 gir = "gir"
 # pacman -Slq: list the sync packages, quietly
 Slq = "Slq"
+
+[files]
+# Vendored modules are upstream's, as they are.
+extend-exclude = ["vendor"]
