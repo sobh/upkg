@@ -15,7 +15,9 @@
 #        🎩 a build on Fedora COPR
 #
 # Run by hand from the Actions tab, it only builds the packages, to try the
-# packaging; it publishes nothing.
+# packaging; it publishes nothing. Given a release's tag, such as v0.2.0, it
+# builds that tag and publishes it, as a release run would have: for a
+# release whose run failed.
 #
 # Publishing needs, in the repository settings:
 #   🤖 vars.BOT_APP_ID              The GitHub App that opens and merges the
@@ -32,6 +34,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_tag:
+        description: "Tag of a release to build and publish, such as v0.2.0; empty to only build"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -90,6 +97,8 @@ jobs:
     steps:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.publish_tag || github.sha }}
       - name: 🔢 Read the version
         id: version
         run: |
@@ -117,6 +126,8 @@ jobs:
         run: pacman -Syu --noconfirm --needed base-devel git
       - name: 📥 Check out the code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.publish_tag || github.sha }}
       - name: 📥 Get the source tarball
         uses: actions/download-artifact@v4
         with:
@@ -149,6 +160,8 @@ jobs:
           xbps-install -Sy git
       - name: 📥 Check out the code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.publish_tag || github.sha }}
       - name: 🔨 Build with xbps-create
         run: |
           version=${{ needs.source.outputs.version }}
@@ -179,6 +192,8 @@ jobs:
           apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev git lintian
       - name: 📥 Check out the code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.publish_tag || github.sha }}
       - name: 📝 Write the Debian changelog for this version
         run: |
           version=${{ needs.source.outputs.version }}
@@ -208,9 +223,11 @@ jobs:
     container: fedora:latest
     steps:
       - name: 🧰 Install the build tools
-        run: dnf install -y git rpm-build rpmlint
+        run: dnf install -y git rpm-build rpmlint systemd-rpm-macros
       - name: 📥 Check out the code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.publish_tag || github.sha }}
       - name: 📥 Get the source tarball
         uses: actions/download-artifact@v4
         with:
@@ -243,7 +260,7 @@ jobs:
     needs: [release-please, source, arch, void, debian, fedora]
     # Only with every package built, so a release never lacks one.
     if: >-
-      !cancelled() && needs.release-please.outputs.released == 'true' &&
+      !cancelled() && (needs.release-please.outputs.released == 'true' || inputs.publish_tag) &&
       needs.arch.result == 'success' && needs.void.result == 'success' &&
       needs.debian.result == 'success' && needs.fedora.result == 'success'
     runs-on: ubuntu-latest
@@ -252,6 +269,8 @@ jobs:
     steps:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.publish_tag || github.sha }}
       - name: 📥 Get the packages
         uses: actions/download-artifact@v4
         with:
@@ -279,16 +298,18 @@ jobs:
       - name: 🗂️ Attach everything to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ needs.release-please.outputs.tag }}" assets/* --clobber
+        run: gh release upload "${{ needs.release-please.outputs.tag || inputs.publish_tag }}" assets/* --clobber
 
   aur:
     name: 🏛️ Publish to the AUR
     needs: [release-please, arch]
-    if: ${{ !cancelled() && needs.release-please.outputs.released == 'true' && needs.arch.result == 'success' }}
+    if: ${{ !cancelled() && (needs.release-please.outputs.released == 'true' || inputs.publish_tag) && needs.arch.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.publish_tag || github.sha }}
       - name: 🏛️ Publish upkg, with the tarball's checksum
         uses: KSXGitHub/github-actions-deploy-aur@v4.1.1
         with:
@@ -298,7 +319,7 @@ jobs:
           commit_username: Mohamed Sobh
           commit_email: m@sobh.dev
           ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          commit_message: "Update to ${{ needs.release-please.outputs.tag }}"
+          commit_message: "Update to ${{ needs.release-please.outputs.tag || inputs.publish_tag }}"
       - name: 🏛️ Publish upkg-git
         uses: KSXGitHub/github-actions-deploy-aur@v4.1.1
         with:
@@ -307,12 +328,12 @@ jobs:
           commit_username: Mohamed Sobh
           commit_email: m@sobh.dev
           ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          commit_message: "Update to ${{ needs.release-please.outputs.tag }}"
+          commit_message: "Update to ${{ needs.release-please.outputs.tag || inputs.publish_tag }}"
 
   copr:
     name: 🎩 Build on Fedora COPR
     needs: [release-please, fedora]
-    if: ${{ !cancelled() && needs.release-please.outputs.released == 'true' && needs.fedora.result == 'success' }}
+    if: ${{ !cancelled() && (needs.release-please.outputs.released == 'true' || inputs.publish_tag) && needs.fedora.result == 'success' }}
     runs-on: ubuntu-latest
     container: fedora:latest
     steps:
