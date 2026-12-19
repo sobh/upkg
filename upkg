@@ -1801,6 +1801,29 @@ repology_pick() {
 # column. On Arch, a project with only an AUR package has no arch name, and
 # one with an Arch package no aur name.
 # $1: package; $2: column
+# Succeed when this system's package manager has a package of that name.
+# $1: name
+host_has() {
+	case $system in
+	arch) pacman -Si -- "$1" >/dev/null 2>&1 ;;
+	void) xbps-query -R "$1" >/dev/null 2>&1 ;;
+	debian) apt-cache show -- "$1" >/dev/null 2>&1 ;;
+	fedora) [ -n "$(dnf repoquery --quiet -- "$1" 2>/dev/null)" ] ;;
+	openbsd) pkg_info -Q "$1" 2>/dev/null | grep -q "^$1-[0-9]" ;;
+	*) return 1 ;;
+	esac
+}
+
+# Succeed when the AUR has a package of that name, from its API.
+# $1: name
+aur_has() {
+	# AUR names are letters, digits, and @._+-; + must be encoded.
+	encoded=$(printf '%s' "$1" | sed 's/+/%2B/g')
+	curl -fsS -A "$USER_AGENT" \
+		"https://aur.archlinux.org/rpc/v5/info?arg%5B%5D=$encoded" 2>/dev/null |
+		jq -e '.resultcount > 0' >/dev/null 2>&1
+}
+
 repology_name() {
 	if ! repology_enabled; then
 		[ "$2" = aur ] || printf '%s\n' "$1"
@@ -1808,15 +1831,30 @@ repology_name() {
 	fi
 	main=$2
 	[ "$main" = aur ] && main=arch
-	# This system's own package of that name comes first.
-	if [ -n "$(repology_redirect "$(repology_repo "$main")" "$1")" ]; then
-		[ "$2" = aur ] || printf '%s\n' "$1"
-		return
+	# The system's own package of that name comes first, then the AUR's:
+	# asked of this system and the AUR themselves, which answer at once, and
+	# of Repology for another system.
+	if [ "$main" = "$system" ]; then
+		if host_has "$1"; then
+			[ "$2" = aur ] || printf '%s\n' "$1"
+			return
+		fi
+		if [ "$main" = arch ] && aur_has "$1"; then
+			[ "$2" = aur ] && printf '%s\n' "$1"
+			return
+		fi
+	else
+		if [ -n "$(repology_redirect "$(repology_repo "$main")" "$1")" ]; then
+			[ "$2" = aur ] || printf '%s\n' "$1"
+			return
+		fi
+		if [ "$main" = arch ] && [ -n "$(repology_redirect aur "$1")" ]; then
+			[ "$2" = aur ] && printf '%s\n' "$1"
+			return
+		fi
 	fi
-	if [ "$main" = arch ] && [ -n "$(repology_redirect aur "$1")" ]; then
-		[ "$2" = aur ] && printf '%s\n' "$1"
-		return
-	fi
+	# Repology waits a second between requests: say why, once per name.
+	[ "$2" = aur ] || info "Looking up $1 on Repology..."
 	# Else the project of an Arch package of that name, or of that name.
 	project=$(repology_redirect arch "$1")
 	arch_name=""
