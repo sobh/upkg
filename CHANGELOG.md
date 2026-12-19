@@ -6,6 +6,13 @@ Conventional Commits, and polished in its release pull request. Versions follow
 [Semantic Versioning](https://semver.org/): before 1.0.0, a minor release may
 change commands or the catalog format.
 
+## [0.2.1](https://github.com/sobh/upkg/compare/v0.2.0...v0.2.1) (2026-12-19)
+
+
+### Fixed
+
+* **catalog:** report a stopped timer or a failed sync in schedule status ([9e5b892](https://github.com/sobh/upkg/commit/9e5b8926cd28eaddcc42d841949fab30b63287b1))
+
 ## [0.2.0](https://github.com/sobh/upkg/compare/v0.1.0...v0.2.0) (2026-12-19)
 
 
