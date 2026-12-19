@@ -73,6 +73,12 @@ func main() {
 
 func run(args, environ []string) int {
 	settings, problems := config.Load(environ, config.UserFile(environ), config.SystemFile)
+	if isCompletion(args) {
+		u, _ := ui.Setup("text", settings, environ, ui.RealTerminal)
+		a := &app{settings: settings, env: environMap(environ), ui: u, runner: system.New(true)}
+		a.system = system.Detect(settings.Get("UPKG_SYSTEM"), exec.LookPath)
+		return a.complete(args)
+	}
 	opts, rest, code, done := parseOptions(args)
 	if done {
 		return code

@@ -445,18 +445,22 @@ details.
 
 ## ⌨️ Completion and manual
 
-The install script adds completion for zsh, bash, fish, and OpenBSD's ksh. In
-zsh, bash, and fish it completes every command and option, the values of `-s`,
-`-k`, and `-j`, group names, catalog ids (with their descriptions in zsh and
-fish), and the system's own package names: the ones it can install for
-`install`, `info`, and `search`, with the AUR's on Arch, and the installed ones
-for `remove`, `files`, and `version`. `owner` completes commands and files.
+The install script adds completion for zsh, bash, fish, and OpenBSD's ksh. upkg
+completes itself in zsh, bash, and fish: their scripts come from
+`upkg completion zsh`, `bash`, or `fish`, which [cobra](https://cobra.dev)
+generates, and ask upkg for each completion. It completes every command, even by
+a prefix, and option, the values of `-o`, `-c`, `-s`, `-k`, and `-j`, group
+names, catalog ids with their descriptions, and the system's own package names:
+the ones it can install for `install` and `info`, with the AUR's on Arch, and
+the installed ones for `remove`, `files`, and `version`. `owner` completes
+commands, and files once the word has a slash. upkg's own parser still runs
+every command; cobra only answers the completions.
 
-The package names come from `upkg names [-i] PREFIX`. The installable ones are
-cached for a day in `/var/cache/upkg/names/`, so completing is quick on every
-system: from `pacman -Slq` and the AUR's package list, `xbps-query`,
-`apt-cache pkgnames`, `dnf repoquery`, or the OpenBSD mirror's `index.txt`. The
-installed ones are asked for each time.
+The package names come from the same lists as `upkg names [-i] PREFIX`. The
+installable ones are cached for a day in `/var/cache/upkg/names/`, so completing
+is quick on every system: from `pacman -Slq` and the AUR's package list,
+`xbps-query`, `apt-cache pkgnames`, `dnf repoquery`, or the OpenBSD mirror's
+`index.txt`. The installed ones are asked for each time.
 
 OpenBSD's ksh completes from fixed lists, read when its file is loaded: add
 `. /usr/local/share/upkg/upkg.ksh` to `~/.kshrc`. It completes commands,

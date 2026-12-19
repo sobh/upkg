@@ -91,6 +91,16 @@ man_page() {
 	}
 }
 
+# Succeed when upkg prints a shell's completion, and the shell reads it.
+# $1: shell
+completion() {
+	script=$(mktemp) || return 1
+	"$UPKG" completion "$1" >"$script" && "$1" -n "$script"
+	status=$?
+	rm -f "$script"
+	return "$status"
+}
+
 # Succeed when gofmt would change nothing.
 go_format() {
 	unformatted=$(gofmt -l cmd internal)
@@ -248,10 +258,9 @@ check "go test" go test ./...
 	need "bashisms" checkbashisms && check "bashisms" checkbashisms $SCRIPTS
 	check "shell syntax" syntax $SCRIPTS completions/upkg.ksh
 }
-need "bash completion" shellcheck bash &&
-	check "bash completion" shellcheck -s bash completions/upkg.bash
-need "zsh completion" zsh && check "zsh completion" zsh -n completions/_upkg
-need "fish completion" fish && check "fish completion" fish -n completions/upkg.fish
+need "bash completion" bash && check "bash completion" completion bash
+need "zsh completion" zsh && check "zsh completion" completion zsh
+need "fish completion" fish && check "fish completion" completion fish
 need "Markdown" rumdl && check "Markdown" rumdl check .
 need "man page" groff && check "man page" man_page
 need "spelling" typos && check "spelling" typos

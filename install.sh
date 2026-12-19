@@ -179,6 +179,24 @@ build_binary() {
 	}
 }
 
+# Install a shell's completion, which upkg prints; a binary built for
+# another machine cannot run here, so go run prints it then.
+# $1: shell (bash, zsh, or fish); $2: file
+install_completion() {
+	if [ "$dry_run" = true ]; then
+		printf 'Dry run: upkg completion %s > %s\n' "$1" "$2"
+		return 0
+	fi
+	script="$temp_dir/completion.$1"
+	if ! "$binary" completion "$1" >"$script" 2>/dev/null; then
+		(cd "$source_dir" && go run ./cmd/upkg completion "$1") >"$script" || {
+			error "Cannot make the $1 completion."
+			exit 2
+		}
+	fi
+	run install -m 644 "$script" "$2"
+}
+
 # Set ROOT to doas or sudo when the target cannot be written by this user;
 # never for a DESTDIR, which packaging builds as the user.
 find_root() {
@@ -397,14 +415,11 @@ run rm -rf "$target/share/upkg/packages" "$target/share/upkg/catalog.tsv"
 run cp -R "$source_dir/packages" "$target/share/upkg/packages"
 run chmod -R u=rwX,go=rX "$target/share/upkg/packages"
 run install -m 644 "$source_dir/upkg.1" "$man_dir/upkg.1"
-run install -m 644 "$source_dir/completions/_upkg" \
-	"$target/share/zsh/site-functions/_upkg"
-run install -m 644 "$source_dir/completions/upkg.bash" \
-	"$target/share/bash-completion/completions/upkg"
+install_completion zsh "$target/share/zsh/site-functions/_upkg"
+install_completion bash "$target/share/bash-completion/completions/upkg"
+install_completion fish "$target/share/fish/vendor_completions.d/upkg.fish"
 run install -m 644 "$source_dir/completions/upkg.ksh" \
 	"$target/share/upkg/upkg.ksh"
-run install -m 644 "$source_dir/completions/upkg.fish" \
-	"$target/share/fish/vendor_completions.d/upkg.fish"
 
 if [ "$systemd" = true ]; then
 	lib="$target/lib"

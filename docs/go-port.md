@@ -46,8 +46,9 @@ internal/ui/         formats, colors, labels, and messages
 
 `catalog sync`, `schedule`, and `clean` live in `cmd/upkg/sync.go`.
 
-Go's standard library, and one module: `mattn/go-runewidth`, for the columns
-text takes in a terminal. It is vendored in `vendor/`, so that every system's
+Go's standard library, and two modules: `mattn/go-runewidth`, for the columns
+text takes in a terminal, and `spf13/cobra`, which generates the shells'
+completion and answers it. It is vendored in `vendor/`, so that every system's
 package builds offline, with `-mod=vendor`. The module targets Go 1.24, which
 Debian 13 and OpenBSD 7.8 ship.
 
