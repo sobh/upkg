@@ -1,0 +1,155 @@
+# 📚 Catalog: refreshes the package files' details every week.
+#
+# How it works:
+#   1. 🔄 Each system, in its own container, updates the package files from
+#      its package manager, the projects' repositories, and Repology, and
+#      hands them to the next: Arch, then Void, Debian, and Fedora. Their
+#      details add up; the order decides whose description and url win.
+#   2. ✅ upkg catalog check checks the result.
+#   3. 📬 A pull request brings the changes in for review: a package name can
+#      match another project. Its fix(catalog) commit makes release-please
+#      plan a patch release.
+#
+# Runs on Mondays, and by hand from the Actions tab.
+name: 📚 Catalog
+
+on:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays, 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog
+  cancel-in-progress: true
+
+env:
+  # gh reads it for the GitHub repositories' details.
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  arch:
+    name: 🏛️ Update from Arch
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: 🧰 Install the tools
+        run: pacman -Syu --noconfirm --needed expac curl jq github-cli git
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 🔄 Update the package files
+        run: ./upkg catalog update -j 8
+      - name: 📤 Hand them to the next system
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-arch
+          path: packages
+
+  void:
+    name: 🟢 Update from Void
+    needs: arch
+    runs-on: ubuntu-latest
+    container: ghcr.io/void-linux/void-glibc-full:latest
+    steps:
+      - name: 🧰 Install the tools
+        run: |
+          xbps-install -Syu xbps
+          xbps-install -Syu curl jq github-cli git
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 📥 Take the files from Arch
+        uses: actions/download-artifact@v4
+        with:
+          name: catalog-arch
+          path: packages
+      - name: 🔄 Update the package files
+        run: ./upkg catalog update -j 8
+      - name: 📤 Hand them to the next system
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-void
+          path: packages
+
+  debian:
+    name: 🌀 Update from Debian
+    needs: void
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - name: 🧰 Install the tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl jq gh git
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 📥 Take the files from Void
+        uses: actions/download-artifact@v4
+        with:
+          name: catalog-void
+          path: packages
+      - name: 🔄 Update the package files
+        run: ./upkg catalog update -j 8
+      - name: 📤 Hand them to the next system
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-debian
+          path: packages
+
+  fedora:
+    name: 🎩 Update from Fedora
+    needs: debian
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: 🧰 Install the tools
+        run: dnf install -y curl jq gh git
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 📥 Take the files from Debian
+        uses: actions/download-artifact@v4
+        with:
+          name: catalog-debian
+          path: packages
+      - name: 🔄 Update the package files
+        run: ./upkg catalog update -j 8
+      - name: 📤 Hand them on for the pull request
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-fedora
+          path: packages
+
+  pull-request:
+    name: 📬 Open the pull request
+    needs: fedora
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 📥 Take the updated files
+        uses: actions/download-artifact@v4
+        with:
+          name: catalog-fedora
+          path: packages
+      - name: ✅ Check the catalog
+        run: ./upkg catalog check
+        env:
+          UPKG_SYSTEM: debian
+      - name: 📬 Open or update the pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: catalog-update
+          commit-message: "fix(catalog): update package details"
+          title: "fix(catalog): update package details"
+          body: |
+            📚 The weekly refresh of the package files' details, from Arch
+            (and the AUR), Void, Debian, and Fedora, the projects'
+            repositories, and Repology.
+
+            🔍 Review before merging: a package name can match another
+            project. Merging adds this to the next patch release.
+          delete-branch: true

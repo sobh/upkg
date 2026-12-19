@@ -1,5 +1,7 @@
 Name:           upkg
+# x-release-please-start-version
 Version:        0.1.0
+# x-release-please-end
 Release:        1%{?dist}
 Summary:        One package command and package catalog for several systems
 
@@ -44,6 +46,5 @@ UPKG_SYSTEM=fedora sh ./upkg catalog check
 %{_datadir}/bash-completion/completions/upkg
 %{_datadir}/fish/vendor_completions.d/upkg.fish
 
+# The release workflow adds the changelog entry for the version it builds.
 %changelog
-* Sat Dec 19 2026 Mohamed Sobh <m@sobh.dev> - 0.1.0-1
-- Initial release

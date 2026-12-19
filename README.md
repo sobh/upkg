@@ -242,11 +242,12 @@ so the next lookups ask again.
 
 ### 🤖 Weekly refresh
 
-[`.github/workflows/catalog.yml`](.github/workflows/catalog.yml) runs
+[`.github/workflows/catalog.yaml`](.github/workflows/catalog.yaml) runs
 `upkg catalog update` every Monday, and on demand, in Arch, Void, Debian, and
 Fedora containers, one after the other, then checks the catalog and opens a pull
-request with the changes. A system's names must be in the catalog for that
-system to add its details.
+request with the changes, as a `fix(catalog)` commit that the next patch release
+includes. A system's names must be in the catalog for that system to add its
+details.
 
 ## ⌨️ Completion and manual
 
@@ -273,34 +274,54 @@ refresh them. `man upkg` covers every command; `upkg -h` prints a summary.
 [`packaging/`](packaging/) holds a package for each system; each installs
 through `install.sh -p /usr -d STAGING`, so the files go to the same places:
 
-| Path                               | Package                                         |
-| ---------------------------------- | ----------------------------------------------- |
-| `packaging/aur/upkg/`              | AUR `PKGBUILD` for releases                     |
-| `packaging/aur/upkg-git/`          | AUR `PKGBUILD` for the development version      |
-| `packaging/void/template`          | A void-packages template                        |
-| `packaging/debian/`                | Debian packaging: copy it to `debian/` to build |
-| `packaging/fedora/upkg.spec`       | RPM spec, also built on COPR                    |
-| `packaging/openbsd/sysutils/upkg/` | OpenBSD port; `plist.sh` writes its `PLIST`     |
+| Path                               | Package                                                               |
+| ---------------------------------- | --------------------------------------------------------------------- |
+| `packaging/aur/upkg/`              | AUR `PKGBUILD` for releases                                           |
+| `packaging/aur/upkg-git/`          | AUR `PKGBUILD` for the development version                            |
+| `packaging/void/template`          | A void-packages template                                              |
+| `packaging/debian/`                | Debian packaging: copy it to `debian/` and add a `changelog` to build |
+| `packaging/fedora/upkg.spec`       | RPM spec, also built on COPR                                          |
+| `packaging/openbsd/sysutils/upkg/` | OpenBSD port; `plist.sh` writes its `pkg/PLIST`                       |
 
-To release:
+### 🧪 Checks
 
-1. `packaging/bump.sh 0.2.0` sets the version everywhere, adds the Debian and
-   Fedora changelog entries, and rewrites the OpenBSD `PLIST`;
-   `packaging/bump.sh -c` checks that the files agree.
-2. Commit, tag `v0.2.0`, and push the tag.
+`packaging/check.sh` runs every check: lint for the scripts, completions, docs,
+man page, and workflows; the versions; the catalog; an install into a temporary
+directory; and dry runs on every system. Run it before pushing; `-f` fixes
+formatting first, and `-s` makes a missing tool a failure, as
+[`.github/workflows/ci.yaml`](.github/workflows/ci.yaml) does on every push and
+pull request.
 
-[`.github/workflows/release.yml`](.github/workflows/release.yml) then checks the
-versions against the tag, builds the Arch, Void, Debian, and Fedora packages in
-their own containers, and publishes:
+### 🚀 Releasing
 
-- the AUR packages `upkg` and `upkg-git`, with the tarball's checksum;
-- a COPR build from the source RPM;
-- a GitHub release with every package, the Void template with its checksum, and
-  the OpenBSD port with its `distinfo`.
+Releases come from
+[release-please](https://github.com/googleapis/release-please) and the
+[Conventional Commits](https://www.conventionalcommits.org/) on `main`:
 
-Run by hand from the Actions tab, the workflow only builds. Publishing needs the
-`AUR_SSH_PRIVATE_KEY` and `COPR_CONFIG` secrets, and optionally the
-`COPR_PROJECT` variable, as the workflow's header describes.
+1. 📝 Commit with Conventional Commits: `feat:` for new features, `fix:` for
+   fixes. They become the changelog; `docs`, `ci`, `chore`, `refactor`, `style`,
+   `test`, and `build` commits stay out of it. One commit can list more changes
+   as more `feat:` or `fix:` headers in its body.
+2. 🔄 On every push to `main`, release-please keeps a release pull request open,
+   "chore: release upkg X.Y.Z", with the next version and the changelog. Before
+   1.0.0, `feat` bumps the minor version and `fix` the patch.
+3. ✏️ Edit `CHANGELOG.md` in that pull request to polish the notes.
+4. ✅ Merge it when you want the release. That tags `vX.Y.Z` and creates the
+   GitHub release, and
+   [`.github/workflows/release.yaml`](.github/workflows/release.yaml) builds the
+   Arch, Void, Debian, and Fedora packages in their own containers and
+   publishes:
+   - every package, the Void template with its checksum, and the OpenBSD port
+     with its `distinfo` and `PLIST`, attached to the GitHub release;
+   - the AUR packages `upkg` and `upkg-git`, with the tarball's checksum;
+   - a build on Fedora COPR.
+
+release-please sets the version in `upkg`, the PKGBUILD, the Void template, the
+RPM spec, and the OpenBSD Makefile, at their `x-release-please` markers; the
+release workflow writes the Debian and Fedora changelog entries and the OpenBSD
+`PLIST` at build time. Run by hand from the Actions tab, the release workflow
+only builds. Publishing needs the `AUR_SSH_PRIVATE_KEY` and `COPR_CONFIG`
+secrets, and optionally the `COPR_PROJECT` variable.
 
 ## 📜 License
 

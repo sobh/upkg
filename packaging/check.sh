@@ -25,7 +25,7 @@
 #   1  Invalid usage, or a check failed
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPTS="upkg install.sh packaging/bump.sh packaging/check.sh packaging/release.sh packaging/openbsd/plist.sh"
+SCRIPTS="upkg install.sh packaging/check.sh packaging/openbsd/plist.sh"
 SYSTEMS="arch void debian fedora openbsd"
 
 usage() {
@@ -85,6 +85,29 @@ man_page() {
 		printf '%s\n' "$warnings"
 		return 1
 	}
+}
+
+# Succeed when every version release-please keeps agrees with its manifest.
+versions() {
+	expected=$(sed -n 's/^[[:space:]]*"\.": "\([^"]*\)".*/\1/p' .release-please-manifest.json)
+	[ -n "$expected" ] || {
+		echo "No version in .release-please-manifest.json."
+		return 1
+	}
+	{
+		printf 'upkg %s\n' "$(sed -n 's/^VERSION=\([0-9.]*\).*/\1/p' upkg)"
+		printf 'packaging/aur/upkg/PKGBUILD %s\n' \
+			"$(sed -n 's/^pkgver=\([0-9.]*\).*/\1/p' packaging/aur/upkg/PKGBUILD)"
+		printf 'packaging/void/template %s\n' \
+			"$(sed -n 's/^version=\([0-9.]*\).*/\1/p' packaging/void/template)"
+		printf 'packaging/fedora/upkg.spec %s\n' \
+			"$(sed -n 's/^Version:[[:space:]]*//p' packaging/fedora/upkg.spec)"
+		printf 'packaging/openbsd/sysutils/upkg/Makefile %s\n' \
+			"$(sed -n 's/^GH_TAGNAME =[[:space:]]*v//p' packaging/openbsd/sysutils/upkg/Makefile)"
+	} | awk -v expected="$expected" '
+		$2 != expected { printf "%s is at %s, not %s\n", $1, $2, expected; bad = 1 }
+		END { exit bad }
+	'
 }
 
 install_test() {
@@ -162,8 +185,8 @@ need "fish completion" fish && check "fish completion" fish -n completions/upkg.
 need "Markdown" rumdl && check "Markdown" rumdl check .
 need "man page" groff && check "man page" man_page
 need "spelling" typos && check "spelling" typos
-need "workflows" actionlint && check "workflows" actionlint .github/workflows/*.yml
-check "versions" sh packaging/bump.sh -c
+need "workflows" actionlint && check "workflows" actionlint .github/workflows/*.yaml
+check "versions" versions
 check "catalog" env UPKG_SYSTEM=debian ./upkg catalog check
 check "install" install_test
 for system in $SYSTEMS; do

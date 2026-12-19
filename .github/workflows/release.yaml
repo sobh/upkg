@@ -1,0 +1,305 @@
+# 🚀 Release: from the release pull request to every package.
+#
+# How a release happens:
+#   1. 📝 On every push to main, release-please keeps a release pull request
+#      open with the next version and the changelog, from the Conventional
+#      Commits since the last release.
+#   2. ✅ Merging that pull request tags the version and creates the GitHub
+#      release, with its notes from CHANGELOG.md.
+#   3. 📦 This workflow then builds the packages, each on its own system, and
+#      publishes them:
+#        🗂️ every package, the Void template, and the OpenBSD port, attached
+#           to the GitHub release
+#        🏛️ the AUR packages upkg and upkg-git
+#        🎩 a build on Fedora COPR
+#
+# Run by hand from the Actions tab, it only builds the packages, to try the
+# packaging; it publishes nothing.
+#
+# Publishing needs, in the repository settings:
+#   🔑 secrets.AUR_SSH_PRIVATE_KEY  An SSH key registered on the AUR account
+#   🔑 secrets.COPR_CONFIG          The ~/.config/copr file from
+#                                   https://copr.fedorainfracloud.org/api/
+#   ⚙️ vars.COPR_PROJECT            The COPR project (default: upkg)
+name: 🚀 Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # ---- 1. The release pull request -------------------------------------------
+  release-please:
+    name: 📝 Release pull request
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      released: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - name: 📝 Update the release pull request, or release
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # ---- 2. Build: when a release was just made, or when run by hand ------------
+  source:
+    name: 📄 Source tarball
+    needs: release-please
+    # Also when release-please was skipped, as in a run by hand.
+    if: >-
+      !cancelled() && needs.release-please.result != 'failure' &&
+      (needs.release-please.outputs.released == 'true' ||
+       github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 🔢 Read the version
+        id: version
+        run: |
+          version=$(sed -n 's/^VERSION=\([0-9.]*\).*/\1/p' upkg)
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "🔢 upkg $version"
+      - name: 📄 Make the source tarball
+        run: |
+          version=${{ steps.version.outputs.version }}
+          git archive --prefix="upkg-$version/" -o "upkg-$version.tar.gz" HEAD
+      - name: 📤 Keep the tarball for the builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: source
+          path: upkg-*.tar.gz
+
+  arch:
+    name: 🏛️ Arch package
+    needs: source
+    if: ${{ !cancelled() && needs.source.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: 🧰 Install the build tools
+        run: pacman -Syu --noconfirm --needed base-devel git
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 📥 Get the source tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: source
+      - name: 🔨 Build with makepkg
+        run: |
+          # makepkg refuses to run as root.
+          useradd -m builder
+          mkdir /build
+          cp packaging/aur/upkg/PKGBUILD upkg-*.tar.gz /build/
+          chown -R builder /build
+          su builder -c 'cd /build && makepkg --noconfirm'
+          mkdir out && cp /build/*.pkg.tar.zst out/
+      - name: 📤 Keep the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: arch
+          path: out/*
+
+  void:
+    name: 🟢 Void package
+    needs: source
+    if: ${{ !cancelled() && needs.source.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: ghcr.io/void-linux/void-glibc-full:latest
+    steps:
+      - name: 🧰 Install the build tools
+        run: |
+          xbps-install -Syu xbps
+          xbps-install -Sy git
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 🔨 Build with xbps-create
+        run: |
+          version=${{ needs.source.outputs.version }}
+          sh install.sh -p /usr -d /stage
+          mkdir out && cd out
+          xbps-create -q -A noarch -n "upkg-${version}_1" \
+            -s "One package command and package catalog for several systems" \
+            -l GPL-3.0-or-later -H https://github.com/sobh/upkg \
+            -m "Mohamed Sobh <m@sobh.dev>" /stage
+      - name: 📤 Keep the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: void
+          path: out/*
+
+  debian:
+    name: 🌀 Debian package
+    needs: source
+    if: ${{ !cancelled() && needs.source.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - name: 🧰 Install the build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev git lintian
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 📝 Write the Debian changelog for this version
+        run: |
+          version=${{ needs.source.outputs.version }}
+          cp -R packaging/debian debian
+          {
+            printf 'upkg (%s) unstable; urgency=medium\n\n' "$version"
+            printf '  * Release %s: https://github.com/sobh/upkg/releases/tag/v%s\n\n' \
+              "$version" "$version"
+            printf ' -- Mohamed Sobh <m@sobh.dev>  %s\n' "$(date -R)"
+          } >debian/changelog
+      - name: 🔨 Build with dpkg-buildpackage
+        run: dpkg-buildpackage -us -uc -b
+      - name: 🔍 Check with lintian
+        run: lintian --fail-on error ../upkg_*_all.deb
+      - name: 📤 Keep the package
+        run: mkdir out && cp ../upkg_*_all.deb out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian
+          path: out/*
+
+  fedora:
+    name: 🎩 Fedora package
+    needs: source
+    if: ${{ !cancelled() && needs.source.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: 🧰 Install the build tools
+        run: dnf install -y git rpm-build rpmlint
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 📥 Get the source tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: source
+      - name: 📝 Add the changelog entry for this version
+        run: |
+          version=${{ needs.source.outputs.version }}
+          {
+            printf '* %s Mohamed Sobh <m@sobh.dev> - %s-1\n' \
+              "$(LC_ALL=C date '+%a %b %d %Y')" "$version"
+            printf -- '- Release %s\n' "$version"
+          } >>packaging/fedora/upkg.spec
+      - name: 🔨 Build with rpmbuild
+        run: |
+          mkdir -p ~/rpmbuild/SOURCES
+          cp upkg-*.tar.gz ~/rpmbuild/SOURCES/
+          rpmbuild -ba packaging/fedora/upkg.spec
+      - name: 🔍 Check with rpmlint
+        run: rpmlint packaging/fedora/upkg.spec ~/rpmbuild/RPMS/noarch/*.rpm
+      - name: 📤 Keep the packages
+        run: mkdir out && cp ~/rpmbuild/RPMS/noarch/*.rpm ~/rpmbuild/SRPMS/*.rpm out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fedora
+          path: out/*
+
+  # ---- 3. Publish: only when a release was just made -------------------------
+  github-release:
+    name: 🗂️ Attach to the GitHub release
+    needs: [release-please, source, arch, void, debian, fedora]
+    # Only with every package built, so a release never lacks one.
+    if: >-
+      !cancelled() && needs.release-please.outputs.released == 'true' &&
+      needs.arch.result == 'success' && needs.void.result == 'success' &&
+      needs.debian.result == 'success' && needs.fedora.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 📥 Get the packages
+        uses: actions/download-artifact@v4
+        with:
+          path: assets
+          pattern: "{arch,void,debian,fedora}"
+          merge-multiple: true
+      - name: 🐡 Make the OpenBSD port and the Void template
+        run: |
+          version=${{ needs.source.outputs.version }}
+          # Both pin GitHub's tarball of the tag, which their builds fetch.
+          curl -fsSL -o "upkg-$version.tar.gz" \
+            "https://github.com/sobh/upkg/archive/refs/tags/v$version.tar.gz"
+          port=packaging/openbsd/sysutils/upkg
+          sh packaging/openbsd/plist.sh >"$port/pkg/PLIST"
+          {
+            printf 'SHA256 (upkg-%s.tar.gz) = %s\n' "$version" \
+              "$(openssl dgst -sha256 -binary "upkg-$version.tar.gz" | base64)"
+            printf 'SIZE (upkg-%s.tar.gz) = %s\n' "$version" \
+              "$(wc -c <"upkg-$version.tar.gz" | tr -d ' ')"
+          } >"$port/distinfo"
+          tar -C packaging/openbsd -czf "assets/upkg-$version-openbsd-port.tar.gz" sysutils
+          sha256=$(sha256sum "upkg-$version.tar.gz" | cut -d' ' -f1)
+          sed "s/^checksum=.*/checksum=$sha256/" packaging/void/template \
+            >"assets/upkg-$version-void-template"
+      - name: 🗂️ Attach everything to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.release-please.outputs.tag }}" assets/* --clobber
+
+  aur:
+    name: 🏛️ Publish to the AUR
+    needs: [release-please, arch]
+    if: ${{ !cancelled() && needs.release-please.outputs.released == 'true' && needs.arch.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Check out the code
+        uses: actions/checkout@v4
+      - name: 🏛️ Publish upkg, with the tarball's checksum
+        uses: KSXGitHub/github-actions-deploy-aur@v4.1.1
+        with:
+          pkgname: upkg
+          pkgbuild: packaging/aur/upkg/PKGBUILD
+          updpkgsums: true
+          commit_username: Mohamed Sobh
+          commit_email: m@sobh.dev
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: "Update to ${{ needs.release-please.outputs.tag }}"
+      - name: 🏛️ Publish upkg-git
+        uses: KSXGitHub/github-actions-deploy-aur@v4.1.1
+        with:
+          pkgname: upkg-git
+          pkgbuild: packaging/aur/upkg-git/PKGBUILD
+          commit_username: Mohamed Sobh
+          commit_email: m@sobh.dev
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: "Update to ${{ needs.release-please.outputs.tag }}"
+
+  copr:
+    name: 🎩 Build on Fedora COPR
+    needs: [release-please, fedora]
+    if: ${{ !cancelled() && needs.release-please.outputs.released == 'true' && needs.fedora.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: 📥 Get the source RPM
+        uses: actions/download-artifact@v4
+        with:
+          name: fedora
+      - name: 🎩 Send it to COPR
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          COPR_PROJECT: ${{ vars.COPR_PROJECT || 'upkg' }}
+        run: |
+          dnf install -y copr-cli
+          mkdir -p ~/.config
+          printf '%s\n' "$COPR_CONFIG" >~/.config/copr
+          copr-cli build "$COPR_PROJECT" upkg-*.src.rpm

@@ -2,7 +2,9 @@ COMMENT =		one package command and package catalog for several systems
 
 GH_ACCOUNT =		sobh
 GH_PROJECT =		upkg
+# x-release-please-start-version
 GH_TAGNAME =		v0.1.0
+# x-release-please-end
 
 CATEGORIES =		sysutils
 

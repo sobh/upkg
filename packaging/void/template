@@ -1,6 +1,6 @@
 # Template file for 'upkg'
 pkgname=upkg
-version=0.1.0
+version=0.1.0 # x-release-please-version
 revision=1
 archs=noarch
 short_desc="One package command and package catalog for several systems"

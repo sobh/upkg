@@ -1,6 +1,6 @@
 # Maintainer: Mohamed Sobh <m@sobh.dev>
 pkgname=upkg
-pkgver=0.1.0
+pkgver=0.1.0 # x-release-please-version
 pkgrel=1
 pkgdesc='One package command and package catalog for Arch, Void, Debian, Fedora, and OpenBSD'
 arch=('any')
