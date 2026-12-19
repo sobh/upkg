@@ -110,13 +110,13 @@ upkg -n install neovim
 The query commands print the same fields on every system, parsed from the
 package manager's output:
 
-| Command   | Fields                                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `search`  | name, version, repository, installed, description                                                                         |
-| `info`    | name, version, repository, size, license, url, depends, description, and from the catalog source, language, loc, category |
-| `version` | name, version                                                                                                             |
-| `files`   | package, path                                                                                                             |
-| `owner`   | path, package, version                                                                                                    |
+| Command   | Fields                                                                                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search`  | name, version, repository, installed, description, votes, popularity, and from the catalog stars                                                                          |
+| `info`    | name, version, repository, size, license, url, depends, description, from the catalog source, language, loc, category, then votes, popularity, and from the catalog stars |
+| `version` | name, version                                                                                                                                                             |
+| `files`   | package, path                                                                                                                                                             |
+| `owner`   | path, package, version                                                                                                                                                    |
 
 So do upkg's own: `names` (name), `group` (group, packages), `group list` (id,
 package), `catalog search` (id, description), `catalog ids` (id, and with `-d`
@@ -125,6 +125,14 @@ this system's package, and description). A system that lacks a field leaves it
 empty, such as Debian's search versions; sizes are in MiB. In `info`,
 `repository` is the system's package repository, such as Arch's `extra`, and
 `source` the project's code repository, from the catalog.
+
+`votes` and `popularity` come from the system where it has them. On Arch, AUR
+packages have the AUR's votes and popularity score, such as `2.56`, and the
+repositories' packages pkgstats' share of systems that have them installed, such
+as `79.79%`. On Debian, `catalog sync` keeps popcon's table: votes are the
+systems that use a package regularly, popularity the share that have it
+installed. `stars` are the project's stars on its git host, from the catalog.
+Human output shows votes and stars in thousands, such as `5.2k`.
 
 `-o` picks the format, or `UPKG_OUTPUT`; by default human on a terminal and text
 when piped:
@@ -212,15 +220,15 @@ void: delta
 openbsd: delta
 ```
 
-| Field                                                | Holds                                                    |
-| ---------------------------------------------------- | -------------------------------------------------------- |
-| `arch`, `aur`, `void`, `debian`, `fedora`, `openbsd` | The package's name there; several separated by spaces    |
-| `name`, `description`                                | Display name and a one-line description                  |
-| `category`, `short`, `tags`, `ui`                    | Grouping: e.g. `dev`, `pager`, `dev, cli`, `cli`         |
-| `groups`                                             | Groups the package suits, such as `base` or `desktop`    |
-| `url`, `repo`                                        | Homepage and source repository                           |
-| `language`, `license`, `size`, `loc`                 | Primary language, license, installed size, lines of code |
-| `repology`                                           | The package's [Repology](#-repology) project             |
+| Field                                                | Holds                                                                           |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `arch`, `aur`, `void`, `debian`, `fedora`, `openbsd` | The package's name there; several separated by spaces                           |
+| `name`, `description`                                | Display name and a one-line description                                         |
+| `category`, `short`, `tags`, `ui`                    | Grouping: e.g. `dev`, `pager`, `dev, cli`, `cli`                                |
+| `groups`                                             | Groups the package suits, such as `base` or `desktop`                           |
+| `url`, `repo`                                        | Homepage and source repository                                                  |
+| `language`, `license`, `size`, `loc`, `stars`        | Primary language, license, installed size, lines of code, stars on the git host |
+| `repology`                                           | The package's [Repology](#-repology) project                                    |
 
 The file name is the id you type: lowercase letters, digits, and `+.-`. Your own
 files in `~/.config/upkg/packages/` add to the shared catalog, and replace its
@@ -244,19 +252,20 @@ upkg install foo
 
 ### 🔄 Updating the details
 
-`upkg catalog update` refreshes `language`, `size`, and `loc` every time, and
-fills the other details only when empty; `-f` overwrites them too. It rewrites
-only the changed lines of a file, adding a new field in the order of the table
-above, and keeps comments. It fetches up to 8 packages at once; `-j` changes
-that.
+`upkg catalog update` refreshes `language`, `size`, `loc`, and `stars` every
+time, and fills the other details only when empty; `-f` overwrites them too. It
+rewrites only the changed lines of a file, adding a new field in the order of
+the table above, and keeps comments. It fetches up to 8 packages at once; `-j`
+changes that.
 
-| Column                         | Source                                                                         |
-| ------------------------------ | ------------------------------------------------------------------------------ |
-| `description`, `license`       | The package manager, else the repository                                       |
-| `url`                          | The package manager; the repository's homepage when that is only the repo page |
-| `repo`                         | `url` on a known forge, else a source URL in the package's build recipe        |
-| `size`                         | Installed size from the package manager, such as `6.91 MiB`                    |
-| `language`, `loc`              | The repository's primary language, and its bytes divided by 35                 |
+| Column                   | Source                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| `description`, `license` | The package manager, else the repository                                       |
+| `url`                    | The package manager; the repository's homepage when that is only the repo page |
+| `repo`                   | `url` on a known forge, else a source URL in the package's build recipe        |
+| `size`                   | Installed size from the package manager, such as `6.91 MiB`                    |
+| `language`, `loc`        | The repository's primary language, and its bytes divided by 35                 |
+| `stars`                  | The repository's stars: GitHub's and Codeberg's stars, GitLab's star count     |
 
 It uses the system's own package manager, so it fills that system's packages;
 OpenBSD is not supported. The build recipe is Arch's PKGBUILD, the AUR's, Void's
@@ -264,12 +273,12 @@ template, or Fedora's spec; Debian has none in a fixed place. A recipe can list
 several repositories, such as helper scripts, so only one named like the
 package, or like part of its name, is used.
 
-| Forge                                                    | `repo` | Description | Homepage | Language | `loc` |
-| -------------------------------------------------------- | ------ | ----------- | -------- | -------- | ----- |
-| GitHub (needs `gh`, logged in)                           | ✅     | ✅          | ✅       | ✅       | ✅    |
-| Codeberg                                                 | ✅     | ✅          | ✅       | ✅       | ✅    |
-| GitLab: `gitlab.*`, `salsa.debian.org`, `invent.kde.org` | ✅     | ✅          | ❌       | ✅       | ❌    |
-| SourceHut (`git.sr.ht`)                                  | ✅     | ❌          | ❌       | ❌       | ❌    |
+| Forge                                                    | `repo` | Description | Homepage | Language | `loc` | `stars` |
+| -------------------------------------------------------- | ------ | ----------- | -------- | -------- | ----- | ------- |
+| GitHub (`gh` logged in, or 60 requests an hour)          | ✅     | ✅          | ✅       | ✅       | ✅    | ✅      |
+| Codeberg                                                 | ✅     | ✅          | ✅       | ✅       | ✅    | ✅      |
+| GitLab: `gitlab.*`, `salsa.debian.org`, `invent.kde.org` | ✅     | ✅          | ❌       | ✅       | ❌    | ✅      |
+| SourceHut (`git.sr.ht`)                                  | ✅     | ❌          | ❌       | ❌       | ❌    | ❌      |
 
 > [!WARNING]
 > A package name can belong to a different project than the one you meant,

@@ -239,8 +239,9 @@ packages at once, 8 by default.
 The
 .Cm language ,
 .Cm size ,
+.Cm loc ,
 and
-.Cm loc
+.Cm stars
 fields are always refreshed; the other details are filled only when empty,
 unless
 .Fl f
@@ -324,10 +325,12 @@ The query commands print the same fields on every system, parsed from the
 package manager's output:
 .Bl -tag -width version -compact
 .It Cm search
-name, version, repository, installed, description
+name, version, repository, installed, description, votes, popularity, and
+from the catalog stars
 .It Cm info
-name, version, repository, size, license, url, depends, description, and
-from the catalog source, language, loc, and category
+name, version, repository, size, license, url, depends, description, from
+the catalog source, language, loc, and category, then votes, popularity, and
+from the catalog stars
 .It Cm version
 name, version
 .It Cm files
@@ -363,8 +366,12 @@ widest, wraps, and names link to their websites, else their source
 repositories, from the catalog;
 .Cm info
 prints a box per package, with long values wrapped.
-Lines of code show in thousands or millions, such as
+Lines of code, votes, and stars show in thousands or millions, such as
 .Ql 56.9k .
+Votes and popularity come from the AUR's API and pkgstats on Arch Linux, and
+from popcon's table on Debian, which
+.Cm catalog sync
+downloads; elsewhere they are empty.
 .It Cm text
 Tab-separated fields, one record per line, without a header or colors.
 .It Cm json
