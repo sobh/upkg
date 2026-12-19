@@ -120,6 +120,18 @@ compare "catalog ids, json" "" -o json catalog ids z
 compare "catalog check" "" catalog check
 compare "unknown catalog command" "" catalog bogus
 compare "ambiguous catalog command" "" c s
+# Catalog maintenance: the state, and the errors before any work.
+compare "catalog schedule" "" catalog schedule
+compare "catalog schedule, prefix" "" catalog schedule st
+compare "catalog schedule, json" "" -o json catalog schedule
+compare "unknown schedule action" "" catalog schedule bogus
+compare "catalog sync arguments" "" catalog sync x
+compare "catalog sync -j 0" "" catalog sync -j 0
+compare "catalog update -j without a value" "" catalog update -j
+compare "catalog update, no directory" "" catalog update /nonexistent
+compare "catalog rank, no directory" "" catalog rank /nonexistent
+compare "catalog clean arguments" "" catalog clean x
+compare "catalog sync, no cache" "UPKG_CACHE=/nonexistent" catalog sync
 # Groups.
 compare "group" "" group
 compare "group, human" "" -o human group

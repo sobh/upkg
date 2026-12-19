@@ -63,6 +63,12 @@ version gets the same fix when it is cheap:
 - `--help` prints the help, as `-h` does; the shell version rejects it.
 - `-o json` needs no jq.
 - The AUR's dump is read as JSON, a package a line, not matched with patterns.
+- The popularity index is written in byte order; the shell version sorts it
+  by the locale. Lookups go by name, so the order shows nowhere.
+- An AUR url with quotes in it stays as the AUR has it; the shell version's
+  `jq @tsv` turns it into `\\`.
+- `catalog sync` downloads with Go's HTTP client, so it needs no curl, and
+  reads `file:` URLs for tests.
 - Exit codes the shell version loses in pipelines: `version` of a package that
   is not installed, and `names` with two prefixes, exit 0 there; the port exits
   with the package manager's status, or 1.
@@ -87,7 +93,7 @@ version gets the same fix when it is cheap:
 5. ✅ Repology, rate limited and cached, in the cache's format.
 6. ✅ Popularity: the sources, the index, ranks, links, and out-of-date
    versions.
-7. `catalog update`, `rank`, `sync`, `schedule`, and `clean`.
+7. ✅ `catalog update`, `rank`, `sync`, `schedule`, and `clean`.
 8. Packaging: per-architecture builds in the release workflow, `install.sh`, and
    `packaging/local.sh`; then the shell version goes.
 

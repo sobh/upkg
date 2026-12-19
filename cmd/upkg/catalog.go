@@ -122,9 +122,16 @@ func (a *app) runCatalog(args []string) int {
 		return a.catalogIDs(args)
 	case "check":
 		return a.catalogCheck()
+	case "update":
+		return a.catalogUpdate(args)
+	case "rank":
+		return a.catalogRank(args)
+	case "sync":
+		return a.catalogSync(args)
+	case "schedule":
+		return a.catalogSchedule(args)
 	}
-	a.ui.Error("catalog %s is not ported to Go yet; use the shell version, ./upkg.", sub)
-	return exitUnsupported
+	return a.catalogClean(args)
 }
 
 // catalogShow prints catalog rows, all or those of ids, with every field
