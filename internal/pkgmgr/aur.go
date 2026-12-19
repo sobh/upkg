@@ -94,9 +94,9 @@ func (a *aur) Has(name string) bool {
 	return len(a.Info([]string{name})) > 0
 }
 
-// popularity writes the AUR's popularity to two decimals, as the shell
+// aurPopularity writes the AUR's popularity to two decimals, as the shell
 // version's jq does: 2.559136 as 2.56, 3 as 3.
-func popularity(p float64) string {
+func aurPopularity(p float64) string {
 	rounded := math.Round(p*100) / 100
 	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.2f", rounded), "0"), ".")
 }

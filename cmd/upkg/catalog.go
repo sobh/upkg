@@ -67,6 +67,9 @@ func (a *app) columnsFor(setting, fallback string) string {
 // render prints a table in the output format, with the columns chosen,
 // naming the unknown ones.
 func (a *app) render(t output.Table, details bool, columns string) error {
+	if a.ui.Format == ui.Human {
+		t = markOutdated(t)
+	}
 	if columns != "" {
 		names := strings.FieldsFunc(columns, func(r rune) bool { return r == ',' || r == ' ' })
 		selected, unknown := output.Select(t, names)
@@ -88,41 +91,11 @@ func (a *app) render(t output.Table, details bool, columns string) error {
 	case ui.JSON:
 		return output.JSON(a.ui.Out, t)
 	}
+	t = a.addLinks(t)
 	if details {
 		return output.Details(a.ui.Out, t, a.ui.Style)
 	}
 	return output.Human(a.ui.Out, t, a.ui.Style)
-}
-
-// catalogLinks adds, in human output, the _url and _src columns: each
-// row's website, else its source repository, and its source repository,
-// from the catalog, found by the row's id or this system's name.
-func (a *app) catalogLinks(t, cat output.Table, key string) output.Table {
-	if !a.ui.Style.Links {
-		return t
-	}
-	site, source := map[string]string{}, map[string]string{}
-	for _, row := range cat.Rows {
-		url, repo := cat.Get(row, "url"), cat.Get(row, "repo")
-		if url == "" {
-			url = repo
-		}
-		if url == "" {
-			continue
-		}
-		names := append([]string{row[0]}, strings.Fields(cat.Get(row, a.system))...)
-		for _, name := range names {
-			if _, seen := site[name]; !seen {
-				site[name], source[name] = url, repo
-			}
-		}
-	}
-	linked := output.Table{Fields: append(append([]string{}, t.Fields...), "_url", "_src")}
-	for _, row := range t.Rows {
-		name := t.Get(row, key)
-		linked.Rows = append(linked.Rows, append(append([]string{}, row...), site[name], source[name]))
-	}
-	return linked
 }
 
 // runCatalog runs catalog SUBCOMMAND.
@@ -172,7 +145,6 @@ func (a *app) catalogShow(ids []string) int {
 		}
 		t.Rows = append(t.Rows, append(append([]string{}, row...), rankPerLoc(cat.Get(row, "rank"), cat.Get(row, "loc"))))
 	}
-	t = a.catalogLinks(t, cat, "id")
 	columns := a.columnsFor(a.settings.Get("UPKG_SHOW_COLUMNS"),
 		"id name category "+a.system+" rank rank_per_loc description")
 	return a.done(a.render(t, false, columns))

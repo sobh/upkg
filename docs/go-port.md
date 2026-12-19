@@ -62,6 +62,7 @@ version gets the same fix when it is cheap:
 
 - `--help` prints the help, as `-h` does; the shell version rejects it.
 - `-o json` needs no jq.
+- The AUR's dump is read as JSON, a package a line, not matched with patterns.
 - Exit codes the shell version loses in pipelines: `version` of a package that
   is not installed, and `names` with two prefixes, exit 0 there; the port exits
   with the package manager's status, or 1.
@@ -84,7 +85,8 @@ version gets the same fix when it is cheap:
    `info`, `files`, `owner`, `version`, `prune`, `autoremove`, with parsers
    tested against recorded output.
 5. ✅ Repology, rate limited and cached, in the cache's format.
-6. Popularity: the sources, the index, ranks, links, and out-of-date versions.
+6. ✅ Popularity: the sources, the index, ranks, links, and out-of-date
+   versions.
 7. `catalog update`, `rank`, `sync`, `schedule`, and `clean`.
 8. Packaging: per-architecture builds in the release workflow, `install.sh`, and
    `packaging/local.sh`; then the shell version goes.

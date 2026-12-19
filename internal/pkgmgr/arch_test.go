@@ -64,8 +64,8 @@ func TestMiB(t *testing.T) {
 
 func TestPopularity(t *testing.T) {
 	for p, want := range map[float64]string{2.559136: "2.56", 0: "0", 1.5: "1.5", 0.004: "0", 12.345: "12.35"} {
-		if got := popularity(p); got != want {
-			t.Errorf("popularity(%v) = %q, want %q", p, got, want)
+		if got := aurPopularity(p); got != want {
+			t.Errorf("aurPopularity(%v) = %q, want %q", p, got, want)
 		}
 	}
 }

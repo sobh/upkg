@@ -104,7 +104,7 @@ func (b *arch) Search(term string) (Records, error) {
 		}
 		records = append(records, []string{
 			p.Name, p.Version, "aur", yes, oneLine(p.Description), "", "",
-			strconv.Itoa(p.NumVotes), popularity(p.Popularity), flagged(p),
+			strconv.Itoa(p.NumVotes), aurPopularity(p.Popularity), flagged(p),
 		})
 	}
 	return records, err
@@ -167,7 +167,7 @@ func (b *arch) Info(names []string) (Records, error) {
 			records = append(records, []string{
 				p.Name, p.Version, "aur", "", strings.Join(p.License, " "), p.URL,
 				strings.Join(depends, " "), oneLine(p.Description), "", "",
-				strconv.Itoa(p.NumVotes), popularity(p.Popularity), flagged(p),
+				strconv.Itoa(p.NumVotes), aurPopularity(p.Popularity), flagged(p),
 			})
 		}
 		for _, name := range others {
