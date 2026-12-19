@@ -22,8 +22,10 @@
 #   update                   Sync the package lists and upgrade everything;
 #                            on Arch with yay or paru, the AUR's too, and
 #                            -git packages from their latest commits
-#   search TERM              Search the system's package lists
-#   info PACKAGE...          Describe packages from the package lists
+#   search TERM              Search the system's package lists, and on Arch
+#                            the AUR's
+#   info PACKAGE...          Describe packages from the package lists, and on
+#                            Arch the AUR's
 #   files PACKAGE...         List the files of installed packages
 #   owner FILE               Print the installed package that owns a file or
 #                            a command
@@ -930,7 +932,35 @@ search_arch() {
 		}
 		NF { sub(/^ +/, ""); print name, version, repo, installed, $0 }
 	'
+	aur=$(search_aur "$1")
+	if [ -n "$aur" ]; then
+		printf '%s\n' "$aur"
+		status=0
+	fi
 	return "$status"
+}
+
+# Print the AUR's packages whose name or description has the term, most
+# popular first, from its API; nothing without curl and jq, or for a term
+# the API cannot take: a regular expression, or a single character.
+# $1: term
+search_aur() {
+	command -v curl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 ||
+		return 0
+	case $1 in
+	? | *[!A-Za-z0-9@._+-]*) return 0 ;;
+	esac
+	encoded=$(printf '%s' "$1" | sed 's/+/%2B/g')
+	installed=$(pacman -Qq 2>/dev/null | tr '\n' ' ')
+	curl -fsS -A "$USER_AGENT" \
+		"https://aur.archlinux.org/rpc/v5/search/$encoded?by=name-desc" \
+		2>/dev/null |
+		jq -r '.results // [] | sort_by(-.Popularity) | .[]
+			| [.Name, .Version, "aur", .Name, (.Description // "")
+			| tostring | gsub("[\t\n]"; " ")] | @tsv' 2>/dev/null |
+		awk -F'\t' -v OFS='\t' -v installed=" $installed" '
+			{ $4 = index(installed, " " $1 " ") ? "yes" : "no"; print }
+		'
 }
 
 search_void() {
@@ -987,6 +1017,52 @@ search_openbsd() {
 # description
 # $@: packages
 info_arch() {
+	# The repositories' packages from pacman, the others from the AUR.
+	repo_packages=""
+	aur_packages=""
+	for package; do
+		if pacman -Si -- "$package" >/dev/null 2>&1; then
+			repo_packages="$repo_packages $package"
+		else
+			aur_packages="$aur_packages $package"
+		fi
+	done
+	status=0
+	# shellcheck disable=SC2086 # split intended: one package per word
+	[ -z "$repo_packages" ] || info_pacman $repo_packages || status=$?
+	# shellcheck disable=SC2086 # split intended: one package per word
+	[ -z "$aur_packages" ] || info_aur $aur_packages || status=$?
+	return "$status"
+}
+
+# Print the details of the AUR's packages, from its API; size is unknown.
+# $@: packages
+info_aur() {
+	query=""
+	for package; do
+		query="$query&arg%5B%5D=$(printf '%s' "$package" | sed 's/+/%2B/g')"
+	done
+	found=$(curl -fsS -A "$USER_AGENT" \
+		"https://aur.archlinux.org/rpc/v5/info?${query#&}" 2>/dev/null |
+		jq -r '.results // [] | .[]
+			| [.Name, .Version, "aur", "", ((.License // []) | join(" ")),
+				(.URL // ""), ((.Depends // []) | map(sub("[<>=].*"; "")) | join(" ")),
+				(.Description // "")]
+			| map(tostring | gsub("[\t\n]"; " ")) | @tsv' 2>/dev/null)
+	[ -z "$found" ] || printf '%s\n' "$found"
+	status=0
+	for package; do
+		if ! printf '%s\n' "$found" | cut -f1 | grep -qxF -- "$package"; then
+			error "No package named $package in the repositories or the AUR."
+			status=1
+		fi
+	done
+	return "$status"
+}
+
+# Print the details of the repositories' packages, from pacman.
+# $@: packages
+info_pacman() {
 	out=$(LC_ALL=C pacman -Si "$@")
 	status=$?
 	printf '%s\n' "$out" | awk -v OFS='\t' "$TO_MIB"'
@@ -1506,6 +1582,17 @@ install_names() {
 	fi
 }
 
+# Print the names of packages on this system, one per line: catalog ids as
+# this system's names, and on Arch the AUR's too, for the commands that take
+# installed packages or ask for details.
+# $@: packages
+system_names() {
+	{
+		resolve_names "$system" "$@"
+		[ "$system" = arch ] && resolve_names aur "$@"
+	} | awk 'NF && !seen[$0]++'
+}
+
 # Run a package command on packages: catalog ids become this system's names;
 # other names are passed on as they are.
 # $1: command; $2...: packages
@@ -1513,6 +1600,8 @@ package_command_ids() {
 	command=$1
 	shift
 	names=$(resolve_names "$system" "$@")
+	# Removing takes the AUR's packages too: pacman removes them.
+	[ "$command" = remove ] && names=$(system_names "$@")
 	if [ "$command" = install ]; then
 		aur_names=""
 		if [ "$system" = arch ]; then
@@ -3222,8 +3311,11 @@ install | remove | info | files | version)
 	case $command in
 	install | remove) package_command_ids "$command" "$@" ;;
 	*)
-		names=$(resolve_names "$system" "$@")
-		[ -n "$names" ] || exit 2
+		names=$(system_names "$@")
+		if [ -z "$names" ]; then
+			error "No package named: $*"
+			exit 2
+		fi
 		case $command in
 		info) style=details fields=$INFO_FIELDS ;;
 		files) style=table fields=$FILES_FIELDS ;;

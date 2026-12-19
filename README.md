@@ -72,8 +72,8 @@ Debian. A name Repology does not know is passed on as it is.
 | `upkg install -f PKG…`  | `pacman -S`           | `xbps-install -Sf` | `apt-get install --reinstall` | `dnf reinstall`         | `pkg_add -r -D installed` |
 | `upkg remove PACKAGE…`  | `pacman -Rsn`         | `xbps-remove -R`   | `apt-get remove --autoremove` | `dnf remove`            | `pkg_delete -a`           |
 | `upkg update`           | `yay -Syu --devel`    | `xbps-install -Su` | `apt-get update`, `upgrade`   | `dnf upgrade --refresh` | `pkg_add -u`              |
-| `upkg search TERM`      | `pacman -Ss`          | `xbps-query -Rs`   | `apt-cache search`            | `dnf search`            | `pkg_info -Q`             |
-| `upkg info PACKAGE…`    | `pacman -Si`          | `xbps-query -R`    | `apt-cache show`              | `dnf info`              | `pkg_info`                |
+| `upkg search TERM`      | `pacman -Ss`, the AUR | `xbps-query -Rs`   | `apt-cache search`            | `dnf search`            | `pkg_info -Q`             |
+| `upkg info PACKAGE…`    | `pacman -Si`, the AUR | `xbps-query -R`    | `apt-cache show`              | `dnf info`              | `pkg_info`                |
 | `upkg files PACKAGE…`   | `pacman -Ql`          | `xbps-query -f`    | `dpkg -L`                     | `rpm -ql`               | `pkg_info -L`             |
 | `upkg owner FILE`       | `pacman -Qo`          | `xbps-query -o`    | `dpkg -S`                     | `rpm -qf`               | `pkg_info -E`             |
 | `upkg version PACKAGE…` | `pacman -Q`           | `xbps-query -p`    | `dpkg-query -W`               | `rpm -q`                | `pkg_info -I`             |

@@ -95,8 +95,27 @@ the helper does it, so that AUR packages upgrade too, with
 packages upgrade when their repository has new commits.
 .It Cm search Ar term
 Search the system's package lists.
+On Arch Linux, the AUR's packages follow, most popular first, from its API,
+with
+.Cm aur
+as their repository; a
+.Ar term
+with characters other than letters, digits, and
+.Ql @._+-
+is a regular expression for
+.Xr pacman 8
+alone.
 .It Cm info Ar package ...
 Describe packages from the package lists.
+On Arch Linux, the AUR's packages are described from its API, with
+.Cm aur
+as their repository and no size.
+.Cm info ,
+.Cm files ,
+.Cm version ,
+and
+.Cm remove
+take installed AUR packages too.
 .It Cm files Ar package ...
 List the files of installed packages.
 .It Cm owner Ar file
