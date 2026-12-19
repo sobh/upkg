@@ -2,6 +2,8 @@
 # Rule IDs match markdownlint (MD001…).
 
 [global]
+# release-please writes CHANGELOG.md in its own style.
+exclude = ["CHANGELOG.md"]
 # "standard" covers CommonMark and GitHub Flavored Markdown (GFM callouts).
 flavor = "standard"
 disable = [
