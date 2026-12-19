@@ -2726,7 +2726,9 @@ update_directory() {
 			use_github=true
 		else
 			use_github=curl
-			info "gh is missing or not logged in: GitHub allows 60 requests an hour."
+			if [ "$verbose" = true ]; then
+				info "gh is missing or not logged in: GitHub allows 60 requests an hour."
+			fi
 		fi
 	fi
 
