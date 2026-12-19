@@ -7,8 +7,11 @@
 #      details add up; the order decides whose description and url win.
 #   2. ✅ upkg catalog check checks the result.
 #   3. 📬 A pull request brings the changes in for review: a package name can
-#      match another project. Its fix(catalog) commit makes release-please
-#      plan a patch release.
+#      match another project. Approving it merges it once CI passes; its
+#      fix(catalog) commit makes release-please plan a patch release.
+#
+# The pull request comes from the bot app (vars.BOT_APP_ID and
+# secrets.BOT_PRIVATE_KEY), so that CI runs on it.
 #
 # Runs on Mondays, and by hand from the Actions tab.
 name: 📚 Catalog
@@ -139,9 +142,17 @@ jobs:
         run: ./upkg catalog check
         env:
           UPKG_SYSTEM: debian
+      - name: 🤖 Get the bot's token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
       - name: 📬 Open or update the pull request
+        id: pr
         uses: peter-evans/create-pull-request@v7
         with:
+          token: ${{ steps.app.outputs.token }}
           branch: catalog-update
           commit-message: "fix(catalog): update package details"
           title: "fix(catalog): update package details"
@@ -153,3 +164,9 @@ jobs:
             🔍 Review before merging: a package name can match another
             project. Merging adds this to the next patch release.
           delete-branch: true
+      - name: 🔀 Merge the pull request once approved
+        if: steps.pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
+        run: gh pr merge "$PR_NUMBER" --auto --squash --repo "$GITHUB_REPOSITORY"

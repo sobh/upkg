@@ -412,8 +412,8 @@ Releases come from
    "chore: release upkg X.Y.Z", with the next version and the changelog. Before
    1.0.0, `feat` bumps the minor version and `fix` the patch.
 3. ✏️ Edit `CHANGELOG.md` in that pull request to polish the notes.
-4. ✅ Merge it when you want the release. That tags `vX.Y.Z` and creates the
-   GitHub release, and
+4. ✅ Approve it when you want the release: auto-merge squashes it once CI
+   passes. That tags `vX.Y.Z` and creates the GitHub release, and
    [`.github/workflows/release.yaml`](.github/workflows/release.yaml) builds the
    Arch, Void, Debian, and Fedora packages in their own containers and
    publishes:
@@ -428,6 +428,14 @@ release workflow writes the Debian and Fedora changelog entries and the OpenBSD
 `PLIST` at build time. Run by hand from the Actions tab, the release workflow
 only builds. Publishing needs the `AUR_SSH_PRIVATE_KEY` and `COPR_CONFIG`
 secrets, and optionally the `COPR_PROJECT` variable.
+
+> [!NOTE]
+> A GitHub App opens the release and catalog pull requests and turns auto-merge
+> on for them, with the `BOT_APP_ID` variable and the `BOT_PRIVATE_KEY` secret:
+> with `GITHUB_TOKEN`, CI would not run on those pull requests, nor the release
+> workflow on their merge. A ruleset on `main` asks for pull requests with an
+> approval and a passing `🔍 Check`, squash merges only, and no force pushes;
+> the repository's admin bypasses it.
 
 ## 📜 License
 

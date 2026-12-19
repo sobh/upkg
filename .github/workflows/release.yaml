@@ -3,9 +3,10 @@
 # How a release happens:
 #   1. 📝 On every push to main, release-please keeps a release pull request
 #      open with the next version and the changelog, from the Conventional
-#      Commits since the last release.
-#   2. ✅ Merging that pull request tags the version and creates the GitHub
-#      release, with its notes from CHANGELOG.md.
+#      Commits since the last release, and turns auto-merge on for it.
+#   2. ✅ Approving that pull request merges it once CI passes; the merge
+#      tags the version and creates the GitHub release, with its notes from
+#      CHANGELOG.md.
 #   3. 📦 This workflow then builds the packages, each on its own system, and
 #      publishes them:
 #        🗂️ every package, the Void template, and the OpenBSD port, attached
@@ -17,6 +18,10 @@
 # packaging; it publishes nothing.
 #
 # Publishing needs, in the repository settings:
+#   🤖 vars.BOT_APP_ID              The GitHub App that opens and merges the
+#   🔑 secrets.BOT_PRIVATE_KEY      release pull request, and its key: with
+#                                   GITHUB_TOKEN, CI would not run on the pull
+#                                   request, nor this workflow on its merge
 #   🔑 secrets.AUR_SSH_PRIVATE_KEY  An SSH key registered on the AUR account
 #   🔑 secrets.COPR_CONFIG          The ~/.config/copr file from
 #                                   https://copr.fedorainfracloud.org/api/
@@ -44,12 +49,25 @@ jobs:
       released: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
     steps:
+      - name: 🤖 Get the bot's token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
       - name: 📝 Update the release pull request, or release
         id: release
         uses: googleapis/release-please-action@v4
         with:
+          token: ${{ steps.app.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - name: 🔀 Merge the release pull request once approved
+        if: steps.release.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ fromJSON(steps.release.outputs.pr).number }}
+        run: gh pr merge "$PR_NUMBER" --auto --squash --repo "$GITHUB_REPOSITORY"
 
   # ---- 2. Build: when a release was just made, or when run by hand ------------
   source:
