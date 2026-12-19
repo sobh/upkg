@@ -14,6 +14,7 @@ import (
 	"github.com/sobh/upkg/internal/catalog"
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/pkgmgr"
+	"github.com/sobh/upkg/internal/repology"
 	"github.com/sobh/upkg/internal/system"
 	"github.com/sobh/upkg/internal/ui"
 )
@@ -119,26 +120,27 @@ func (a *app) resolve(column string, packages []string) []string {
 }
 
 // unknownName returns the name a package that is not a catalog id has in a
-// column: as it is, unless it is an AUR package and the column is not the
-// AUR's, or the reverse. Without Repology, every name stays as it is,
-// except in the AUR's column.
+// column: this system's own package of that name, else the AUR's, asked of
+// the system and the AUR themselves; for another system, of Repology. Else
+// Repology finds the project of an Arch package of that name, or of that
+// name, and picks its package in the column. Without Repology, every name
+// stays as it is, except in the AUR's column.
 func (a *app) unknownName(name, column string) string {
-	if a.settings.Get("UPKG_REPOLOGY") == "off" {
-		if column == "aur" {
-			return ""
-		}
-		return name
+	asIs := name
+	if column == "aur" {
+		asIs = ""
 	}
+	if a.settings.Get("UPKG_REPOLOGY") == "off" {
+		return asIs
+	}
+	r := a.repology()
 	main := column
 	if main == "aur" {
 		main = "arch"
 	}
 	if main == a.system {
 		if a.backend().Has(name) {
-			if column == "aur" {
-				return ""
-			}
-			return name
+			return asIs
 		}
 		if aur, ok := a.backend().(aurBackend); ok && aur.HasAUR(name) {
 			if column == "aur" {
@@ -146,12 +148,73 @@ func (a *app) unknownName(name, column string) string {
 			}
 			return ""
 		}
+	} else {
+		if r.Redirect(a.repologyRepo(main), name) != "" {
+			return asIs
+		}
+		if main == "arch" && r.Redirect("aur", name) != "" {
+			if column == "aur" {
+				return name
+			}
+			return ""
+		}
 	}
-	// Repology, which translates names between systems, comes in step 5.
-	if column == "aur" {
+	// Repology waits a second between requests: say why, once per name.
+	if column != "aur" {
+		a.ui.Info("Looking up %s on Repology...", name)
+	}
+	project := r.Redirect("arch", name)
+	archName := ""
+	if project != "" {
+		// The name is the Arch package: its counterparts, not the project's
+		// main package.
+		archName = name
+	} else if len(r.Project(name)) > 0 {
+		project = name
+	}
+	if project == "" {
+		return asIs
+	}
+	packages := r.Project(project)
+	if archName == "" {
+		archName = repology.Pick(packages, "arch", project, "")
+	}
+	switch column {
+	case "arch":
+		if archName != "" {
+			return archName
+		}
+		if repology.Pick(packages, "aur", project, "") == "" {
+			return name
+		}
 		return ""
+	case "aur":
+		if archName != "" {
+			return ""
+		}
+		return repology.Pick(packages, "aur", project, "")
 	}
+	if picked := repology.Pick(packages, a.repologyRepo(column), project, archName); picked != "" {
+		return picked
+	}
+	a.ui.Info("Repology has no %s package of %s; trying the name as it is.", column, name)
 	return name
+}
+
+// repology returns the Repology client, caching in upkg's cache.
+func (a *app) repology() *repology.Client {
+	if a.repologyClient == nil {
+		_, override := a.settings.Lookup("UPKG_CACHE")
+		a.repologyClient = repology.New(a.settings.Or("UPKG_CACHE", defaultCache), override, userAgent)
+	}
+	return a.repologyClient
+}
+
+// repologyRepo returns Repology's repository of a column.
+func (a *app) repologyRepo(column string) string {
+	return repology.Repo(column, a.system, a.settings.Get("UPKG_REPOLOGY_REPO"),
+		a.settings.Or("UPKG_DEBIAN_REPOLOGY", "debian_13"),
+		a.settings.Or("UPKG_FEDORA_REPOLOGY", "fedora_45"))
 }
 
 // systemNames returns the names of packages on this system, and on Arch

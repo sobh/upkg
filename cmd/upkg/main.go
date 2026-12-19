@@ -18,6 +18,7 @@ import (
 	"github.com/sobh/upkg/internal/config"
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/pkgmgr"
+	"github.com/sobh/upkg/internal/repology"
 	"github.com/sobh/upkg/internal/system"
 	"github.com/sobh/upkg/internal/ui"
 )
@@ -61,10 +62,11 @@ type app struct {
 	runner   *system.Runner
 	system   string
 
-	pm            pkgmgr.Backend      // the package manager, once asked for
-	cat           *output.Table       // the catalog, once loaded
-	catalogLoaded bool                // whether the catalog was loaded
-	popularity    map[string][]string // the popularity index, once read
+	pm             pkgmgr.Backend      // the package manager, once asked for
+	cat            *output.Table       // the catalog, once loaded
+	catalogLoaded  bool                // whether the catalog was loaded
+	popularity     map[string][]string // the popularity index, once read
+	repologyClient *repology.Client    // Repology, once asked
 }
 
 func main() {

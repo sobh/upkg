@@ -11,8 +11,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
+	"github.com/sobh/upkg/internal/cache"
 	"github.com/sobh/upkg/internal/system"
 )
 
@@ -394,44 +394,18 @@ func columns(out string, n int) Records {
 // cachedNames returns a list of names kept in the cache for namesDays, or
 // made by list when it is older or missing; a list that cannot be kept is
 // returned all the same.
-func cachedNames(cache, system string, list func() []string) []string {
-	file := filepath.Join(cache, "names", system)
-	if info, err := os.Stat(file); err == nil && info.Size() > 0 &&
-		time.Since(info.ModTime()) < namesDays*24*time.Hour {
+func cachedNames(root, system string, list func() []string) []string {
+	file := filepath.Join(root, "names", system)
+	if cache.Fresh(file, namesDays) {
 		if data, err := os.ReadFile(file); err == nil {
 			return lines(string(data))
 		}
 	}
 	names := uniqueSorted(list())
-	if len(names) > 0 && writable(filepath.Dir(file)) {
-		part := file + ".part"
-		// Readable by everyone, whatever the umask: other users read it.
-		if os.WriteFile(part, []byte(strings.Join(names, "\n")+"\n"), 0o644) == nil &&
-			os.Chmod(part, 0o644) == nil {
-			os.Rename(part, file)
-		}
+	if len(names) > 0 && cache.Writable(root, filepath.Dir(file), root != cache.Default) {
+		cache.Write(file, []byte(strings.Join(names, "\n")+"\n"))
 	}
 	return names
-}
-
-// writable reports whether this user may write a directory of the cache:
-// only the cache's owner writes to it.
-func writable(dir string) bool {
-	root := filepath.Dir(dir)
-	info, err := os.Stat(root)
-	if err != nil || !ownedByMe(info) {
-		return false
-	}
-	if os.MkdirAll(dir, 0o755) != nil {
-		return false
-	}
-	test, err := os.CreateTemp(dir, ".write")
-	if err != nil {
-		return false
-	}
-	test.Close()
-	os.Remove(test.Name())
-	return true
 }
 
 // Problem is a failure upkg reports itself; Code is the exit code.

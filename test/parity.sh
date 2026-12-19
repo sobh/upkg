@@ -9,6 +9,9 @@
 # Usage:
 #   {{SCRIPT}} [-h|--help]
 #
+# Environment:
+#   PARITY_NETWORK  off to leave out the cases that ask Repology
+#
 # Options:
 #   -h, --help Show this help message
 #
@@ -194,6 +197,26 @@ elif command -v xbps-install >/dev/null 2>&1 || command -v apt-get >/dev/null 2>
 	compare "prune -k, not Arch" "$p" -n prune -k 2
 	compare "autoremove" "$p" -n autoremove
 	compare "group install" "$p" -n group install base
+fi
+
+# Repology, with the network: the system's own packages, the AUR's, and
+# names other systems give, such as fd for Debian's fd-find. The answers are
+# not cached unless the cache is this user's.
+if [ "${PARITY_NETWORK-}" != off ]; then
+	case $system in
+	arch)
+		compare "Repology: the system's package" "" -n install fd
+		compare "Repology: the AUR's package" "" -n install yay-bin
+		compare "Repology: unknown everywhere" "" -n install zzqqxxnone
+		;;
+	debian)
+		compare "Repology: another system's name" "" -n install fd
+		compare "Repology: the system's package" "" -n install ripgrep
+		;;
+	void | fedora)
+		compare "Repology: the system's package" "" -n install ripgrep
+		;;
+	esac
 fi
 
 exit "$failed"

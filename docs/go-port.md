@@ -83,7 +83,7 @@ version gets the same fix when it is cheap:
 4. ✅ The package managers' backends: `install`, `remove`, `update`, `search`,
    `info`, `files`, `owner`, `version`, `prune`, `autoremove`, with parsers
    tested against recorded output.
-5. Repology, rate limited and cached, in the cache's format.
+5. ✅ Repology, rate limited and cached, in the cache's format.
 6. Popularity: the sources, the index, ranks, links, and out-of-date versions.
 7. `catalog update`, `rank`, `sync`, `schedule`, and `clean`.
 8. Packaging: per-architecture builds in the release workflow, `install.sh`, and

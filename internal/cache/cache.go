@@ -1,0 +1,67 @@
+// Package cache holds the rules of upkg's cache: who may write it, and
+// how long an answer stays fresh.
+package cache
+
+import (
+	"os"
+	"path/filepath"
+	"syscall"
+	"time"
+)
+
+// Default is the system-wide cache, owned by the user that syncs the
+// catalog.
+const Default = "/var/cache/upkg"
+
+// Writable reports whether this user may write to a directory of the
+// cache, making it when missing. Only the cache's owner writes to it:
+// others read it, and root never writes to a cache another user owns, so
+// that the owner can still replace every file in it. A cache that does not
+// exist is made only when it was set with UPKG_CACHE.
+func Writable(root, dir string, override bool) bool {
+	info, err := os.Stat(root)
+	switch {
+	case err == nil:
+		stat, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || int(stat.Uid) != os.Getuid() {
+			return false
+		}
+	case !override:
+		return false
+	}
+	if os.MkdirAll(dir, 0o755) != nil {
+		return false
+	}
+	probe, err := os.CreateTemp(dir, ".write")
+	if err != nil {
+		return false
+	}
+	probe.Close()
+	os.Remove(probe.Name())
+	return true
+}
+
+// Fresh reports whether a file is there, not empty, and younger than a
+// number of days.
+func Fresh(file string, days int) bool {
+	info, err := os.Stat(file)
+	return err == nil && info.Size() > 0 &&
+		time.Since(info.ModTime()) < time.Duration(days)*24*time.Hour
+}
+
+// Write writes a file through a temporary one, readable by everyone
+// whatever the umask, so that a reader never sees half of it.
+func Write(file string, data []byte) error {
+	part := file + ".part"
+	if err := os.WriteFile(part, data, 0o644); err != nil {
+		return err
+	}
+	if err := os.Chmod(part, 0o644); err != nil {
+		os.Remove(part)
+		return err
+	}
+	return os.Rename(part, file)
+}
+
+// Dir returns a directory of the cache.
+func Dir(root, name string) string { return filepath.Join(root, name) }
