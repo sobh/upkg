@@ -49,6 +49,10 @@ _upkg() {
 
 	case ${words[0]} in
 	ins* | inf* | s*)
+		if [[ $cur == -* && ${words[0]} == ins* ]]; then
+			mapfile -t COMPREPLY < <(compgen -W "-f" -- "$cur")
+			return
+		fi
 		mapfile -t COMPREPLY < <({
 			upkg -o text catalog ids "$cur"
 			upkg -o text names "$cur"

@@ -14,10 +14,14 @@
 #   {{SCRIPT}} [-h] [-n] COMMAND [ARGUMENT...]
 #
 # Commands:
-#   install PACKAGE...       Install packages
+#   install [-f] PACKAGE...  Install packages; -f reinstalls them, and builds
+#                            AUR packages again, -git ones from their latest
+#                            commit
 #   remove PACKAGE...        Remove packages, and the dependencies they alone
 #                            needed
-#   update                   Sync the package lists and upgrade everything
+#   update                   Sync the package lists and upgrade everything;
+#                            on Arch with yay or paru, the AUR's too, and
+#                            -git packages from their latest commits
 #   search TERM              Search the system's package lists
 #   info PACKAGE...          Describe packages from the package lists
 #   files PACKAGE...         List the files of installed packages
@@ -745,15 +749,27 @@ package_command() {
 	command=$1
 	shift
 	case $system/$command in
-	arch/install) run_root pacman -S --needed "$@" ;;
+	arch/install)
+		if [ "$reinstall" = true ]; then
+			run_root pacman -S "$@"
+		else
+			run_root pacman -S --needed "$@"
+		fi
+		;;
 	arch/remove) run_root pacman -Rsn "$@" ;;
-	arch/update) run_root pacman -Syu ;;
+	arch/update) update_arch ;;
 	arch/search) pacman -Ss "$@" ;;
 	arch/info) pacman -Si "$@" ;;
 	arch/files) pacman -Ql "$@" ;;
 	arch/owner) pacman -Qo "$(owner_path "$1")" ;;
 	arch/version) pacman -Q "$@" ;;
-	void/install) run_root xbps-install -S "$@" ;;
+	void/install)
+		if [ "$reinstall" = true ]; then
+			run_root xbps-install -Sf "$@"
+		else
+			run_root xbps-install -S "$@"
+		fi
+		;;
 	void/remove) run_root xbps-remove -R "$@" ;;
 	void/update) run_root xbps-install -Su ;;
 	void/search) xbps-query -Rs "$@" ;;
@@ -761,7 +777,13 @@ package_command() {
 	void/files) xbps-query -f "$@" ;;
 	void/owner) xbps-query -o "$(owner_path "$1")" ;;
 	void/version) for package; do xbps-query -p pkgver "$package"; done ;;
-	debian/install) run_root apt-get install "$@" ;;
+	debian/install)
+		if [ "$reinstall" = true ]; then
+			run_root apt-get install --reinstall "$@"
+		else
+			run_root apt-get install "$@"
+		fi
+		;;
 	debian/remove) run_root apt-get remove --autoremove "$@" ;;
 	debian/update)
 		run_root apt-get update
@@ -772,7 +794,13 @@ package_command() {
 	debian/files) dpkg -L "$@" ;;
 	debian/owner) dpkg -S "$(owner_path "$1")" ;;
 	debian/version) dpkg-query -W "$@" ;;
-	fedora/install) run_root dnf install "$@" ;;
+	fedora/install)
+		if [ "$reinstall" = true ]; then
+			reinstall_fedora "$@"
+		else
+			run_root dnf install "$@"
+		fi
+		;;
 	fedora/remove) run_root dnf remove "$@" ;;
 	fedora/update) run_root dnf upgrade --refresh ;;
 	fedora/search) dnf search "$@" ;;
@@ -780,7 +808,13 @@ package_command() {
 	fedora/files) rpm -ql "$@" ;;
 	fedora/owner) rpm -qf "$(owner_path "$1")" ;;
 	fedora/version) rpm -q "$@" ;;
-	openbsd/install) run_root pkg_add "$@" ;;
+	openbsd/install)
+		if [ "$reinstall" = true ]; then
+			run_root pkg_add -r -D installed "$@"
+		else
+			run_root pkg_add "$@"
+		fi
+		;;
 	openbsd/remove) run_root pkg_delete -a "$@" ;;
 	openbsd/update) run_root pkg_add -u ;;
 	openbsd/search) pkg_info -Q "$@" ;;
@@ -789,6 +823,37 @@ package_command() {
 	openbsd/owner) pkg_info -E "$(owner_path "$1")" ;;
 	openbsd/version) pkg_info -I "$@" ;;
 	esac
+}
+
+# Update Arch: with yay or paru when one is there, so that AUR packages
+# update too, and with --devel, -git packages from their latest commits;
+# else with pacman. The helpers ask for root themselves.
+update_arch() {
+	helper=$(aur_helper)
+	if [ -n "$helper" ] && command -v "$helper" >/dev/null 2>&1; then
+		run "$helper" -Syu --devel
+	else
+		run_root pacman -Syu
+	fi
+}
+
+# Reinstall on Fedora: dnf reinstall takes only installed packages, so the
+# others are installed.
+# $@: packages
+reinstall_fedora() {
+	installed=""
+	missing=""
+	for package; do
+		if rpm -q "$package" >/dev/null 2>&1; then
+			installed="$installed $package"
+		else
+			missing="$missing $package"
+		fi
+	done
+	# shellcheck disable=SC2086 # split intended: one package per word
+	if [ -n "$installed" ]; then run_root dnf reinstall $installed; fi
+	# shellcheck disable=SC2086 # split intended: one package per word
+	if [ -n "$missing" ]; then run_root dnf install $missing; fi
 }
 
 # -------- Queries ---------------------
@@ -1430,8 +1495,15 @@ install_names() {
 		error "The AUR helper '$helper' is not installed."
 		exit 2
 	fi
-	# shellcheck disable=SC2086 # split intended: one package per word
-	run "$helper" -S --needed $2
+	# Reinstalling builds again, from fresh build files: for a -git package,
+	# from its latest commit.
+	if [ "$reinstall" = true ]; then
+		# shellcheck disable=SC2086 # split intended: one package per word
+		run "$helper" -S --rebuild --redownload $2
+	else
+		# shellcheck disable=SC2086 # split intended: one package per word
+		run "$helper" -S --needed $2
+	fi
 }
 
 # Run a package command on packages: catalog ids become this system's names;
@@ -3037,6 +3109,7 @@ load_config "$SYSTEM_CONFIG"
 DEBIAN_REPOLOGY=${UPKG_DEBIAN_REPOLOGY:-debian_13}
 FEDORA_REPOLOGY=${UPKG_FEDORA_REPOLOGY:-fedora_45}
 dry_run=false
+reinstall=false
 output_option=""
 while getopts ':hno:V' opt; do
 	case $opt in
@@ -3091,6 +3164,19 @@ esac
 
 case $command in
 install | remove | info | files | version)
+	if [ "$command" = install ]; then
+		OPTIND=1
+		while getopts ':f' opt; do
+			case $opt in
+			f) reinstall=true ;;
+			*)
+				error "Unknown option: -$OPTARG"
+				exit 1
+				;;
+			esac
+		done
+		shift "$((OPTIND - 1))"
+	fi
 	if [ "$#" -eq 0 ]; then
 		error "$command needs at least one package."
 		exit 1

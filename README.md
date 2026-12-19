@@ -64,18 +64,19 @@ packages of every system, so you can use the short names you know:
 `upkg install fd` runs `pacman -S fd` on Arch and `apt-get install fd-find` on
 Debian. A name Repology does not know is passed on as it is.
 
-| Command                 | Arch                  | Void               | Debian                        | Fedora                  | OpenBSD           |
-| ----------------------- | --------------------- | ------------------ | ----------------------------- | ----------------------- | ----------------- |
-| `upkg install PACKAGE…` | `pacman -S --needed`  | `xbps-install -S`  | `apt-get install`             | `dnf install`           | `pkg_add`         |
-| `upkg remove PACKAGE…`  | `pacman -Rsn`         | `xbps-remove -R`   | `apt-get remove --autoremove` | `dnf remove`            | `pkg_delete -a`   |
-| `upkg update`           | `pacman -Syu`         | `xbps-install -Su` | `apt-get update`, `upgrade`   | `dnf upgrade --refresh` | `pkg_add -u`      |
-| `upkg search TERM`      | `pacman -Ss`          | `xbps-query -Rs`   | `apt-cache search`            | `dnf search`            | `pkg_info -Q`     |
-| `upkg info PACKAGE…`    | `pacman -Si`          | `xbps-query -R`    | `apt-cache show`              | `dnf info`              | `pkg_info`        |
-| `upkg files PACKAGE…`   | `pacman -Ql`          | `xbps-query -f`    | `dpkg -L`                     | `rpm -ql`               | `pkg_info -L`     |
-| `upkg owner FILE`       | `pacman -Qo`          | `xbps-query -o`    | `dpkg -S`                     | `rpm -qf`               | `pkg_info -E`     |
-| `upkg version PACKAGE…` | `pacman -Q`           | `xbps-query -p`    | `dpkg-query -W`               | `rpm -q`                | `pkg_info -I`     |
-| `upkg prune`            | `paccache -rk3`       | `xbps-remove -O`   | `apt-get autoclean`           | `dnf clean packages`    | `PKG_CACHE` files |
-| `upkg autoremove`       | `pacman -Rns` orphans | `xbps-remove -o`   | `apt-get autoremove`          | `dnf autoremove`        | `pkg_delete -a`   |
+| Command                 | Arch                  | Void               | Debian                        | Fedora                  | OpenBSD                   |
+| ----------------------- | --------------------- | ------------------ | ----------------------------- | ----------------------- | ------------------------- |
+| `upkg install PACKAGE…` | `pacman -S --needed`  | `xbps-install -S`  | `apt-get install`             | `dnf install`           | `pkg_add`                 |
+| `upkg install -f PKG…`  | `pacman -S`           | `xbps-install -Sf` | `apt-get install --reinstall` | `dnf reinstall`         | `pkg_add -r -D installed` |
+| `upkg remove PACKAGE…`  | `pacman -Rsn`         | `xbps-remove -R`   | `apt-get remove --autoremove` | `dnf remove`            | `pkg_delete -a`           |
+| `upkg update`           | `yay -Syu --devel`    | `xbps-install -Su` | `apt-get update`, `upgrade`   | `dnf upgrade --refresh` | `pkg_add -u`              |
+| `upkg search TERM`      | `pacman -Ss`          | `xbps-query -Rs`   | `apt-cache search`            | `dnf search`            | `pkg_info -Q`             |
+| `upkg info PACKAGE…`    | `pacman -Si`          | `xbps-query -R`    | `apt-cache show`              | `dnf info`              | `pkg_info`                |
+| `upkg files PACKAGE…`   | `pacman -Ql`          | `xbps-query -f`    | `dpkg -L`                     | `rpm -ql`               | `pkg_info -L`             |
+| `upkg owner FILE`       | `pacman -Qo`          | `xbps-query -o`    | `dpkg -S`                     | `rpm -qf`               | `pkg_info -E`             |
+| `upkg version PACKAGE…` | `pacman -Q`           | `xbps-query -p`    | `dpkg-query -W`               | `rpm -q`                | `pkg_info -I`             |
+| `upkg prune`            | `paccache -rk3`       | `xbps-remove -O`   | `apt-get autoclean`           | `dnf clean packages`    | `PKG_CACHE` files         |
+| `upkg autoremove`       | `pacman -Rns` orphans | `xbps-remove -o`   | `apt-get autoremove`          | `dnf autoremove`        | `pkg_delete -a`           |
 
 `upkg prune` removes outdated downloaded packages; `-a` removes all of them. On
 Arch it uses `paccache` from `pacman-contrib`, falling back to `pacman -Sc`, and
@@ -85,9 +86,12 @@ only those of uninstalled packages. On OpenBSD, packages are kept only in
 dependencies that nothing needs any more; on Arch, those `pacman -Qdtq` lists.
 
 On Arch, catalog ids with only an AUR name are installed with yay or paru,
-whichever is installed, yay first; set `UPKG_AUR_HELPER` to pick one. Commands
-that change the system run through `doas` or `sudo`, unless you are root, and
-`-n` prints them without running them:
+whichever is installed, yay first; set `UPKG_AUR_HELPER` to pick one. The helper
+also runs `upkg update`, as `-Syu --devel`, so that AUR packages upgrade too,
+and `-git` ones when their repository has new commits; without one,
+`pacman -Syu`. `upkg install -f` reinstalls, and builds AUR packages again from
+fresh build files. Commands that change the system run through `doas` or `sudo`,
+unless you are root, and `-n` prints them without running them:
 
 ```sh
 upkg -n install neovim

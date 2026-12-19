@@ -66,8 +66,14 @@ or
 .Xr sudo 8 ,
 unless run as root.
 .Bl -tag -width Ds
-.It Cm install Ar package ...
+.It Cm install Oo Fl f Oc Ar package ...
 Install packages.
+With
+.Fl f ,
+reinstall them, and build AUR packages again from fresh build files, so that
+a
+.Ql -git
+package builds from its latest commit.
 On Arch Linux, packages with only an AUR name are installed with
 .Xr yay 8
 or
@@ -79,6 +85,14 @@ names.
 Remove packages, and the dependencies they alone needed.
 .It Cm update
 Sync the package lists and upgrade every package.
+On Arch Linux with
+.Xr yay 8
+or
+.Xr paru 8 ,
+the helper does it, so that AUR packages upgrade too, with
+.Fl -devel :
+.Ql -git
+packages upgrade when their repository has new commits.
 .It Cm search Ar term
 Search the system's package lists.
 .It Cm info Ar package ...

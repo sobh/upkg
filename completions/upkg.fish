@@ -72,6 +72,7 @@ complete -c upkg -n $top -a help -d 'Show the help'
 # Packages: installable for install, info, and search; installed for remove,
 # files, and version.
 complete -c upkg -n '__upkg_word 1 install info search' -a '(__upkg_packages)'
+complete -c upkg -n '__upkg_word 1 install' -s f -d 'Reinstall, and build AUR packages again'
 complete -c upkg -n '__upkg_word 1 remove files version' -a '(__upkg_packages -i)'
 complete -c upkg -n '__upkg_word 1 owner' -F -a '(__fish_complete_command)'
 complete -c upkg -n '__upkg_word 1 names' -s i -d 'Installed packages only'

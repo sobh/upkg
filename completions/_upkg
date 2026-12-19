@@ -91,7 +91,12 @@ _upkg() {
 	argument)
 		curcontext="${curcontext%:*:*}:upkg-$words[1]:"
 		case $words[1] in
-		ins* | inf* | s*)
+		ins*)
+			_arguments \
+				'-f[reinstall, and build AUR packages again]' \
+				'*:package:{_upkg_packages available}' && ret=0
+			;;
+		inf* | s*)
 			_upkg_packages available && ret=0
 			;;
 		r* | f* | v*)
