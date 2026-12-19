@@ -110,66 +110,111 @@ upkg -n install neovim
 The query commands print the same fields on every system, parsed from the
 package manager's output:
 
-| Command   | Fields                                                                                                                                                                             |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `search`  | name, version, repository, installed, description, votes, popularity, and from the catalog stars                                                                                   |
-| `info`    | name, version, repository, size, license, url, depends, description, from the catalog source, language, loc, category, then votes, popularity, and from the catalog stars and rank |
-| `version` | name, version                                                                                                                                                                      |
-| `files`   | package, path                                                                                                                                                                      |
-| `owner`   | path, package, version                                                                                                                                                             |
+| Command   | Fields                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search`  | name, version, repository, installed, description, then the popularity fields                                                                     |
+| `info`    | name, version, repository, size, license, url, depends, description, from the catalog source, language, loc, category, then the popularity fields |
+| `version` | name, version, outdated                                                                                                                           |
+| `files`   | package, path                                                                                                                                     |
+| `owner`   | path, package, version                                                                                                                            |
 
 So do upkg's own: `names` (name), `group` (group, packages), `group list` (id,
 package), `catalog search` (id, description), `catalog ids` (id, and with `-d`
-description), and `catalog show` (every field; in human, the id, name, category,
-this system's package, and description). A system that lacks a field leaves it
-empty, such as Debian's search versions; sizes are in MiB. In `info`,
+description), and `catalog show` (every field). A system that lacks a field
+leaves it empty, such as Debian's search versions; sizes are in MiB. In `info`,
 `repository` is the system's package repository, such as Arch's `extra`, and
 `source` the project's code repository, from the catalog.
 
-On Arch, `search` puts the package named the term first, then the repositories'
-packages and the AUR's, each most popular first. `votes` and `popularity` come
-from the system where it has them. On Arch, AUR packages have the AUR's votes
-and popularity score, such as `2.56`, and the repositories' packages pkgstats'
-share of systems that have them installed, such as `79.79%`. On Debian,
-`catalog sync` keeps popcon's table: votes are the systems that use a package
-regularly, popularity the share that have it installed. `stars` are the
-project's stars on its git host, from the catalog. Human output shows votes and
-stars in thousands, such as `5.2k`.
+### 📈 Popularity
+
+`search` and `info` end with the popularity fields, the same on every system:
+
+| Field                         | Meaning                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| `arch_installs`               | Share of Arch systems with the package installed, from [pkgstats](https://pkgstats.archlinux.de/) |
+| `debian_installs`             | Share of Debian systems with it installed, from [popcon](https://popcon.debian.org/)              |
+| `aur_votes`, `aur_popularity` | The AUR's votes and popularity score                                                              |
+| `stars`                       | Stars on the project's git host, from the catalog                                                 |
+| `rank`                        | 0 to 100, combining them: see below                                                               |
+| `rank_per_loc`                | The rank per 10,000 lines of code, for catalog packages: popularity for the code's size           |
+| `outdated`                    | Why the version is out of date: `update`, `flagged`, `upstream`; see below                        |
+
+`catalog sync` downloads pkgstats', popcon's, and the AUR's tables weekly, about
+18 MB, and indexes every package this system can install, so the figures are
+there on Void, Fedora, and OpenBSD too. A package is found in them by the
+catalog's names for it, else by its own name, as `ripgrep` is `ripgrep`
+everywhere, with Debian's `python3-` for Arch's `python-`.
+
+The rank grows 20 for each tenfold share of systems with the package installed:
+100 for all of them, 80 for a tenth, 60 for a hundredth, down to 0 for a hundred
+thousandth. It averages Arch's and Debian's shares; an AUR package without
+either takes its AUR popularity on the same scale. `upkg catalog rank` writes it
+into the catalog the same way, so packages known only by the catalog's names
+have it too.
+
+A version is out of date, and red in human output, for any of these:
+
+- `update`: a newer version is installable, from `pacman -Qu` and, for AUR
+  packages, the AUR's versions; `xbps-install -un`; `apt list --upgradable`; or
+  `dnf list --upgrades`.
+- `flagged`: flagged out of date on the AUR.
+- `upstream`: behind the project's newest release, from Repology, for catalog
+  packages.
+
+On every system, `search` lists the package named the term first, then the
+highest ranked; `-i` lists only installed packages.
+
+### 🎨 Human output
 
 `-o` picks the format, or `UPKG_OUTPUT`; by default human on a terminal and text
 when piped:
 
-| Format  | Looks                                                                                                                                                                          |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `human` | A bordered table with a bold header, aligned columns, and every other row shaded, wrapped to fit the terminal, names linked to their websites; `info` prints a box per package |
-| `text`  | Tab-separated fields, one record per line, no header or colors: for `cut`, `awk`, and `while read`                                                                             |
-| `json`  | An array of objects named by the fields; needs `jq`                                                                                                                            |
+| Format  | Looks                                                                                                                                                                        |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `human` | A bordered table with a bold header, aligned columns, and every other row shaded, wrapped to fit the terminal, with links; `info` prints a box per package, with every field |
+| `text`  | Tab-separated fields, one record per line, no header or colors: for `cut`, `awk`, and `while read`                                                                           |
+| `json`  | An array of objects named by the fields; needs `jq`                                                                                                                          |
 
 ```sh
-upkg search ripgrep                   # a table
-upkg version bash | cut -f2           # 5.3.20-1
+upkg search ripgrep                       # a table
+upkg search -i zsh                        # installed packages only
+upkg -c name,rank,stars search neovim     # chosen columns
+upkg version bash | cut -f2               # 5.3.20-1
 upkg -o json info ripgrep | jq -r '.[].url'
 ```
 
-In human output each kind of field has its color: names in bold green, versions
-in magenta, repositories in blue, sizes, paths, counts, and lines of code in
-cyan, licenses, languages, and system package names in yellow, urls and sources
-underlined, dependencies dimmed, and `installed` green for yes, dimmed for no.
-`UPKG_COLORS` changes or adds colors as `field=SGR` pairs, such as
-`UPKG_COLORS='name=1;36:version=33'`; `UPKG_TABLE` picks the tables' style:
-`box`, with borders (the default), or `plain`; `UPKG_HEADER` sets the headers'
-SGR code (default `1;34`, bold and blue, in a box; `1;4;34`, also underlined, in
-a plain table); `UPKG_ZEBRA` sets the shaded rows' SGR code (default `48;5;236`;
-empty for none); `NO_COLOR` turns colors off.
+Human listings show a few columns: `search` the name, version, repository,
+installed, rank, and description; `catalog show` the id, name, category, this
+system's package, rank, and description. `-c` picks others, in its order,
+separated by commas, for any command and format; `UPKG_SEARCH_COLUMNS` and
+`UPKG_SHOW_COLUMNS` set the human defaults, in the environment or a config file.
+Text and json keep every field without `-c`. Headers name `repository` `REPO`
+and `installed` `INS`; `UPKG_LABELS` changes or adds labels as `field=LABEL`
+pairs, such as `UPKG_LABELS='repository=REPOSITORY'`.
 
-Human output shows lines of code in thousands or millions, such as `56.9k`; text
-and json keep the exact count.
+Each kind of field has its color: names in bold magenta, versions in cyan, red
+when out of date, repositories in blue, sizes, paths, counts, and lines of code
+in cyan, licenses, languages, stars, votes, and system package names in yellow,
+ranks in green, urls and sources underlined, dependencies dimmed, and
+`installed` green for yes, dimmed for no. `UPKG_COLORS` changes or adds colors
+as `field=SGR` pairs, such as `UPKG_COLORS='name=1;36:version=33'`; `UPKG_TABLE`
+picks the tables' style: `box`, with borders (the default), or `plain`;
+`UPKG_HEADER` sets the headers' SGR code (default `1;34`, bold and blue, in a
+box; `1;4;34`, also underlined, in a plain table); `UPKG_ZEBRA` sets the shaded
+rows' SGR code (default `48;5;236`; empty for none); `NO_COLOR` turns colors
+off.
 
-Tables fit the terminal: the last column, usually the description, wraps between
-words down to 20 characters, then the widest column gives way. Names link to
-their websites, else their source repositories, from the catalog, as terminal
-hyperlinks (OSC 8) that most terminals open on Ctrl+click; `UPKG_LINKS=off`
-turns them off, and `auto`, the default, leaves them out on the Linux console.
+Human output shows lines of code, stars, and votes in thousands or millions,
+such as `56.9k`, and `-git` versions without their commit, such as
+`0.10.10.462-1`; text and json keep the exact values.
+
+Tables fit the terminal: the description wraps between words down to 20
+characters, then the widest column gives way. Links are terminal hyperlinks (OSC
+8) that most terminals open on Ctrl+click: names to their websites, else their
+source repositories, versions to their source repositories, and repositories to
+the package's page, such as `archlinux.org/packages/extra/x86_64/acme/` or the
+AUR's. `UPKG_LINKS=off` turns them off, and `auto`, the default, leaves them out
+on the Linux console.
 
 Commands that change the system, `install`, `remove`, `update`, `prune`, and
 `autoremove`, show the package manager's own output and prompts.
@@ -249,7 +294,7 @@ upkg install foo
 | `upkg catalog ids [PREFIX]`       | Prints every id, or those starting with PREFIX                            |
 | `upkg catalog check`              | Checks for bad ids, unknown or repeated fields, malformed lines           |
 | `upkg catalog update [DIRECTORY]` | Fills the details from this system; see below                             |
-| `upkg catalog rank [DIRECTORY]`   | Ranks the packages by popularity across systems; see below                |
+| `upkg catalog rank [DIRECTORY]`   | Ranks the packages by their installs across systems; see below            |
 | `upkg catalog sync [-f] [-l]`     | Downloads the latest catalog and refreshes it from this system; see below |
 | `upkg catalog schedule [on\|off]` | Turns the daily sync on or off, or prints its state                       |
 | `upkg catalog clean [-a]`         | Removes expired Repology answers from the cache; `-a` all of them         |
@@ -373,24 +418,12 @@ files, never runs them, and names unknown settings.
 
 ### 🏆 Rank
 
-`upkg catalog rank` ranks the catalog's packages from 0 to 100 by popularity
-across systems, into their `rank` fields. Each signal places a package among the
-packages that have it, as a percentile, and the rank is the average of a
-package's percentiles, so packages with fewer signals are ranked by those they
-have:
-
-| Signal              | Source                                               |
-| ------------------- | ---------------------------------------------------- |
-| Arch installs       | [pkgstats](https://pkgstats.archlinux.de/)           |
-| Debian installs     | [popcon](https://popcon.debian.org/)                 |
-| AUR popularity      | The AUR's API                                        |
-| Developer interest  | Stars on GitHub, Codeberg, or GitLab                 |
-| Breadth             | How many kinds of systems package it, from Repology  |
-
-The weekly refresh runs it, and `catalog sync` brings the ranks to every system,
-so `search`, `info`, and `catalog show` show them on Void, Fedora, and OpenBSD
-too. A rank compares a package with the rest of the catalog: 90 is more popular
-than nine in ten of its packages.
+`upkg catalog rank` writes each catalog package's `rank`, from 0 to 100, from
+its share of Arch's and Debian's systems that have it installed, as the
+popularity index does (see [Popularity](#-popularity)): it downloads pkgstats',
+popcon's, and the AUR's tables, and takes the package's Arch, Debian, and AUR
+names from the catalog. The weekly refresh runs it, and `catalog sync` brings
+the ranks to every system, so `catalog show` has them there too.
 
 ### 🤖 Weekly refresh
 

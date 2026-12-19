@@ -11,7 +11,7 @@
 #   (https://repology.org), which tracks the packages of every system.
 #
 # Usage:
-#   {{SCRIPT}} [-h] [-n] COMMAND [ARGUMENT...]
+#   {{SCRIPT}} [-h] [-n] [-o FORMAT] [-c COLUMNS] COMMAND [ARGUMENT...]
 #
 # Commands:
 #   install [-f] PACKAGE...  Install packages; -f reinstalls them, and builds
@@ -22,8 +22,9 @@
 #   update                   Sync the package lists and upgrade everything;
 #                            on Arch with yay or paru, the AUR's too, and
 #                            -git packages from their latest commits
-#   search TERM              Search the system's package lists, and on Arch
-#                            the AUR's
+#   search [-i] TERM         Search the system's package lists, and on Arch
+#                            the AUR's: the package named TERM first, then
+#                            the highest ranked; -i: installed ones only
 #   info PACKAGE...          Describe packages from the package lists, and on
 #                            Arch the AUR's
 #   files PACKAGE...         List the files of installed packages
@@ -61,8 +62,7 @@
 #                            system; see upkg(1)
 #   catalog rank [DIRECTORY]
 #                            Rank the package files from 0 to 100 by their
-#                            popularity on Arch, Debian, the AUR, their git
-#                            host, and Repology; see upkg(1)
+#                            installs on Arch and Debian; see upkg(1)
 #   catalog sync [-f] [-l] [-v] [-j JOBS]
 #                            Download the latest catalog into the system's
 #                            cache, refresh it from this system's package
@@ -89,6 +89,9 @@
 #   -h  Show this help message
 #   -n  Dry run: print the commands that change the system, without running
 #       them
+#   -c COLUMNS
+#       Print these columns, in this order, separated by commas, such as
+#       name,version,rank
 #   -o FORMAT
 #       Output format: human (aligned, colored tables), text (tab-separated
 #       fields, one record per line, no header), or json (needs jq)
@@ -96,13 +99,18 @@
 #
 # Output:
 #   The query commands print the same fields on every system: search (name,
-#   version, repository, installed, description, votes, popularity, stars),
+#   version, repository, installed, description, and the popularity fields),
 #   info (name, version, repository, size, license, url, depends,
-#   description, source, language, loc, category, votes, popularity, stars),
-#   version (name, version), files (package, path), owner (path, package,
-#   version), and upkg's own commands. The format is human on a terminal and
-#   text otherwise, unless -o or UPKG_OUTPUT picks one; NO_COLOR turns colors
-#   off.
+#   description, source, language, loc, category, and the popularity
+#   fields), version (name, version, outdated), files (package, path), owner
+#   (path, package, version), and upkg's own commands. The popularity fields:
+#   arch_installs and debian_installs (shares of systems with the package
+#   installed, from pkgstats and popcon), aur_votes, aur_popularity, stars,
+#   rank (0 to 100, from the installs), rank_per_loc (per 10,000 lines), and
+#   outdated (update, flagged, or upstream; red in human output). The format
+#   is human on a terminal and text otherwise, unless -o or UPKG_OUTPUT picks
+#   one; NO_COLOR turns colors off. Human listings show a few columns; -c
+#   picks others, for any format.
 #   Commands that change the system show the package manager's own output.
 #
 # Files:
@@ -133,6 +141,13 @@
 #                 (default: box)
 #   UPKG_LINKS    Names in human tables link to their websites: on, off, or
 #                 auto, on except on the Linux console (default: auto)
+#   UPKG_LABELS   Header labels in human tables, as field=LABEL pairs, such
+#                 as "repository=REPOSITORY"; added to the defaults,
+#                 repository=REPO and installed=INS
+#   UPKG_SEARCH_COLUMNS, UPKG_SHOW_COLUMNS
+#                 The columns of search and catalog show in human output
+#                 (default: name version repository installed rank
+#                 description; id name category SYSTEM rank description)
 #   UPKG_HEADER   SGR code of table headers in human output (default: 1;34,
 #                 bold and blue, in a box; else 1;4;34, also underlined)
 #   UPKG_REPOLOGY Set to "off" to never ask Repology
@@ -185,11 +200,12 @@ NAMES_DAYS=1
 # jq filter: of a project's packages, those of the repositories upkg can use,
 # with only the fields it reads.
 TRIM_JQ='[.[] | select(.repo | test("^(arch|aur|openbsd)$|^(void|debian|ubuntu|fedora)_"))
-	| {repo, srcname, binname, binnames} | with_entries(select(.value != null))]'
+	| {repo, srcname, binname, binnames, status} | with_entries(select(.value != null))]'
 FEDORA_REPOLOGY=${UPKG_FEDORA_REPOLOGY:-fedora_45}
 # The settings a config file may hold, and the system-wide config file.
 CONFIG_KEYS="UPKG_CATALOG UPKG_AUR_HELPER UPKG_GROUPS UPKG_OUTPUT UPKG_COLORS
-UPKG_TABLE UPKG_HEADER UPKG_ZEBRA UPKG_LINKS UPKG_REPOLOGY UPKG_REPOLOGY_REPO
+UPKG_TABLE UPKG_HEADER UPKG_ZEBRA UPKG_LINKS UPKG_LABELS UPKG_SEARCH_COLUMNS
+UPKG_SHOW_COLUMNS UPKG_REPOLOGY UPKG_REPOLOGY_REPO
 UPKG_DEBIAN_REPOLOGY UPKG_FEDORA_REPOLOGY UPKG_SYSTEM UPKG_CACHE UPKG_SYNC_URL
 NO_COLOR"
 SYSTEM_CONFIG=/etc/upkg/config
@@ -199,8 +215,11 @@ DEFAULT_CACHE=/var/cache/upkg
 SYNC_USER=_upkg
 SYNC_URL=https://codeload.github.com/sobh/upkg/tar.gz/refs/heads/main
 SYNC_TIMER=upkg-sync.timer
-# The most repository packages that search asks pkgstats about one by one.
-PKGSTATS_MORE=30
+# The popularity sources, which catalog sync downloads at most every
+# POPULARITY_DAYS: Arch's installs, Debian's, and the AUR's packages.
+PKGSTATS_URL=https://pkgstats.archlinux.de/api/packages
+AUR_META_URL=https://aur.archlinux.org/packages-meta-v1.json.gz
+POPULARITY_DAYS=7
 # Debian's popularity contest: installs and regular users of each package.
 POPCON_URL=https://popcon.debian.org/by_inst.gz
 # Minutes after which a sync's lock counts as left behind.
@@ -349,11 +368,12 @@ setup_colors() {
 		[ -n "$zebra" ] && C_ZEBRA="${esc}[${zebra}m"
 		# Each field's color, as field=SGR pairs; UPKG_COLORS adds to them
 		# or changes them, in the same form: name=1;32:version=35.
-		C_FIELDS="name=1;32:id=1;32:package=1;32:group=1;32:version=35"
+		C_FIELDS="name=1;35:id=1;35:package=1;35:group=1;35:version=36"
 		C_FIELDS="$C_FIELDS:repository=34:size=36:path=36:packages=36"
 		C_FIELDS="$C_FIELDS:license=33:url=4;34:source=4;34:language=33:loc=36"
-		C_FIELDS="$C_FIELDS:depends=2:category=35:votes=33:popularity=32:stars=33"
-		C_FIELDS="$C_FIELDS:rank=1;32"
+		C_FIELDS="$C_FIELDS:depends=2:category=35:aur_votes=33:aur_popularity=32"
+		C_FIELDS="$C_FIELDS:arch_installs=32:debian_installs=32:stars=33"
+		C_FIELDS="$C_FIELDS:rank=1;32:rank_per_loc=32"
 		C_FIELDS="$C_FIELDS:arch=33:aur=33:void=33:debian=33:fedora=33:openbsd=33"
 		C_FIELDS="$C_FIELDS:installed=32:${UPKG_COLORS-}"
 	fi
@@ -418,6 +438,78 @@ terminal_width() {
 # header; json prints an array of objects.
 # $1: table or details
 render() {
+	if [ "$output_format" = human ]; then
+		mark_outdated
+	else
+		cat
+	fi | if [ -n "${shown_columns-}" ]; then
+		select_columns "$shown_columns"
+	else
+		cat
+	fi | render_selected "${1-}"
+}
+
+# Copy the outdated field into a hidden _outdated column, which colors the
+# version red whichever columns are shown.
+mark_outdated() {
+	awk -F'\t' -v OFS='\t' '
+		NR == 1 {
+			for (i = 1; i <= NF; i++) if ($i == "outdated") column = i
+			print column ? $0 OFS "_outdated" : $0
+			next
+		}
+		{ print column ? $0 OFS $column : $0 }
+	'
+}
+
+# Print the columns -c, UPKG_*_COLUMNS, or the default name: for human
+# output, -c, the setting, or the default; else -c alone, so that text and
+# json keep every field.
+# $1: the setting's value; $2: the default
+columns_for() {
+	if [ -n "$columns_option" ]; then
+		printf '%s\n' "$columns_option"
+	elif [ "$output_format" = human ]; then
+		printf '%s\n' "${1:-$2}"
+	fi
+}
+
+# Keep only the named columns, in their order; name the unknown ones.
+# stdin: records with the fields' names first; $1: names, separated by
+# commas or spaces
+select_columns() {
+	awk -F'\t' -v OFS='\t' -v wanted="$1" '
+		NR == 1 {
+			for (i = 1; i <= NF; i++) col[$i] = i
+			count = split(wanted, name, /[, ]+/)
+			for (i = 1; i <= count; i++) {
+				if (name[i] == "") continue
+				if (name[i] in col) pick[++picked] = col[name[i]]
+				else unknown = unknown " " name[i]
+			}
+			if (unknown != "") {
+				available = $1
+				for (i = 2; i <= NF; i++) available = available ", " $i
+				printf "upkg: error: No such column:%s; the columns: %s\n",
+					unknown, available >"/dev/stderr"
+			}
+			# Without any known column, all of them; hidden ones always.
+			if (!picked) for (i = 1; i <= NF; i++) pick[++picked] = i
+			else
+				for (i = 1; i <= NF; i++)
+					if (substr($i, 1, 1) == "_") pick[++picked] = i
+		}
+		{
+			line = $pick[1]
+			for (i = 2; i <= picked; i++) line = line OFS $pick[i]
+			print line
+		}
+	'
+}
+
+# Print records in the output format, after any column selection.
+# $1: table or details
+render_selected() {
 	case $output_format in
 	text) tail -n +2 ;;
 	json)
@@ -429,7 +521,7 @@ render() {
 		;;
 	human)
 		if [ "${1-}" = details ]; then
-			render_details
+			add_links | render_details
 		else
 			add_links | render_table
 		fi
@@ -457,9 +549,15 @@ function paint(field, value, text,   code) {
 	return esc "[" code "m" text esc "[22;24;39m"
 }
 # A value as people read it: lines of code, stars, and votes in thousands
-# or millions, such as 56.9k for 56854; other values as they are.
+# or millions, such as 56.9k for 56854; versions without a -git commit;
+# other values as they are.
 function readable(field, value) {
-	if ((field != "loc" && field != "stars" && field != "votes") ||
+	# A -git version without its commit, such as 0.10.10.462-1.
+	if (field == "version") {
+		gsub(/\.g[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]+/, "", value)
+		return value
+	}
+	if ((field != "loc" && field != "stars" && field != "aur_votes") ||
 		value !~ /^[0-9]+$/) return value
 	# The limits are where rounding reaches the next unit.
 	if (value >= 999500) return sprintf("%.1fM", value / 1000000)
@@ -507,7 +605,8 @@ render_table() {
 	awk -F'\t' -v width="$(terminal_width)" -v head="$C_HEAD" \
 		-v zebra="$C_ZEBRA" -v reset="$C_RESET" -v colors="$C_FIELDS" \
 		-v box="$([ "$table_style" = box ] && echo yes)" -v lines="$(box_lines)" \
-		-v esc="$esc" -v links="$C_LINKS" "$RENDER_AWK"'
+		-v esc="$esc" -v links="$C_LINKS" \
+		-v labels="repository=REPO:installed=INS:${UPKG_LABELS-}" "$RENDER_AWK"'
 		function rule(left, middle, right,   i, text) {
 			text = left
 			for (i = 1; i <= n; i++) {
@@ -521,12 +620,26 @@ render_table() {
 			split(lines, l, " ")
 			line_h = l[10]
 			line_v = l[11]
+			# Header labels, as field=LABEL pairs.
+			pairs = split(labels, pair, ":")
+			for (i = 1; i <= pairs; i++)
+				if (split(pair[i], part, "=") == 2) label[part[1]] = part[2]
 		}
-		# A last column named _url holds the links, not shown.
+		# The last columns, named _url, _src, and _pkg, hold the links of the
+		# name, the version, and the repository, not shown.
 		NR == 1 {
 			n = NF
-			if ($NF == "_url") url_column = n--
-			for (i = 1; i <= NF; i++) name[i] = $i
+			while (n > 0 && substr($n, 1, 1) == "_") {
+				if ($n == "_url") url_column = n
+				if ($n == "_src") src_column = n
+				if ($n == "_pkg") pkg_column = n
+				if ($n == "_outdated") outdated_column = n
+				n--
+			}
+			for (i = 1; i <= NF; i++) {
+				name[i] = $i
+				$i = toupper(($i in label) ? label[$i] : $i)
+			}
 		}
 		{
 			for (i = 1; i <= NF; i++)
@@ -538,11 +651,11 @@ render_table() {
 		END {
 			if (rows < 2) exit
 			for (i = 1; i <= n; i++) {
-				field[i] = cell[1, i]
+				field[i] = name[i]
 				if (!key && (field[i] == "name" || field[i] == "id" ||
 					field[i] == "package")) key = i
 				# No column narrower than its header.
-				least[i] = length(field[i])
+				least[i] = length(cell[1, i])
 			}
 			# The widths with their gaps or borders; when they are too wide
 			# for the terminal, take from the description, else the last
@@ -592,13 +705,25 @@ render_table() {
 						if (r > 1 && v != "") {
 							text = paint(field[i], cell[r, i], v)
 							if (i == key && url_column) text = link(cell[r, url_column], text)
+							# An out-of-date version in red.
+							if (field[i] == "version" && outdated_column &&
+								cell[r, outdated_column] != "" && colors != "")
+								text = esc "[31m" v esc "[39m"
+							if (field[i] == "version" && src_column)
+								text = link(cell[r, src_column], text)
+							if (field[i] == "repository" && pkg_column)
+								text = link(cell[r, pkg_column], text)
 						}
 						if (box || i < n || shaded || (r == 1 && head != ""))
 							text = text repeat(" ", w[i] - length(v))
+						# In a box, the header style goes on each cell, so that the
+						# borders between them keep their own color.
+						if (box && r == 1 && head != "") text = head text reset
 						if (box) line = line " " text " " (i < n ? line_v : "")
 						else line = line text (i < n ? "  " : "")
 					}
-					if (box) print line_v style line reset line_v
+					if (box && r == 1) print line_v line line_v
+					else if (box) print line_v style line reset line_v
 					else if (style != "") print style line reset
 					else print line
 				}
@@ -609,42 +734,92 @@ render_table() {
 	'
 }
 
-# In human output, add a _url column: each row's website, else its source
-# repository, from the catalog, found by the row's id, name, or package as a
-# catalog id or this system's name.
+# In human output, add the links: _url, each row's website, else its source
+# repository, and _src, its source repository, from the catalog, found by
+# the row's id, name, or package as a catalog id or this system's name; and
+# _pkg, its page on its repository's site, for rows with a repository.
 add_links() {
 	if [ -z "$C_LINKS" ]; then
 		cat
 		return
 	fi
+	records=$(cat)
+	# On Arch, a package's page names its repository and architecture.
+	pages=""
+	if [ "$system" = arch ]; then
+		names=$(printf '%s\n' "$records" | awk -F'\t' '
+			NR == 1 {
+				for (i = 1; i <= NF; i++) {
+					if (!key && ($i == "name" || $i == "package")) key = i
+					if ($i == "repository") repo = i
+				}
+				next
+			}
+			key && repo && $repo != "" && $repo != "aur" { print $key }
+		')
+		if [ -n "$names" ]; then
+			# shellcheck disable=SC2086 # split intended: one name per word
+			pages=$(LC_ALL=C pacman -Si -- $names 2>/dev/null | awk '
+				/^Repository/ { repo = $3 }
+				/^Name/ { name = $3 }
+				/^Architecture/ {
+					print name "\thttps://archlinux.org/packages/" repo "/" $3 "/" name "/"
+				}
+			')
+		fi
+	fi
 	{
 		catalog 2>/dev/null
+		echo '--pages--'
+		printf '%s\n' "$pages"
 		echo '--rows--'
-		cat
+		printf '%s\n' "$records"
 	} | awk -F'\t' -v OFS='\t' -v os_column="$system" '
-		$0 == "--rows--" { rows = 1; next }
-		!rows && !header {
+		$0 == "--pages--" { section = 1; next }
+		$0 == "--rows--" { section = 2; next }
+		section == 0 && !header {
 			for (i = 1; i <= NF; i++) col[$i] = i
 			header = 1
 			next
 		}
-		!rows {
+		section == 0 {
 			url = $col["url"] != "" ? $col["url"] : $col["repo"]
 			if (url == "") next
 			site[$1] = url
+			source[$1] = $col["repo"]
 			count = split($col[os_column], names, " ")
 			for (i = 1; i <= count; i++)
-				if (!(names[i] in site)) site[names[i]] = url
+				if (!(names[i] in site)) {
+					site[names[i]] = url
+					source[names[i]] = $col["repo"]
+				}
 			next
+		}
+		section == 1 { if (NF == 2) page[$1] = $2; next }
+		# The package page of a repository: the system'\''s own, else the AUR'\''s.
+		function package_page(name, repository) {
+			if (repository == "aur") return "https://aur.archlinux.org/packages/" name
+			if (name in page) return page[name]
+			if (os_column == "void") return "https://voidlinux.org/packages/?arch=x86_64&q=" name
+			if (os_column == "debian") return "https://packages.debian.org/" name
+			if (os_column == "fedora")
+				return "https://packages.fedoraproject.org/search?query=" name
+			return ""
 		}
 		!first {
-			for (i = 1; i <= NF; i++)
+			for (i = 1; i <= NF; i++) {
 				if (!key && ($i == "name" || $i == "id" || $i == "package")) key = i
+				if ($i == "repository") repo = i
+			}
 			first = 1
-			print $0, "_url"
+			print $0, "_url", "_src", "_pkg"
 			next
 		}
-		{ print $0, (key && ($key in site)) ? site[$key] : "" }
+		{
+			name = key ? $key : ""
+			print $0, (name in site) ? site[name] : "", (name in source) ? source[name] : "",
+				(repo && $repo != "") ? package_page(name, $repo) : ""
+		}
 	'
 }
 
@@ -657,25 +832,44 @@ render_details() {
 		-v colors="$C_FIELDS" -v esc="$esc" -v links="$C_LINKS" \
 		-v box="$([ "$table_style" = box ] && echo yes)" -v lines="$(box_lines)" \
 		-v width="$(terminal_width)" "$RENDER_AWK"'
+		# A value, colored, and a version linked to its source.
+		function value_text(r, i, text) {
+			# An out-of-date version, and why, in red.
+			if ((field[i] == "version" || field[i] == "outdated") &&
+				outdated_column && cell[r, outdated_column] != "" && colors != "")
+				text = esc "[31m" text esc "[39m"
+			else
+				text = paint(field[i], cell[r, i], text)
+			if (field[i] == "version" && source_column)
+				text = link(cell[r, source_column], text)
+			if (field[i] == "repository" && pkg_column)
+				text = link(cell[r, pkg_column], text)
+			return text
+		}
 		BEGIN {
 			load_colors(colors)
 			split(lines, l, " ")
 		}
+		# Columns named _url, _src, and _pkg hold links, not shown.
 		NR == 1 {
 			for (i = 1; i <= NF; i++) {
 				field[i] = $i
 				if ($i == "url") url_column = i
 				if ($i == "source") source_column = i
-				if (length($i) > w) w = length($i)
+				if ($i == "_pkg") pkg_column = i
+				if ($i == "_outdated") outdated_column = i
+				if (substr($i, 1, 1) != "_" && length($i) > w) w = length($i)
 			}
 			n = NF
+			while (n > 0 && substr(field[n], 1, 1) == "_") n--
 			next
 		}
 		{
 			records++
-			for (i = 1; i <= n; i++) {
+			for (i = 1; i <= NF; i++) {
 				cell[records, i] = readable(field[i], $i)
-				if (i > 1 && length(cell[records, i]) > vw) vw = length(cell[records, i])
+				if (i > 1 && i <= n && length(cell[records, i]) > vw)
+					vw = length(cell[records, i])
 			}
 			if (length($1) > tw) tw = length($1)
 		}
@@ -696,7 +890,7 @@ render_details() {
 					for (i = 2; i <= n; i++)
 						if (cell[r, i] != "")
 							printf "  %s%-" w "s%s  %s\n", key, field[i], reset,
-								paint(field[i], cell[r, i], cell[r, i])
+								value_text(r, i, cell[r, i])
 					continue
 				}
 				print l[1] repeat(l[10], w + vw + 5) l[3]
@@ -708,7 +902,7 @@ render_details() {
 					for (k = 1; k <= count; k++)
 						printf "%s %s%-" w "s%s %s %s %s\n", l[11], key,
 							k == 1 ? field[i] : "", reset, l[11],
-							paint(field[i], cell[r, i], part[k]) repeat(" ", vw - length(part[k])),
+							value_text(r, i, part[k]) repeat(" ", vw - length(part[k])),
 							l[11]
 				}
 				print l[7] repeat(l[10], w + 2) l[8] repeat(l[10], vw + 2) l[9]
@@ -877,9 +1071,16 @@ reinstall_fedora() {
 # Each prints tab-separated records for a system, from its package manager's
 # output read in the C locale, and returns the package manager's status. The
 # fields are the same on every system; a system without one leaves it empty.
-SEARCH_FIELDS="name	version	repository	installed	description	votes	popularity	stars	rank"
-INFO_FIELDS="name	version	repository	size	license	url	depends	description	source	language	loc	category	votes	popularity	stars	rank"
-VERSION_FIELDS="name	version"
+# The popularity fields both end with: shares of Arch's and Debian's
+# systems that have the package installed, the AUR's votes and popularity,
+# the git host's stars, the rank from 0 to 100 that combines them, the rank
+# per 10,000 lines of code, and why the version is out of date: update (a
+# newer one is installable), flagged (on the AUR), or upstream (behind the
+# project's newest release, from Repology).
+POPULARITY_FIELDS="arch_installs	debian_installs	aur_votes	aur_popularity	stars	rank	rank_per_loc	outdated"
+SEARCH_FIELDS="name	version	repository	installed	description	$POPULARITY_FIELDS"
+INFO_FIELDS="name	version	repository	size	license	url	depends	description	source	language	loc	category	$POPULARITY_FIELDS"
+VERSION_FIELDS="name	version	outdated"
 FILES_FIELDS="package	path"
 OWNER_FIELDS="path	package	version"
 
@@ -941,7 +1142,7 @@ TO_MIB='function to_mib(size,   number, unit) {
 search_arch() {
 	out=$(LC_ALL=C pacman -Ss "$1")
 	status=$?
-	repo=$(printf '%s\n' "$out" | awk -v OFS='\t' '
+	printf '%s\n' "$out" | awk -v OFS='\t' '
 		/^[^ ]/ {
 			split($1, part, "/")
 			repo = part[1]
@@ -951,86 +1152,13 @@ search_arch() {
 			next
 		}
 		NF { sub(/^ +/, ""); print name, version, repo, installed, $0 }
-	' | add_pkgstats "$(pkgstats_search "$1")")
-	aur=$(search_aur "$1")
-	[ -z "$aur" ] || status=0
-	# A regular expression keeps pacman's order: it names no package.
-	case $1 in
-	? | *[!A-Za-z0-9@._+-]*)
-		printf '%s\n' "$repo" "$aur" | sed '/^$/d'
-		return "$status"
-		;;
-	esac
-	# pkgstats matched names with the term; ask for the others, as found
-	# through their descriptions, one request each, up to PKGSTATS_MORE.
-	missing=$(printf '%s\n' "$repo" | awk -F'\t' '$7 == "" { print $1 }' |
-		head -n "$PKGSTATS_MORE")
-	if [ -n "$missing" ]; then
-		more=$(for package in $missing; do pkgstats_package "$package"; done)
-		repo=$(printf '%s\n' "$repo" | awk -F'\t' -v OFS='\t' -v stats="$more" '
-			BEGIN {
-				count = split(stats, line, "\n")
-				for (i = 1; i <= count; i++)
-					if (split(line[i], part, "\t") == 2) share[part[1]] = part[2]
-			}
-			$7 == "" && $1 in share { $7 = share[$1] }
-			{ print }
-		')
-	fi
-	# The package named the term first, then the repositories' packages and
-	# the AUR's, each by popularity, highest first; none last, by name.
-	printf '%s\n' "$repo" "$aur" | sed '/^$/d' |
-		awk -F'\t' -v OFS='\t' -v term="$1" '{
-			group = ($1 == term) ? 0 : ($3 == "aur") ? 2 : 1
-			popularity = $7
-			sub(/%$/, "", popularity)
-			print group, (popularity == "" ? -1 : popularity), $0
-		}' |
-		sort -t "$TAB" -k1,1n -k2,2gr -k3,3 | cut -f3-
-	return "$status"
-}
-
-# Print Arch's popularity of the packages whose names have the term: name
-# and the share of the systems pkgstats counts that have it installed, such
-# as 79.79%. Nothing for a term pkgstats cannot take.
-# $1: term
-pkgstats_search() {
-	command -v curl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 ||
-		return 0
-	case $1 in
-	? | *[!A-Za-z0-9@._+-]*) return 0 ;;
-	esac
-	curl -fsS -A "$USER_AGENT" \
-		"https://pkgstats.archlinux.de/api/packages?query=$(printf '%s' "$1" |
-			sed 's/+/%2B/g')&limit=1000" 2>/dev/null |
-		jq -r '.packagePopularities // [] | .[] | select(.count > 0)
-			| "\(.name)\t\(.popularity)%"' 2>/dev/null
-}
-
-# Print one package's popularity on Arch, as pkgstats_search does.
-# $1: package
-pkgstats_package() {
-	command -v curl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 ||
-		return 0
-	curl -fsS -A "$USER_AGENT" \
-		"https://pkgstats.archlinux.de/api/packages/$(printf '%s' "$1" |
-			sed 's/+/%2B/g')" 2>/dev/null |
-		jq -r 'select(.count > 0) | "\(.name)\t\(.popularity)%"' 2>/dev/null
-}
-
-# Add votes, none for the repositories' packages, and popularity, from
-# pkgstats lines, to records whose first field is the name and that have
-# five fields before.
-# stdin: records; $1: pkgstats lines
-add_pkgstats() {
-	awk -F'\t' -v OFS='\t' -v stats="$1" '
-		BEGIN {
-			count = split(stats, line, "\n")
-			for (i = 1; i <= count; i++)
-				if (split(line[i], part, "\t") == 2) share[part[1]] = part[2]
-		}
-		{ print $0, "", share[$1] }
 	'
+	aur=$(search_aur "$1")
+	if [ -n "$aur" ]; then
+		printf '%s\n' "$aur"
+		status=0
+	fi
+	return "$status"
 }
 
 # Print the AUR's packages whose name or description has the term, most
@@ -1049,8 +1177,9 @@ search_aur() {
 		"https://aur.archlinux.org/rpc/v5/search/$encoded?by=name-desc" \
 		2>/dev/null |
 		jq -r '.results // [] | sort_by(-.Popularity) | .[]
-			| [.Name, .Version, "aur", .Name, (.Description // ""), .NumVotes,
-				(.Popularity * 100 | round / 100)]
+			| [.Name, .Version, "aur", .Name, (.Description // ""), "", "",
+				.NumVotes, (.Popularity * 100 | round / 100),
+				(if .OutOfDate then "flagged" else "" end)]
 			| map(tostring | gsub("[\t\n]"; " ")) | @tsv' 2>/dev/null |
 		awk -F'\t' -v OFS='\t' -v installed=" $installed" '
 			{ $4 = index(installed, " " $1 " ") ? "yes" : "no"; print }
@@ -1083,35 +1212,8 @@ search_debian() {
 			sub(/^[^ ]+ - /, "", description)
 			print name, "", "", (index(installed, " " name " ") ? "yes" : "no"), description
 		}
-	' | add_popcon
+	'
 	return "$status"
-}
-
-# Add votes, popcon's regular users, and popularity, its share of systems
-# with the package installed, such as 5.04%, to records whose first field
-# is the name, from the table catalog sync keeps; nothing without it.
-# stdin: records
-add_popcon() {
-	table="$(cache_root)/popcon.tsv"
-	if [ ! -r "$table" ]; then
-		cat
-		return
-	fi
-	awk -F'\t' -v OFS='\t' '
-		NR == FNR {
-			if ($1 == "#total") total = $2
-			else {
-				votes[$1] = $3
-				installs[$1] = $2
-			}
-			next
-		}
-		{
-			share = ($1 in installs && total > 0) ? \
-				sprintf("%.2f%%", installs[$1] * 100 / total) : ""
-			print $0, votes[$1], share
-		}
-	' "$table" -
 }
 
 search_fedora() {
@@ -1150,11 +1252,7 @@ info_arch() {
 	done
 	status=0
 	# shellcheck disable=SC2086 # split intended: one package per word
-	if [ -n "$repo_packages" ]; then
-		stats=$(for package in $repo_packages; do pkgstats_package "$package"; done)
-		# shellcheck disable=SC2086 # split intended: one package per word
-		info_pacman $repo_packages | add_pkgstats "$stats" || status=$?
-	fi
+	[ -z "$repo_packages" ] || info_pacman $repo_packages || status=$?
 	# shellcheck disable=SC2086 # split intended: one package per word
 	[ -z "$aur_packages" ] || info_aur $aur_packages || status=$?
 	return "$status"
@@ -1172,7 +1270,8 @@ info_aur() {
 		jq -r '.results // [] | .[]
 			| [.Name, .Version, "aur", "", ((.License // []) | join(" ")),
 				(.URL // ""), ((.Depends // []) | map(sub("[<>=].*"; "")) | join(" ")),
-				(.Description // ""), .NumVotes, (.Popularity * 100 | round / 100)]
+				(.Description // ""), "", "", .NumVotes, (.Popularity * 100 | round / 100),
+				(if .OutOfDate then "flagged" else "" end)]
 			| map(tostring | gsub("[\t\n]"; " ")) | @tsv' 2>/dev/null)
 	[ -z "$found" ] || printf '%s\n' "$found"
 	status=0
@@ -1273,7 +1372,7 @@ info_debian() {
 			if (!(key in f)) f[key] = value
 		}
 		END { flush() }
-	' | add_popcon
+	'
 	return "$status"
 }
 
@@ -1304,77 +1403,69 @@ info_openbsd() {
 	return "$status"
 }
 
-# Print info records with the catalog's source, language, loc, and category
-# added, for the packages in the catalog under this system's name.
+# Print info records with the catalog's source, language, loc, and
+# category, and their popularity.
 # $@: packages
 info_catalog() {
 	records=$("info_$system" "$@")
 	status=$?
 	[ -n "$records" ] || return "$status"
 	{
-		catalog 2>/dev/null
-		echo '--records--'
-		printf '%s\n' "$records"
-	} | awk -F'\t' -v OFS='\t' -v os_column="$system" '
-		$0 == "--records--" { joining = 1; next }
-		!joining && !header {
-			for (i = 1; i <= NF; i++) col[$i] = i
-			header = 1
-			next
-		}
-		!joining {
-			count = split($col[os_column], names, " ")
-			for (i = 1; i <= count; i++)
-				if (!(names[i] in extra))
-					extra[names[i]] = $col["repo"] OFS $col["language"] OFS \
-						$col["loc"] OFS $col["category"]
-			for (i = 1; i <= count; i++)
-				if (!(names[i] in stars)) {
-					stars[names[i]] = $col["stars"]
-					rank[names[i]] = $col["rank"]
-				}
-			next
-		}
-		# The system'\''s eight fields, the catalog'\''s four, votes and
-		# popularity, and the catalog'\''s stars and rank.
-		{
-			print $1, $2, $3, $4, $5, $6, $7, $8,
-				($1 in extra) ? extra[$1] : OFS OFS OFS, $9, $10, stars[$1], rank[$1]
-		}
-	'
+		printf '%s\n' "$INFO_FIELDS"
+		printf '%s\n' "$records" | add_popularity 8 catalog
+	} | add_updates | tail -n +2
 	return "$status"
 }
 
-# Print search records with the catalog's stars, for the packages in the
-# catalog under this system's name.
+# Print search records with their popularity, sorted, and with -i only the
+# installed packages.
 # $1: term
 search_catalog() {
 	records=$("search_$system" "$1")
 	status=$?
 	[ -n "$records" ] || return "$status"
+	records=$(
+		{
+			printf '%s\n' "$SEARCH_FIELDS"
+			printf '%s\n' "$records" | add_popularity 5
+		} | add_updates installed | tail -n +2
+	)
+	if [ "$installed_only" = true ]; then
+		records=$(printf '%s\n' "$records" | awk -F'\t' '$4 == "yes"')
+	fi
+	case $1 in
+	# A regular expression keeps the package manager's order.
+	? | *[!A-Za-z0-9@._+-]*) printf '%s\n' "$records" | sed '/^$/d' ;;
+	# The package named the term first, then the highest ranked; unranked
+	# ones last, by name.
+	*)
+		printf '%s\n' "$records" | sed '/^$/d' |
+			awk -F'\t' -v OFS='\t' -v term="$1" '{
+				print ($1 == term) ? 0 : 1, ($11 == "" ? -1 : $11), $0
+			}' |
+			sort -t "$TAB" -k1,1n -k2,2nr -k3,3 | cut -f3-
+		;;
+	esac
+	return "$status"
+}
+
+# Print version records with why they are out of date: the index's
+# reasons, and "update" when a newer version is installable.
+# $@: installed packages
+version_updates() {
+	records=$("version_$system" "$@")
+	status=$?
+	[ -n "$records" ] || return "$status"
+	index="$(popularity_dir)/index.tsv"
+	[ -r "$index" ] || index=/dev/null
 	{
-		catalog 2>/dev/null
-		echo '--records--'
-		printf '%s\n' "$records"
-	} | awk -F'\t' -v OFS='\t' -v os_column="$system" '
-		$0 == "--records--" { joining = 1; next }
-		!joining && !header {
-			for (i = 1; i <= NF; i++) col[$i] = i
-			header = 1
-			next
-		}
-		!joining {
-			count = split($col[os_column], names, " ")
-			for (i = 1; i <= count; i++)
-				if (!(names[i] in stars)) {
-					stars[names[i]] = $col["stars"]
-					rank[names[i]] = $col["rank"]
-				}
-			next
-		}
-		# The system'\''s seven fields, then the stars and the rank.
-		{ print $1, $2, $3, $4, $5, $6, $7, stars[$1], rank[$1] }
-	'
+		printf '%s\n' "$VERSION_FIELDS"
+		# The index's reasons: flagged on the AUR, or behind upstream.
+		printf '%s\n' "$records" | awk -F'\t' -v OFS='\t' -v index_file="$index" '
+			FILENAME == index_file { reason[$1] = $8; next }
+			{ print $1, $2, reason[$1] }
+		' "$index" -
+	} | add_updates | tail -n +2
 	return "$status"
 }
 
@@ -2402,12 +2493,14 @@ catalog() {
 	catalog_table "$@"
 }
 
-# Print catalog rows, all or those of ids: in human, the id, name, category,
-# this system's package, and description; otherwise every field.
+# Print catalog rows, all or those of ids, with every field; human output
+# shows the id, name, category, this system's package, rank, and
+# description, unless -c or UPKG_SHOW_COLUMNS picks others.
 # $@: ids (optional)
 catalog_show() {
-	catalog | awk -F'\t' -v OFS='\t' -v ids="$(printf '%s\n' "$@")" \
-		-v short="$([ "$output_format" = human ] && echo yes)" -v os_column="$system" '
+	shown_columns=$(columns_for "${UPKG_SHOW_COLUMNS-}" \
+		"id name category $system rank description")
+	catalog | awk -F'\t' -v ids="$(printf '%s\n' "$@")" '
 		NR == 1 {
 			count = split(ids, list, "\n")
 			for (i = 1; i <= count; i++)
@@ -2415,15 +2508,8 @@ catalog_show() {
 					wanted[list[i]] = 1
 					any = 1
 				}
-			for (i = 1; i <= NF; i++) col[$i] = i
 		}
-		NR == 1 || !any || $1 in wanted {
-			if (short == "yes")
-				print $col["id"], $col["name"], $col["category"], $col[os_column],
-					$col["stars"], $col["rank"], $col["description"]
-			else
-				print
-		}
+		NR == 1 || !any || $1 in wanted
 	' | render table
 }
 
@@ -3139,22 +3225,336 @@ update_directory() {
 	done <"$temp_dir/changes"
 }
 
-# -------- Rank ------------------------
-# Print how many kinds of systems package a Repology project: its
-# repositories, with the versions in their names left out, so that debian_12
-# and debian_13 count once.
-# $1: project
-repology_breadth() {
-	repology_get "breadth-$1" "$REPOLOGY/api/v1/project/$1" \
-		'[.[].repo | sub("_(edge|rawhide|unstable|testing|[0-9].*)$"; "")]
-		| unique | length'
+# -------- Popularity ------------------
+popularity_dir() {
+	printf '%s\n' "$(cache_root)/popularity"
 }
 
-# Rank a directory of package files from 0 to 100 by popularity across
-# systems: for each signal, a package's percentile among the packages that
-# have it; the rank is the average of its percentiles. The signals: Arch's
-# installs (pkgstats), Debian's (popcon), the AUR's popularity, the git
-# host's stars, and how many kinds of systems package it (Repology).
+# Write pkgstats.tsv: each Arch package's name, and its share of the
+# systems pkgstats counts.
+# $1: directory
+fetch_pkgstats() {
+	offset=0
+	total=1
+	: >"$1/pkgstats.raw"
+	while [ "$offset" -lt "$total" ]; do
+		page=$(curl -fsS -A "$USER_AGENT" \
+			"$PKGSTATS_URL?limit=10000&offset=$offset" 2>/dev/null) || return 1
+		total=$(printf '%s' "$page" | jq -r '.total // 0')
+		printf '%s' "$page" | jq -r '.packagePopularities // [] | .[]
+			| select(.count > 0) | "\(.name)\t\(.popularity)"' >>"$1/pkgstats.raw" ||
+			return 1
+		offset=$((offset + 10000))
+	done
+	[ -s "$1/pkgstats.raw" ] || return 1
+	mv "$1/pkgstats.raw" "$1/pkgstats.tsv"
+}
+
+# Write popcon.tsv: each Debian package's name, its installs, and its
+# regular users; and popcon.total, the systems that report: dpkg's
+# installs, as every system has dpkg.
+# $1: directory
+fetch_popcon() {
+	curl -fsSL -A "$USER_AGENT" "$POPCON_URL" 2>/dev/null | gzip -dc 2>/dev/null |
+		awk -v OFS='\t' -v total_file="$1/popcon.total" '
+			/^[0-9]/ && $2 != "Total" {
+				print $2, $3, $4
+				if ($2 == "dpkg") print $3 >total_file
+			}
+		' >"$1/popcon.raw"
+	[ -s "$1/popcon.raw" ] && [ -s "$1/popcon.total" ] || return 1
+	mv "$1/popcon.raw" "$1/popcon.tsv"
+}
+
+# Write aur.tsv: each AUR package's name, votes, popularity, version, and
+# "flagged" when flagged out of date, from the AUR's dump, one package a
+# line.
+# $1: directory
+fetch_aur() {
+	curl -fsSL -A "$USER_AGENT" "$AUR_META_URL" 2>/dev/null | gzip -dc 2>/dev/null |
+		awk -v OFS='\t' '
+			match($0, /"Name":"[^"]*"/) {
+				name = substr($0, RSTART + 8, RLENGTH - 9)
+				votes = 0
+				if (match($0, /"NumVotes":[0-9]+/))
+					votes = substr($0, RSTART + 11, RLENGTH - 11)
+				popularity = 0
+				if (match($0, /"Popularity":[0-9.eE+-]+/))
+					popularity = substr($0, RSTART + 13, RLENGTH - 13)
+				version = ""
+				if (match($0, /"Version":"[^"]*"/))
+					version = substr($0, RSTART + 11, RLENGTH - 12)
+				flagged = ($0 ~ /"OutOfDate":[0-9]/) ? "flagged" : ""
+				print name, votes, popularity, version, flagged
+			}
+		' >"$1/aur.raw"
+	[ -s "$1/aur.raw" ] || return 1
+	mv "$1/aur.raw" "$1/aur.tsv"
+}
+
+# Download the popularity sources when they are older than POPULARITY_DAYS,
+# or with force; a source that fails keeps its last download.
+# $1: directory
+refresh_popularity() {
+	if [ "$force" = false ] &&
+		[ -n "$(find "$1/stamp" -mtime "-$POPULARITY_DAYS" 2>/dev/null)" ]; then
+		return 0
+	fi
+	mkdir -p "$1/new" || return 1
+	failed=""
+	for source in pkgstats popcon aur; do
+		if "fetch_$source" "$1/new"; then
+			mv "$1/new/$source.tsv" "$1/$source.tsv"
+			[ "$source" = popcon ] && mv "$1/new/popcon.total" "$1/popcon.total"
+		else
+			failed="$failed $source"
+		fi
+	done
+	rm -rf "$1/new"
+	if [ -n "$failed" ]; then
+		info "Keeping the last popularity of:$failed."
+		return 1
+	fi
+	touch "$1/stamp"
+}
+
+# awk program: read the popularity sources and the catalog, then lines
+# whose first field is a package name of system (os_column), and print
+# each with its popularity fields. A name maps to Arch's, Debian's, and the
+# AUR's through the catalog, else as it is, with python- on Arch for
+# python3- elsewhere. Sections: pkgstats, popcon, its total, the AUR, the
+# packages behind upstream, then the catalog, which gives stars; the names
+# follow. Its last field is why the version is out of date, from the AUR's
+# flag and Repology.
+#
+# The rank, from 0 to 100, grows 20 for each tenfold share of systems with
+# the package installed: 100 at all of them, 80 at a tenth, 60 at a
+# hundredth, down to 0 at a hundred thousandth. It averages Arch's and
+# Debian's shares; without either, it takes the AUR's popularity on the
+# same scale.
+# shellcheck disable=SC2016 # an awk program, not expanded
+POPULARITY_AWK='
+	function first(value) { sub(/ .*/, "", value); return value }
+	function scale(share,   rank) {
+		if (share <= 0) return 0
+		rank = 20 * (log(share) / log(10) + 3)
+		return rank < 0 ? 0 : rank > 100 ? 100 : rank
+	}
+	FILENAME == pkgstats_file { arch_share[$1] = $2; next }
+	FILENAME == popcon_file { debian_installs[$1] = $2; next }
+	FILENAME == total_file { total = $1; next }
+	FILENAME == aur_file {
+		aur_votes[$1] = $2
+		aur_popularity[$1] = $3
+		if ($5 != "") aur_flagged[$1] = 1
+		next
+	}
+	FILENAME == upstream_file { behind[$1] = 1; next }
+	FILENAME == catalog_file && FNR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+	FILENAME == catalog_file {
+		count = split($col[os_column], names, " ")
+		for (i = 1; i <= count; i++) {
+			name = names[i]
+			if (name in mapped) continue
+			mapped[name] = 1
+			to_arch[name] = first($col["arch"] != "" ? $col["arch"] : $col["aur"])
+			to_debian[name] = first($col["debian"])
+			to_aur[name] = first($col["aur"])
+			stars[name] = $col["stars"]
+		}
+		next
+	}
+	function popularity(name,   a, d, u, sum, shares, debian_share, rank, outdated) {
+		if (name in mapped) {
+			a = to_arch[name]
+			d = to_debian[name]
+			u = to_aur[name]
+		} else {
+			a = name
+			d = name
+			u = name
+			if (os_column != "arch") sub(/^python3-/, "python-", a)
+			if (os_column == "arch") sub(/^python-/, "python3-", d)
+		}
+		if (u == "") u = a
+		debian_share = ""
+		if (d in debian_installs && total > 0)
+			debian_share = debian_installs[d] * 100 / total
+		sum = 0
+		shares = 0
+		if (a in arch_share) { sum += scale(arch_share[a]); shares++ }
+		if (debian_share != "") { sum += scale(debian_share); shares++ }
+		rank = ""
+		if (shares) rank = sprintf("%d", sum / shares + 0.5)
+		else if (u in aur_popularity)
+			rank = sprintf("%d", scale(aur_popularity[u]) + 0.5)
+		outdated = (u in aur_flagged) ? "flagged" : ""
+		if (name in behind) outdated = outdated (outdated == "" ? "" : ",") "upstream"
+		return ((a in arch_share) ? sprintf("%.2f%%", arch_share[a]) : "") OFS \
+			(debian_share != "" ? sprintf("%.2f%%", debian_share) : "") OFS \
+			((u in aur_votes) ? aur_votes[u] : "") OFS \
+			((u in aur_popularity) ? sprintf("%.2f", aur_popularity[u]) : "") OFS \
+			stars[name] OFS rank OFS outdated
+	}
+'
+
+# Write the popularity index: for each package this system can install,
+# its popularity fields, from the sources and the catalog.
+# $1: directory
+build_popularity_index() {
+	[ -s "$1/pkgstats.tsv" ] || [ -s "$1/popcon.tsv" ] || [ -s "$1/aur.tsv" ] ||
+		return 0
+	catalog >"$1/catalog.tsv" 2>/dev/null || return 1
+	available_names >"$1/names" || return 1
+	for file in pkgstats.tsv popcon.tsv popcon.total aur.tsv; do
+		[ -e "$1/$file" ] || : >"$1/$file"
+	done
+	behind_upstream "$1/catalog.tsv" >"$1/upstream" || : >"$1/upstream"
+	awk -F'\t' -v OFS='\t' -v os_column="$system" \
+		-v pkgstats_file="$1/pkgstats.tsv" -v popcon_file="$1/popcon.tsv" \
+		-v total_file="$1/popcon.total" -v aur_file="$1/aur.tsv" \
+		-v upstream_file="$1/upstream" \
+		-v catalog_file="$1/catalog.tsv" "$POPULARITY_AWK"'
+		{ print $1, popularity($1) }
+	' "$1/pkgstats.tsv" "$1/popcon.tsv" "$1/popcon.total" "$1/aur.tsv" \
+		"$1/upstream" "$1/catalog.tsv" "$1/names" >"$1/index.part" || return 1
+	mv "$1/index.part" "$1/index.tsv"
+	rm -f "$1/catalog.tsv" "$1/names" "$1/upstream"
+}
+
+# Print the catalog's packages whose version on this system is behind the
+# project's newest release, as this system's names, from Repology: one
+# request a package, cached for CACHE_DAYS.
+# $1: the catalog's table
+behind_upstream() {
+	repology_enabled || return 0
+	repository=$(repology_repo "$system")
+	awk -F'\t' -v OFS='\t' -v os_column="$system" '
+		NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+		$col["repology"] != "" && $col[os_column] != "" {
+			print $col["repology"], $col[os_column]
+		}
+	' "$1" | while IFS="$TAB" read -r project names; do
+		repology_project "$project" | jq -r --arg repo "$repository" \
+			--arg names " $names " '.[] | select(.repo == $repo and
+				.status == "outdated") | (.binname // .srcname // "") as $name
+				| select($name != "" and ($names | contains(" " + $name + " ")))
+				| $name' \
+			2>/dev/null
+	done | sort -u
+}
+
+# Print the installed packages that have a newer version to install: from
+# the package manager, and on Arch the AUR's, from the AUR's dump.
+upgradable_names() {
+	case $system in
+	arch)
+		pacman -Qu 2>/dev/null | awk '{ print $1 }'
+		aur="$(popularity_dir)/aur.tsv"
+		if [ -s "$aur" ] && command -v vercmp >/dev/null 2>&1; then
+			pacman -Qm 2>/dev/null | awk -v OFS='\t' 'NR == FNR { latest[$1] = $4; next }
+				($1 in latest) && latest[$1] != $2 { print $1, $2, latest[$1] }' \
+				"$aur" - | while IFS="$TAB" read -r name installed latest; do
+				[ "$(vercmp "$installed" "$latest")" -lt 0 ] && echo "$name"
+			done
+		fi
+		;;
+	void) xbps-install -un 2>/dev/null | awk '{ print $1 }' | split_pkgver | cut -f1 ;;
+	debian) apt list --upgradable 2>/dev/null | sed -n 's|^\([^/]*\)/.*|\1|p' ;;
+	fedora)
+		dnf list --upgrades --quiet 2>/dev/null |
+			awk 'NF >= 3 && $1 ~ /\./ { sub(/\.[^.]*$/, "", $1); print $1 }'
+		;;
+	esac
+}
+
+# Add "update" to the outdated field of records whose package has a newer
+# version to install; with "installed", only for records marked installed.
+# stdin: records with the fields' names first; $1: installed, or nothing
+add_updates() {
+	awk -F'\t' -v OFS='\t' -v only_installed="${1-}" \
+		-v upgradable="$(upgradable_names | tr '\n' ' ')" '
+		NR == 1 {
+			for (i = 1; i <= NF; i++) col[$i] = i
+			print
+			next
+		}
+		{
+			name = $1
+			if (("outdated" in col) && index(" " upgradable, " " name " ") &&
+				(only_installed == "" || $col["installed"] == "yes")) {
+				o = col["outdated"]
+				$o = ($o == "" ? "" : $o ",") "update"
+			}
+			print
+		}
+	'
+}
+
+# Add the popularity fields to records whose first field is the package's
+# name: from the index, else from the catalog alone; the AUR's own votes
+# and popularity in the record win. With "catalog", the catalog's source,
+# language, loc, and category go first.
+# stdin: records; $1: the system's fields; $2: catalog, or nothing
+add_popularity() {
+	index="$(popularity_dir)/index.tsv"
+	[ -r "$index" ] || index=/dev/null
+	{
+		catalog 2>/dev/null
+		echo '--index--'
+		cat "$index"
+		echo '--records--'
+		cat
+	} | awk -F'\t' -v OFS='\t' -v os_column="$system" -v fields="$1" \
+		-v with_catalog="${2-}" '
+		$0 == "--index--" { section = 1; next }
+		$0 == "--records--" { section = 2; next }
+		section == 0 && !header {
+			for (i = 1; i <= NF; i++) col[$i] = i
+			header = 1
+			next
+		}
+		section == 0 {
+			count = split($col[os_column], names, " ")
+			for (i = 1; i <= count; i++)
+				if (!(names[i] in extra)) {
+					extra[names[i]] = $col["repo"] OFS $col["language"] OFS \
+						$col["loc"] OFS $col["category"]
+					stars[names[i]] = $col["stars"]
+					rank[names[i]] = $col["rank"]
+					loc[names[i]] = $col["loc"]
+				}
+			next
+		}
+		section == 1 { known[$1] = $0; next }
+		{
+			name = $1
+			split(known[name], value, "\t")
+			arch = value[2]
+			debian = value[3]
+			votes = $(fields + 3) != "" ? $(fields + 3) : value[4]
+			popularity = $(fields + 4) != "" ? $(fields + 4) : value[5]
+			star = stars[name] != "" ? stars[name] : value[6]
+			ranked = value[7] != "" ? value[7] : rank[name]
+			# The rank per 10,000 lines of code.
+			per_loc = (ranked != "" && loc[name] > 0) ? \
+				sprintf("%.1f", ranked / (loc[name] / 10000)) : ""
+			outdated = value[8]
+			if ($(fields + 5) != "" && outdated !~ /flagged/)
+				outdated = "flagged" (outdated == "" ? "" : "," outdated)
+			line = $1
+			for (i = 2; i <= fields; i++) line = line OFS $i
+			if (with_catalog == "catalog")
+				line = line OFS ((name in extra) ? extra[name] : OFS OFS OFS)
+			print line, arch, debian, votes, popularity, star, ranked, per_loc,
+				outdated
+		}
+	'
+}
+
+# Rank a directory of package files from 0 to 100 by their share of Arch's
+# and Debian's systems that have them installed, as POPULARITY_AWK does for
+# the index; see there.
 # $1: directory (default: the catalog that came with upkg)
 catalog_rank() {
 	directory=${1:-$(shipped_catalog)}
@@ -3162,7 +3562,7 @@ catalog_rank() {
 		error "Cannot read and write the directory '$directory'."
 		exit 2
 	fi
-	for tool in curl jq; do
+	for tool in curl jq gzip; do
 		if ! command -v "$tool" >/dev/null 2>&1; then
 			error "$tool is missing."
 			exit 2
@@ -3170,97 +3570,38 @@ catalog_rank() {
 	done
 	temp_dir=$(mktemp -d) || exit 2
 	add_cleanup "$temp_dir"
-	catalog_table "$directory"/* >"$temp_dir/table" || exit 2
-
-	# The names to ask for: each system's first.
-	awk -F'\t' -v OFS='\t' '
-		NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
-		function first(name,   value) {
-			value = $col[name]
-			sub(/ .*/, "", value)
-			return value == "" ? "-" : value
-		}
-		{
-			arch = first("arch")
-			if (arch == "-") arch = first("aur")
-			print $col["id"], arch, first("debian"), first("aur"),
-				$col["stars"] == "" ? "-" : $col["stars"], first("repology")
-		}
-	' "$temp_dir/table" >"$temp_dir/names"
-
-	info "Asking popcon, the AUR, pkgstats, and Repology..."
-	# Debian's installs, as a share of the systems that report.
-	curl -fsSL -A "$USER_AGENT" "$POPCON_URL" 2>/dev/null | gzip -dc 2>/dev/null |
-		awk -v OFS='\t' '
-			/^[0-9]/ && $2 != "Total" {
-				installs[$2] = $3
-				if ($2 == "dpkg") total = $3
-			}
-			END { if (total) for (name in installs) print name, installs[name] / total * 100 }
-		' >"$temp_dir/popcon"
-	# The AUR's popularity, a hundred names a request.
-	cut -f4 "$temp_dir/names" | grep -v '^-$' | sort -u >"$temp_dir/aur-names"
-	: >"$temp_dir/aur"
-	while [ -s "$temp_dir/aur-names" ]; do
-		query=$(head -n 100 "$temp_dir/aur-names" | sed 's/+/%2B/g' |
-			sed 's/^/\&arg%5B%5D=/' | tr -d '\n')
-		curl -fsS -A "$USER_AGENT" \
-			"https://aur.archlinux.org/rpc/v5/info?${query#&}" 2>/dev/null |
-			jq -r '.results // [] | .[] | "\(.Name)\t\(.Popularity)"' \
-				>>"$temp_dir/aur" 2>/dev/null
-		sed '1,100d' "$temp_dir/aur-names" >"$temp_dir/aur-rest"
-		mv "$temp_dir/aur-rest" "$temp_dir/aur-names"
+	info "Downloading pkgstats, popcon, and the AUR's packages..."
+	for source in pkgstats popcon aur; do
+		if ! "fetch_$source" "$temp_dir"; then
+			error "Cannot download $source."
+			exit 2
+		fi
 	done
-	# Each package's Arch installs and breadth: one request each.
-	while IFS="$TAB" read -r id arch debian aur stars project; do
-		share=""
-		if [ "$arch" != - ]; then
-			share=$(pkgstats_package "$arch" | cut -f2 | tr -d %)
-		fi
-		breadth=""
-		if [ "$project" != - ] && repology_enabled; then
-			breadth=$(repology_breadth "$project")
-		fi
-		printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "${share:--}" "$debian" "$aur" \
-			"$stars" "${breadth:--}"
-	done <"$temp_dir/names" >"$temp_dir/signals"
-
-	# Percentiles per signal, then their average.
+	catalog_table "$directory"/* >"$temp_dir/table" || exit 2
+	# Each package by its Arch name, else its AUR name, as the index ranks
+	# Arch's packages: the same formula, so that the two agree.
 	awk -F'\t' -v OFS='\t' '
-		FILENAME == ARGV[1] { popcon[$1] = $2; next }
-		FILENAME == ARGV[2] { aur[$1] = $2; next }
-		{
-			id[++rows] = $1
-			value[rows, 1] = $2
-			value[rows, 2] = ($3 in popcon) ? popcon[$3] : "-"
-			value[rows, 3] = ($4 in aur) ? aur[$4] : "-"
-			value[rows, 4] = $5
-			value[rows, 5] = $6
+		NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; print; next }
+		{ if ($col["arch"] == "") $col["arch"] = $col["aur"]; print }
+	' "$temp_dir/table" >"$temp_dir/catalog.tsv"
+	# The list to rank: the same rows, read as a file of their own.
+	cp "$temp_dir/catalog.tsv" "$temp_dir/ids.tsv" || exit 2
+	awk -F'\t' -v OFS='\t' -v os_column=arch \
+		-v pkgstats_file="$temp_dir/pkgstats.tsv" \
+		-v popcon_file="$temp_dir/popcon.tsv" \
+		-v total_file="$temp_dir/popcon.total" -v aur_file="$temp_dir/aur.tsv" \
+		-v catalog_file="$temp_dir/catalog.tsv" "$POPULARITY_AWK"'
+		FILENAME == ids_file && FNR == 1 { for (i = 1; i <= NF; i++) c[$i] = i; next }
+		FILENAME == ids_file {
+			name = $c["arch"]
+			sub(/ .*/, "", name)
+			if (name == "") next
+			split(popularity(name), field, OFS)
+			print $c["id"], field[6]
 		}
-		END {
-			for (s = 1; s <= 5; s++)
-				for (r = 1; r <= rows; r++) {
-					if (value[r, s] == "-" || value[r, s] == "") continue
-					count[s]++
-					for (o = 1; o <= rows; o++) {
-						if (value[o, s] == "-" || value[o, s] == "") continue
-						if (value[o, s] + 0 < value[r, s] + 0) below[r, s]++
-						else if (value[o, s] + 0 == value[r, s] + 0) equal[r, s]++
-					}
-				}
-			for (r = 1; r <= rows; r++) {
-				sum = 0
-				signals = 0
-				for (s = 1; s <= 5; s++) {
-					if (value[r, s] == "-" || value[r, s] == "") continue
-					# Ties count half: the middle of the equal values.
-					sum += (below[r, s] + (equal[r, s] - 1) / 2 + 0.5) / count[s] * 100
-					signals++
-				}
-				print id[r], signals ? sprintf("%d", sum / signals + 0.5) : ""
-			}
-		}
-	' "$temp_dir/popcon" "$temp_dir/aur" "$temp_dir/signals" >"$temp_dir/ranks"
+	' ids_file="$temp_dir/ids.tsv" "$temp_dir/pkgstats.tsv" \
+		"$temp_dir/popcon.tsv" "$temp_dir/popcon.total" "$temp_dir/aur.tsv" \
+		"$temp_dir/catalog.tsv" "$temp_dir/ids.tsv" >"$temp_dir/ranks"
 
 	# Write the ranks that changed.
 	awk -F'\t' -v OFS='\t' '
@@ -3444,37 +3785,16 @@ catalog_sync() {
 	mv "$work/catalog.new" "$root/catalog" || exit 2
 	rm -rf "$root/catalog.old" "$work/catalog.tar.gz"
 	printf '%s\n' "$url" >"$work/stamp"
-	# On Debian, popcon's table, for votes and popularity.
-	if [ "$system" = debian ]; then
-		sync_popcon || info "Keeping the last popcon table."
-	fi
 	# A fresh list of installable names, for completion.
 	rm -f "$root/names/$system"
 	available_names >/dev/null
+	# The popularity sources, weekly, and the index of this system's
+	# packages.
+	refresh_popularity "$(popularity_dir)"
+	build_popularity_index "$(popularity_dir)" ||
+		info "Cannot index the popularity of this system's packages."
+	chmod -R u=rwX,go=rX "$(popularity_dir)" 2>/dev/null
 	info "Synced $count packages; $changes details from $system."
-}
-
-# Download Debian's popcon table into the cache, as name, installs, and
-# regular users, with the total of systems: dpkg's installs, as every
-# system has dpkg.
-sync_popcon() {
-	root=$(cache_root)
-	curl -fsSL -A "$USER_AGENT" -o "$root/sync/popcon.gz" "$POPCON_URL" ||
-		return 1
-	gzip -dc "$root/sync/popcon.gz" | awk -v OFS='\t' '
-		/^[0-9]/ && $2 != "Total" {
-			print $2, $3, $4
-			if ($2 == "dpkg") total = $3
-		}
-		END { print "#total", total }
-	' >"$root/popcon.tsv.part"
-	rm -f "$root/sync/popcon.gz"
-	# Replace the table only with a whole one.
-	if [ "$(wc -l <"$root/popcon.tsv.part")" -lt 1000 ]; then
-		rm -f "$root/popcon.tsv.part"
-		return 1
-	fi
-	mv "$root/popcon.tsv.part" "$root/popcon.tsv"
 }
 
 # Print the method that schedules syncs: systemd when it runs the system,
@@ -3597,13 +3917,17 @@ FEDORA_REPOLOGY=${UPKG_FEDORA_REPOLOGY:-fedora_45}
 dry_run=false
 reinstall=false
 output_option=""
-while getopts ':hno:V' opt; do
+columns_option=""
+installed_only=false
+shown_columns=""
+while getopts ':c:hno:V' opt; do
 	case $opt in
 	h)
 		usage
 		exit 0
 		;;
 	n) dry_run=true ;;
+	c) columns_option=$OPTARG ;;
 	o) output_option=$OPTARG ;;
 	V)
 		printf 'upkg %s\n' "$VERSION"
@@ -3682,16 +4006,31 @@ install | remove | info | files | version)
 		esac
 		query_function=${command}_$system
 		[ "$command" = info ] && query_function=info_catalog
+		[ "$command" = version ] && query_function=version_updates
+		shown_columns=$(columns_for "" "")
 		# shellcheck disable=SC2086 # split intended: one package per word
 		query "$style" "$fields" "$query_function" $names
 		;;
 	esac
 	;;
 search)
+	OPTIND=1
+	while getopts ':i' opt; do
+		case $opt in
+		i) installed_only=true ;;
+		*)
+			error "Unknown option: -$OPTARG"
+			exit 1
+			;;
+		esac
+	done
+	shift "$((OPTIND - 1))"
 	if [ "$#" -ne 1 ]; then
 		error "search needs one term."
 		exit 1
 	fi
+	shown_columns=$(columns_for "${UPKG_SEARCH_COLUMNS-}" \
+		"name version repository installed rank description")
 	query table "$SEARCH_FIELDS" search_catalog "$1"
 	;;
 owner)

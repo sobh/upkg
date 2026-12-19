@@ -10,7 +10,7 @@ _upkg() {
 	# The words before the cursor, without options and their values.
 	for ((i = 1; i < COMP_CWORD; i++)); do
 		case ${COMP_WORDS[i]} in
-		-s | -k | -j | -o) ((i++)) ;;
+		-s | -k | -j | -o | -c) ((i++)) ;;
 		-*) ;;
 		*) words+=("${COMP_WORDS[i]}") ;;
 		esac
@@ -34,11 +34,17 @@ _upkg() {
 		mapfile -t COMPREPLY < <(compgen -W "human text json" -- "$cur")
 		return
 		;;
+	-c)
+		local columns="name version repository installed description arch_installs"
+		columns+=" debian_installs aur_votes aur_popularity stars rank rank_per_loc outdated"
+		mapfile -t COMPREPLY < <(compgen -P "${cur%"${cur##*,}"}" -W "$columns" -- "${cur##*,}")
+		return
+		;;
 	esac
 
 	if ((${#words[@]} == 0)); then
 		if [[ $cur == -* ]]; then
-			mapfile -t COMPREPLY < <(compgen -W "-h -n -o -V" -- "$cur")
+			mapfile -t COMPREPLY < <(compgen -W "-c -h -n -o -V" -- "$cur")
 		else
 			mapfile -t COMPREPLY < <(compgen -W "install remove update search
 				info files owner version names prune autoremove group catalog
@@ -51,6 +57,10 @@ _upkg() {
 	ins* | inf* | s*)
 		if [[ $cur == -* && ${words[0]} == ins* ]]; then
 			mapfile -t COMPREPLY < <(compgen -W "-f" -- "$cur")
+			return
+		fi
+		if [[ $cur == -* && ${words[0]} == s* ]]; then
+			mapfile -t COMPREPLY < <(compgen -W "-i" -- "$cur")
 			return
 		fi
 		mapfile -t COMPREPLY < <({

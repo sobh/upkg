@@ -13,7 +13,7 @@ function __upkg_words
             continue
         end
         switch $token
-            case -s -k -j -o
+            case -s -k -j -o -c
                 set skip 1
             case '-*'
             case '*'
@@ -73,6 +73,8 @@ complete -c upkg -n $top -a help -d 'Show the help'
 # files, and version.
 complete -c upkg -n '__upkg_word 1 install info search' -a '(__upkg_packages)'
 complete -c upkg -n '__upkg_word 1 install' -s f -d 'Reinstall, and build AUR packages again'
+complete -c upkg -n '__upkg_word 1 search' -s i -d 'Installed packages only'
+complete -c upkg -n '__upkg_count 0' -s c -x -d 'Columns to print, separated by commas'
 complete -c upkg -n '__upkg_word 1 remove files version' -a '(__upkg_packages -i)'
 complete -c upkg -n '__upkg_word 1 owner' -F -a '(__fish_complete_command)'
 complete -c upkg -n '__upkg_word 1 names' -s i -d 'Installed packages only'

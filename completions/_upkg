@@ -82,6 +82,7 @@ _upkg() {
 		'(- *)-V[print the version]' \
 		'-n[dry run: print the commands that change the system]' \
 		'-o[output format]:format:((human\:"aligned, colored tables" text\:"tab-separated fields" json\:"an array of objects"))' \
+		'-c[columns to print]:columns:_sequence compadd - name version repository installed description arch_installs debian_installs aur_votes aur_popularity stars rank rank_per_loc outdated' \
 		'1:command:->command' \
 		'*::argument:->argument' && ret=0
 
@@ -97,7 +98,10 @@ _upkg() {
 				'-f[reinstall, and build AUR packages again]' \
 				'*:package:{_upkg_packages available}' && ret=0
 			;;
-		inf* | s*)
+		s*)
+			_arguments '-i[installed packages only]' '1:search term:' && ret=0
+			;;
+		inf*)
 			_upkg_packages available && ret=0
 			;;
 		r* | f* | v*)

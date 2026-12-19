@@ -7,6 +7,7 @@
 .Sh SYNOPSIS
 .Nm
 .Op Fl hnV
+.Op Fl c Ar columns
 .Op Fl o Ar format
 .Ar command
 .Op Ar argument ...
@@ -48,6 +49,11 @@ The options are as follows:
 Print the help and exit.
 .It Fl n
 Dry run: print the commands that change the system, without running them.
+.It Fl c Ar columns
+Print these columns, in this order, separated by commas, such as
+.Ql name,version,rank ,
+in any format; see
+.Sx OUTPUT .
 .It Fl o Ar format
 The output format:
 .Cm human ,
@@ -93,21 +99,22 @@ the helper does it, so that AUR packages upgrade too, with
 .Fl -devel :
 .Ql -git
 packages upgrade when their repository has new commits.
-.It Cm search Ar term
-Search the system's package lists.
-On Arch Linux, the AUR's packages follow, from its API, with
+.It Cm search Oo Fl i Oc Ar term
+Search the system's package lists, and on Arch Linux the AUR's, from its API,
+with
 .Cm aur
-as their repository: the package named
+as their repository.
+The package named
 .Ar term
-comes first, then the repositories' packages and the AUR's, each most popular
-first.
+comes first, then the highest ranked.
+With
+.Fl i ,
+only installed packages.
 A
 .Ar term
 with characters other than letters, digits, and
 .Ql @._+-
-is a regular expression for
-.Xr pacman 8
-alone, in its order.
+is a regular expression for the package manager alone, in its order.
 .It Cm info Ar package ...
 Describe packages from the package lists.
 On Arch Linux, the AUR's packages are described from its API, with
@@ -287,17 +294,13 @@ the changes with
 .Fl n
 first.
 .It Cm catalog rank Op Ar directory
-Rank a directory of package files, by default the catalog that came with
-.Nm ,
-from 0 to 100 by popularity across systems, into their
+Write the
 .Cm rank
-fields.
-Each signal ranks a package among the packages that have it, as a percentile:
-Arch's installs, from pkgstats; Debian's, from popcon; the AUR's popularity;
-the stars on its git host; and how many kinds of systems package it, from
-Repology.
-A package's rank is the average of its percentiles, so a package with fewer
-signals is ranked by those it has.
+of each package file in a directory, by default the catalog that came with
+.Nm ,
+from its share of Arch's and Debian's systems that have it installed, as the
+popularity index does; see
+.Sx POPULARITY .
 The weekly catalog workflow runs it, and
 .Cm catalog sync
 brings the ranks to every system.
@@ -343,14 +346,12 @@ The query commands print the same fields on every system, parsed from the
 package manager's output:
 .Bl -tag -width version -compact
 .It Cm search
-name, version, repository, installed, description, votes, popularity, and
-from the catalog stars and rank
+name, version, repository, installed, description, and the popularity fields
 .It Cm info
 name, version, repository, size, license, url, depends, description, from
-the catalog source, language, loc, and category, then votes, popularity, and
-from the catalog stars and rank
+the catalog source, language, loc, and category, and the popularity fields
 .It Cm version
-name, version
+name, version, outdated
 .It Cm files
 package, path
 .It Cm owner
@@ -364,7 +365,8 @@ So do
 .Cm catalog search ,
 .Cm catalog ids ,
 and
-.Cm catalog show .
+.Cm catalog show ,
+with every field.
 A system that lacks a field leaves it empty; sizes are in MiB.
 .Pp
 The format is
@@ -378,26 +380,89 @@ or
 picks one:
 .Bl -tag -width human
 .It Cm human
-A bordered table with a bold header, each kind of field in its color, aligned columns,
-and every other row shaded, fitted to the terminal: the last column, then the
-widest, wraps, and names link to their websites, else their source
-repositories, from the catalog;
-.Cm info
-prints a box per package, with long values wrapped.
+A bordered table with a bold header, each kind of field in its color, aligned
+columns, and every other row shaded, fitted to the terminal: the description,
+then the widest column, wraps.
+Listings show a few columns:
+.Cm search
+the name, version, repository, installed, rank, and description, and
+.Cm catalog show
+the id, name, category, this system's package, rank, and description;
+.Fl c ,
+.Ev UPKG_SEARCH_COLUMNS ,
+and
+.Ev UPKG_SHOW_COLUMNS
+pick others.
+Headers name
+.Cm repository
+REPO and
+.Cm installed
+INS;
+.Ev UPKG_LABELS
+changes them.
+Names link to their websites, else their source repositories; versions to
+their source repositories; repositories to the package's page, such as
+Arch's or the AUR's.
+An out-of-date version is red.
 Lines of code, votes, and stars show in thousands or millions, such as
-.Ql 56.9k .
-Votes and popularity come from the AUR's API and pkgstats on Arch Linux, and
-from popcon's table on Debian, which
-.Cm catalog sync
-downloads; elsewhere they are empty.
+.Ql 56.9k ,
+and
+.Ql -git
+versions without their commit.
+.Cm info
+prints a box per package with every field, long values wrapped.
 .It Cm text
-Tab-separated fields, one record per line, without a header or colors.
+Tab-separated fields, one record per line, without a header or colors; every
+field unless
+.Fl c
+picks some.
 .It Cm json
 An array of objects named by the fields; it needs
 .Xr jq 1 .
 .El
 .Pp
 Commands that change the system show the package manager's own output.
+.Sh POPULARITY
+.Cm search
+and
+.Cm info
+end with the popularity fields, the same on every system:
+.Bl -tag -width debian_installs
+.It Cm arch_installs
+The share of Arch systems that have the package installed, from pkgstats.
+.It Cm debian_installs
+The share of Debian systems that have it installed, from popcon.
+.It Cm aur_votes , aur_popularity
+The AUR's votes and popularity score.
+.It Cm stars
+Stars on the project's git host, from the catalog.
+.It Cm rank
+From 0 to 100: 20 more for each tenfold share of systems with the package
+installed, 100 for all of them, 80 for a tenth, 60 for a hundredth, down to 0
+for a hundred thousandth; the average of Arch's and Debian's, else the AUR's
+popularity on the same scale.
+.It Cm rank_per_loc
+The rank per 10,000 lines of code, for catalog packages.
+.It Cm outdated
+Why the version is out of date:
+.Cm update ,
+a newer version is installable;
+.Cm flagged
+on the AUR; or
+.Cm upstream ,
+behind the project's newest release, from Repology, for catalog packages.
+.El
+.Pp
+.Cm catalog sync
+downloads pkgstats', popcon's, and the AUR's tables weekly, and indexes every
+package this system can install in
+.Pa /var/cache/upkg/popularity/ ,
+so that the figures are there on every system.
+A package is found in them by the catalog's names for it, else by its own
+name, with Debian's
+.Ql python3-
+for Arch's
+.Ql python- .
 .Sh CATALOG
 The catalog is a directory with one file per package, named after the
 package's id: lowercase letters, digits, and
@@ -582,6 +647,23 @@ tables link to their websites, as OSC 8 hyperlinks:
 or
 .Cm auto ,
 the default: on, except on the Linux console.
+.It Ev UPKG_LABELS
+Header labels in
+.Cm human
+tables, as
+.Ar field Ns = Ns Ar LABEL
+pairs separated by colons, such as
+.Ql repository=REPOSITORY ,
+which change or add to the defaults,
+.Ql repository=REPO:installed=INS .
+.It Ev UPKG_SEARCH_COLUMNS , UPKG_SHOW_COLUMNS
+The columns of
+.Cm search
+and
+.Cm catalog show
+in
+.Cm human
+output, separated by commas or spaces.
 .It Ev UPKG_ZEBRA
 The SGR code that shades every other table row, by default
 .Ql 48;5;236 ;
