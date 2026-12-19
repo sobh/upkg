@@ -69,18 +69,22 @@ jobs:
           token: ${{ steps.app.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-      # Every run, so that a release pull request opened before stays covered.
+      # The pull request release-please just opened or updated, which the
+      # label search may not see yet, and any opened before.
       - name: 🔀 Merge the release pull request once approved
         if: steps.release.outputs.release_created != 'true'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ steps.release.outputs.pr }}
         run: |
-          gh pr list --repo "$GITHUB_REPOSITORY" --state open \
-            --label "autorelease: pending" --json number --jq '.[].number' |
-            while read -r number; do
-              gh pr merge "$number" --auto --squash --repo "$GITHUB_REPOSITORY"
-              echo "🔀 Auto-merge is on for #$number."
-            done
+          {
+            printf '%s' "$PR" | jq -r '.number // empty'
+            gh pr list --repo "$GITHUB_REPOSITORY" --state open \
+              --label "autorelease: pending" --json number --jq '.[].number'
+          } | sort -u | while read -r number; do
+            gh pr merge "$number" --auto --squash --repo "$GITHUB_REPOSITORY"
+            echo "🔀 Auto-merge is on for #$number."
+          done
 
   # ---- 2. Build: when a release was just made, or when run by hand ------------
   source:
