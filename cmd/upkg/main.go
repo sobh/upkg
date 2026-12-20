@@ -65,6 +65,7 @@ type app struct {
 	popularity     map[string][]string // the popularity index's lines read so far
 	indexed        map[string]bool     // the names looked for in the index
 	repologyClient *repology.Client    // Repology, once asked
+	relevantLast   bool                // the rows run from least to most relevant
 }
 
 func main() {

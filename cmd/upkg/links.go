@@ -1,16 +1,13 @@
 package main
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/pkgmgr"
 	"github.com/sobh/upkg/internal/popularity"
 )
-
-// linkLookups is the most rows a table asks the package manager about for
-// their links.
-const linkLookups = 200
 
 // markOutdated copies the outdated field into a hidden _outdated column,
 // which colors the version red whichever columns are shown.
@@ -71,17 +68,13 @@ func (a *app) addLinks(t output.Table) output.Table {
 			repository = i
 		}
 	}
-	// The index's links, else the package manager's, for up to linkLookups
-	// rows.
+	// The index's links, else the package manager's.
 	pages := map[string]popularity.Homepage{}
 	sources := map[string]string{}
 	if lookupKey >= 0 {
 		var names, missing []string
 		seen := map[string]bool{}
-		for r, row := range t.Rows {
-			if r >= linkLookups {
-				break
-			}
+		for _, row := range t.Rows {
 			if name := row[lookupKey]; name != "" && !seen[name] {
 				seen[name] = true
 				names = append(names, name)
@@ -98,6 +91,11 @@ func (a *app) addLinks(t output.Table) output.Table {
 			if source := at(f, indexSource); source != "" {
 				sources[name] = source
 			}
+		}
+		// The most relevant first, which search may list last: the package
+		// manager is asked about up to pkgmgr.Lookups of them.
+		if a.relevantLast {
+			slices.Reverse(missing)
 		}
 		if len(missing) > 0 {
 			if b, ok := a.backend().(pkgmgr.Homepager); ok {

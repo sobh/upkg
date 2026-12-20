@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sobh/upkg/internal/popularity"
 )
 
 // testdata/arch/snapshot/si.txt is pacman -Si's output for a few packages,
@@ -244,5 +246,34 @@ func TestPacmanColumns(t *testing.T) {
 	}
 	if out, _ := quiet("other"); out != "40\n" {
 		t.Errorf("other: COLUMNS=%q", out)
+	}
+}
+
+func TestSnapshotHomepages(t *testing.T) {
+	cache, _, _ := snapshotCache(t)
+	os.MkdirAll(filepath.Join(cache, "popularity"), 0o755)
+	os.WriteFile(filepath.Join(cache, "popularity", "aur.tsv"), []byte(dump), 0o644)
+	// pacman answers only what neither file has.
+	asked := filepath.Join(t.TempDir(), "asked")
+	stubs(t, map[string]string{
+		"pacman": `echo "$*" >>'` + asked + `'
+printf 'Repository : extra\nName : other\nArchitecture : any\nURL : https://other.example\n'
+`,
+	})
+	b := &arch{env: Env{Cache: cache, LookPath: exec.LookPath}, aur: newAUR()}
+	pages := b.Homepages([]string{"bash", "yay-bin", "other"})
+	want := map[string]popularity.Homepage{
+		"bash": {Page: "https://archlinux.org/packages/core/x86_64/bash/",
+			Home: "https://www.gnu.org/software/bash/bash.html"},
+		"yay-bin": {Home: "https://github.com/Jguer/yay"},
+		"other":   {Page: "https://archlinux.org/packages/extra/any/other/", Home: "https://other.example"},
+	}
+	for name, page := range want {
+		if pages[name] != page {
+			t.Errorf("%s: %+v, want %+v", name, pages[name], page)
+		}
+	}
+	if data, _ := os.ReadFile(asked); strings.TrimSpace(string(data)) != "-Si -- other" {
+		t.Errorf("pacman was asked: %q", data)
 	}
 }

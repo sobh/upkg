@@ -480,6 +480,7 @@ func (a *app) search(term string, installedOnly bool) int {
 			return strings.Join(rows[i], "\t") < strings.Join(rows[j], "\t")
 		})
 		if a.ui.Format == ui.Human && a.ui.SearchOrder == "last" {
+			a.relevantLast = true
 			for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
 				rows[i], rows[j] = rows[j], rows[i]
 			}
