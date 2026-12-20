@@ -477,11 +477,33 @@ func SetField(file, field, value string) error {
 	if found < 0 && before < 0 {
 		out = append(out, entry)
 	}
-	f, err := os.OpenFile(file, os.O_WRONLY|os.O_TRUNC, 0)
+	return replaceFile(file, []byte(strings.Join(out, "\n")+"\n"))
+}
+
+// replaceFile writes a file's new content to a copy beside it, with its
+// mode, then renames the copy over it: a failed write leaves the file
+// whole. The copy's name starts with a dot, so the catalog never reads it.
+func replaceFile(file string, data []byte) error {
+	info, err := os.Stat(file)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	_, err = f.WriteString(strings.Join(out, "\n") + "\n")
+	f, err := os.CreateTemp(filepath.Dir(file), "."+filepath.Base(file)+".new")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Chmod(info.Mode().Perm())
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), file)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
 	return err
 }

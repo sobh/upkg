@@ -19,8 +19,14 @@ func (b *openbsd) Install(r *system.Runner, names []string, reinstall bool) erro
 	return r.RunRoot(append(args, names...)...)
 }
 
+// Remove deletes the packages, then the dependencies nothing needs any
+// more: with names, pkg_delete -a deletes only those not installed
+// manually.
 func (b *openbsd) Remove(r *system.Runner, names []string) error {
-	return r.RunRoot(append([]string{"pkg_delete", "-a"}, names...)...)
+	if err := r.RunRoot(append([]string{"pkg_delete"}, names...)...); err != nil {
+		return err
+	}
+	return r.RunRoot("pkg_delete", "-a")
 }
 
 func (b *openbsd) Update(r *system.Runner) error { return r.RunRoot("pkg_add", "-u") }

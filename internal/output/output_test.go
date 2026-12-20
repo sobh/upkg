@@ -63,6 +63,14 @@ func TestWrap(t *testing.T) {
 			t.Errorf("line %q is %d wide", line, Width(line))
 		}
 	}
+	// A combining accent stays with its letter, and with a wide character
+	// cut alone.
+	if got := Wrap("e\u0301e\u0301 x", 1); strings.Join(got, "|") != "e\u0301|e\u0301|x" {
+		t.Errorf("Wrap of combining marks = %q", got)
+	}
+	if got := Wrap("桌\u0301面", 1); strings.Join(got, "|") != "桌\u0301|面" {
+		t.Errorf("Wrap of a wide character with a mark = %q", got)
+	}
 	if got := Wrap("", 5); len(got) != 1 || got[0] != "" {
 		t.Errorf("Wrap(\"\") = %q", got)
 	}

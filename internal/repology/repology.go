@@ -187,12 +187,8 @@ func (c *Client) Redirect(repo, name string) string {
 		return ""
 	}
 	response.Body.Close()
-	project := ""
-	if location := response.Header.Get("Location"); location != "" {
-		// Project names such as fonts:noto-emoji come URL-encoded.
-		project, _ = url.PathUnescape(location[strings.LastIndex(location, "/")+1:])
-	}
-	if c.writable() {
+	project, known := redirectAnswer(response.StatusCode, response.Header.Get("Location"))
+	if known && c.writable() {
 		answer := project
 		if answer == "" {
 			answer = "-"
@@ -200,6 +196,21 @@ func (c *Client) Redirect(repo, name string) string {
 		cache.Write(file, []byte(answer+"\n"))
 	}
 	return project
+}
+
+// redirectAnswer reads a project-by answer: a redirect names the project,
+// a 404 says there is none. Anything else, such as a 503, is not known, and
+// not cached, so that a later call asks again.
+func redirectAnswer(status int, location string) (project string, known bool) {
+	switch {
+	case status == http.StatusNotFound:
+		return "", true
+	case status >= 300 && status < 400 && location != "":
+		// Project names such as fonts:noto-emoji come URL-encoded.
+		project, _ = url.PathUnescape(location[strings.LastIndex(location, "/")+1:])
+		return project, project != ""
+	}
+	return "", false
 }
 
 // Pick returns the name a repository's packages of a project have, for a

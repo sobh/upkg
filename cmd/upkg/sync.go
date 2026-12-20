@@ -297,9 +297,11 @@ func (a *app) catalogSync(args []string) int {
 	// Download, unless the catalog is there and the server says it has not
 	// changed since.
 	a.ui.Info("Downloading %s...", address)
+	// The saved ETag belongs to the URL in the stamp: a new URL downloads.
 	etag := ""
+	stamp, _ := os.ReadFile(filepath.Join(work, "stamp"))
 	if data, err := os.ReadFile(filepath.Join(work, "etag")); err == nil && !force &&
-		isDir(filepath.Join(root, "catalog")) {
+		isDir(filepath.Join(root, "catalog")) && strings.TrimSpace(string(stamp)) == address {
 		etag = strings.TrimSpace(string(data))
 	}
 	tarball := filepath.Join(work, "catalog.tar.gz")
@@ -314,10 +316,6 @@ func (a *app) catalogSync(args []string) int {
 		a.syncPopularity(root, force)
 		return exitOK
 	}
-	if newTag != "" {
-		cache.Write(filepath.Join(work, "etag"), []byte(newTag+"\n"))
-	}
-
 	fresh := filepath.Join(work, "catalog.new")
 	os.RemoveAll(fresh)
 	defer os.RemoveAll(fresh)
@@ -358,6 +356,13 @@ func (a *app) catalogSync(args []string) int {
 	os.RemoveAll(old)
 	os.Remove(tarball)
 	cache.Write(filepath.Join(work, "stamp"), []byte(address+"\n"))
+	// Keep the new ETag only now that its catalog is in: a failed unpack
+	// keeps the old one, so the next sync downloads again.
+	if newTag != "" {
+		cache.Write(filepath.Join(work, "etag"), []byte(newTag+"\n"))
+	} else {
+		os.Remove(filepath.Join(work, "etag"))
+	}
 	// The catalog changed: read the new one. A fresh list of installable
 	// names, for completion.
 	a.catalogLoaded = false

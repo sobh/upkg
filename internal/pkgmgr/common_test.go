@@ -14,6 +14,8 @@ func TestSplitPkgver(t *testing.T) {
 		"go-1.23.4":          "go|1.23.4",
 		"nodash":             "nodash|",
 		"name-version-alpha": "name-version|alpha",
+		"qt6-3d-6.11.2_1":    "qt6-3d|6.11.2_1",
+		"py3-a-2.0-python3":  "py3-a|2.0-python3",
 	} {
 		name, version := splitPkgver(pkgver)
 		if got := name + "|" + version; got != want {

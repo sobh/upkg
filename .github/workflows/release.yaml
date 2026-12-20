@@ -99,11 +99,15 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      # What every job checks out: the tag release-please just made, so the
+      # packages build what it tagged, even when main has moved on; else
+      # the tag given by hand; else this commit.
+      ref: ${{ needs.release-please.outputs.tag || inputs.publish_tag || github.sha }}
     steps:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.publish_tag || github.sha }}
+          ref: ${{ needs.release-please.outputs.tag || inputs.publish_tag || github.sha }}
       - name: 🔢 Read the version
         id: version
         run: |
@@ -129,7 +133,7 @@ jobs:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.publish_tag || github.sha }}
+          ref: ${{ needs.source.outputs.ref }}
       - name: 🧰 Install Go
         uses: actions/setup-go@v5
         with:
@@ -163,7 +167,7 @@ jobs:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.publish_tag || github.sha }}
+          ref: ${{ needs.source.outputs.ref }}
       - name: 📥 Get the source tarball
         uses: actions/download-artifact@v4
         with:
@@ -197,7 +201,7 @@ jobs:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.publish_tag || github.sha }}
+          ref: ${{ needs.source.outputs.ref }}
       - name: 🔨 Build with xbps-create
         run: |
           version=${{ needs.source.outputs.version }}
@@ -229,7 +233,7 @@ jobs:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.publish_tag || github.sha }}
+          ref: ${{ needs.source.outputs.ref }}
       - name: 📝 Write the Debian changelog for this version
         run: |
           version=${{ needs.source.outputs.version }}
@@ -263,7 +267,7 @@ jobs:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.publish_tag || github.sha }}
+          ref: ${{ needs.source.outputs.ref }}
       - name: 📥 Get the source tarball
         uses: actions/download-artifact@v4
         with:
@@ -307,7 +311,7 @@ jobs:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.publish_tag || github.sha }}
+          ref: ${{ needs.source.outputs.ref }}
       - name: 📥 Get the packages
         uses: actions/download-artifact@v4
         with:
@@ -339,14 +343,14 @@ jobs:
 
   aur:
     name: 🏛️ Publish to the AUR
-    needs: [release-please, arch]
+    needs: [release-please, source, arch]
     if: ${{ !cancelled() && (needs.release-please.outputs.released == 'true' || inputs.publish_tag) && needs.arch.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: 📥 Check out the code
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.publish_tag || github.sha }}
+          ref: ${{ needs.source.outputs.ref }}
       - name: 🏛️ Publish upkg, with the tarball's checksum
         uses: KSXGitHub/github-actions-deploy-aur@v4.1.1
         with:

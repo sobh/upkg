@@ -75,18 +75,19 @@ func TestShared(t *testing.T) {
 func TestCheck(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "good"), "name: good\n+ more\n# note\n")
-	write(t, filepath.Join(dir, "Bad"), "name: x\nname: y\nweird: z\nno colon\nurl: a\tb\n")
+	write(t, filepath.Join(dir, "Bad"), "name: x\nname: y\nweird: z\nno colon\nurl: a\tb\n+ c\td\n# e\tf\n")
 	problems := Check([]string{filepath.Join(dir, "good"), filepath.Join(dir, "Bad")})
 	text := strings.Join(problems, "\n")
 	for _, want := range []string{
 		"Bad: bad id", ":2: repeated field \"name\"", ":3: unknown field \"weird\"",
 		":4: not \"field: value\": no colon", ":5: a tab in the value",
+		":6: a tab in the value",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
 		}
 	}
-	if len(problems) != 5 {
+	if len(problems) != 6 {
 		t.Errorf("%d problems:\n%s", len(problems), text)
 	}
 }

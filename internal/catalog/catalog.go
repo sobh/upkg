@@ -168,7 +168,7 @@ func Parse(file string) (map[string]string, error) {
 		if strings.HasPrefix(line, "+") {
 			if last != "" {
 				text := strings.TrimPrefix(strings.TrimPrefix(line, "+"), " ")
-				values[last] += " " + text
+				values[last] += " " + strings.ReplaceAll(text, "\t", " ")
 			}
 			continue
 		}
@@ -206,8 +206,14 @@ func Check(files []string) []string {
 		scanner := bufio.NewScanner(f)
 		for number := 1; scanner.Scan(); number++ {
 			line := scanner.Text()
-			if strings.HasPrefix(line, "#") || strings.TrimSpace(line) == "" ||
-				strings.HasPrefix(line, "+") {
+			if strings.HasPrefix(line, "#") || strings.TrimSpace(line) == "" {
+				continue
+			}
+			// Continuations too: a tab in one would split the value.
+			if strings.Contains(line, "\t") {
+				problems = append(problems, fmt.Sprintf("%s:%d: a tab in the value", file, number))
+			}
+			if strings.HasPrefix(line, "+") {
 				continue
 			}
 			if !fieldPattern.MatchString(line) {
@@ -222,9 +228,6 @@ func Check(files []string) []string {
 				problems = append(problems, fmt.Sprintf("%s:%d: repeated field \"%s\"", file, number, key))
 			}
 			seen[key] = true
-			if strings.Contains(line, "\t") {
-				problems = append(problems, fmt.Sprintf("%s:%d: a tab in the value", file, number))
-			}
 		}
 		if err := scanner.Err(); err != nil {
 			problems = append(problems, fmt.Sprintf("%s: %v", file, err))

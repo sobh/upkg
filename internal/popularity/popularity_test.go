@@ -91,6 +91,10 @@ func TestForgeRepository(t *testing.T) {
 		"https://github.com/BurntSushi/ripgrep/tree/master": "https://github.com/BurntSushi/ripgrep",
 		"https://codeberg.org/dnkl/foot.git":                "https://codeberg.org/dnkl/foot",
 		"https://www.zsh.org/":                              "",
+		"https://gitlab.com/team/subgroup/project":          "https://gitlab.com/team/subgroup/project",
+		"https://gitlab.com/a/b/-/tree/main":                "https://gitlab.com/a/b",
+		"https://gitlab.com/a/b.git/":                       "https://gitlab.com/a/b",
+		"https://gitlab.com/onlygroup":                      "",
 	} {
 		if got := ForgeRepository(url); got != want {
 			t.Errorf("ForgeRepository(%q) = %q", url, got)

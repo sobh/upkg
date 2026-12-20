@@ -68,6 +68,14 @@ func TestSetField(t *testing.T) {
 	if info, _ := os.Stat(file); info.Mode().Perm() != 0o600 {
 		t.Errorf("mode changed: %v", info.Mode().Perm())
 	}
+	// No copy is left beside the file.
+	if entries, _ := os.ReadDir(filepath.Dir(file)); len(entries) != 1 {
+		t.Errorf("files left: %v", entries)
+	}
+	// A file that cannot be read stays as it was.
+	if SetField(filepath.Join(filepath.Dir(file), "missing"), "url", "x") == nil {
+		t.Error("SetField of a missing file succeeded")
+	}
 }
 
 func TestMerge(t *testing.T) {
@@ -88,5 +96,17 @@ func TestMerge(t *testing.T) {
 	want := "url=https://a.org language=Rust license=MIT size=2.00 MiB loc=10 stars=5"
 	if strings.Join(got, " ") != want {
 		t.Errorf("changes = %s", strings.Join(got, " "))
+	}
+}
+
+func TestFirstLine(t *testing.T) {
+	for text, want := range map[string]string{
+		"GNOME Character Map\r\n\r\n**No AI, period.**": "GNOME Character Map",
+		"\n  one\ttwo  \nthree":                         "one two",
+		"":                                              "",
+	} {
+		if got := firstLine(text); got != want {
+			t.Errorf("firstLine(%q) = %q, want %q", text, got, want)
+		}
 	}
 }

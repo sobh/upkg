@@ -322,10 +322,19 @@ func (s *Sources) Popularity(n Names) (fields [4]string, rank string) {
 // package manager knows it, and its homepage.
 type Homepage struct{ Page, Home string }
 
-var forge = regexp.MustCompile(`^https?://(github\.com|gitlab\.com|codeberg\.org|git\.sr\.ht)/[^/]+/[^/#?]+`)
+var (
+	forge = regexp.MustCompile(`^https?://(github\.com|codeberg\.org|git\.sr\.ht)/[^/]+/[^/#?]+`)
+	// GitLab nests projects in groups, and starts its pages with /-/.
+	gitlabForge = regexp.MustCompile(`^https?://gitlab\.com/[^/#?]+/[^#?]+`)
+	gitlabPage  = regexp.MustCompile(`/-(/.*)?$`)
+)
 
 // ForgeRepository returns the repository a url on a forge names, or "".
 func ForgeRepository(url string) string {
+	if repo := gitlabForge.FindString(url); repo != "" {
+		repo = gitlabPage.ReplaceAllString(repo, "")
+		return strings.TrimSuffix(strings.TrimRight(repo, "/"), ".git")
+	}
 	return strings.TrimSuffix(forge.FindString(url), ".git")
 }
 

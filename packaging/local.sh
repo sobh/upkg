@@ -102,7 +102,9 @@ missing_tools() {
 		rpm -q systemd-rpm-macros >/dev/null 2>&1 || echo systemd-rpm-macros
 		;;
 	esac
-	is_checkout && tools="git $tools"
+	# A checkout needs git, even when it is missing: without it, is_checkout
+	# would take the checkout for a tarball.
+	[ -e "$ROOT/.git" ] && tools="git $tools"
 	for tool in tar gzip go $tools; do
 		command -v "$tool" >/dev/null 2>&1 || echo "$tool"
 	done

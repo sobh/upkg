@@ -1,5 +1,6 @@
 $ upkg -n remove bat
 exit 0
 --- stdout
-Dry run: sudo pkg_delete -a bat
+Dry run: sudo pkg_delete bat
+Dry run: sudo pkg_delete -a
 --- stderr

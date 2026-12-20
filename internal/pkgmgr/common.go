@@ -8,14 +8,20 @@ import (
 )
 
 var (
-	versionedEnd = regexp.MustCompile(`-[0-9][^-]*(-[^-]*)?$`)
-	lastDash     = regexp.MustCompile(`-[^-]*$`)
+	versionEnd    = regexp.MustCompile(`-[0-9][^-]*$`)
+	versionFlavor = regexp.MustCompile(`-[0-9][^-]*-[^-]*$`)
+	lastDash      = regexp.MustCompile(`-[^-]*$`)
 )
 
-// splitPkgver splits "name-version" at the last "-" before a digit, else
-// at the last "-".
+// splitPkgver splits "name-version" before the version: at the last "-"
+// before a digit, then at the one before a version and a flavor, as
+// OpenBSD's vim-9.1-gtk3, else at the last "-"; so qt6-3d-6.11.2_1 is
+// qt6-3d and 6.11.2_1.
 func splitPkgver(pkgver string) (name, version string) {
-	at := versionedEnd.FindStringIndex(pkgver)
+	at := versionEnd.FindStringIndex(pkgver)
+	if at == nil {
+		at = versionFlavor.FindStringIndex(pkgver)
+	}
 	if at == nil {
 		at = lastDash.FindStringIndex(pkgver)
 	}

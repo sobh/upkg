@@ -119,9 +119,16 @@ func (b *debian) Owner(path string) (Records, error) {
 	return records, err
 }
 
+// Installed leaves out the packages removed with their config files left.
 func (b *debian) Installed() []string {
-	out, _ := quiet("dpkg-query", "-W", "-f", "${Package}\n")
-	return uniqueSorted(lines(out))
+	out, _ := quiet("dpkg-query", "-W", "-f", "${db:Status-Status}\t${Package}\n")
+	var names []string
+	for _, line := range lines(out) {
+		if status, name, ok := strings.Cut(line, "\t"); ok && status == "installed" {
+			names = append(names, name)
+		}
+	}
+	return uniqueSorted(names)
 }
 
 func (b *debian) Available() []string {

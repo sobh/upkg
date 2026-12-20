@@ -77,3 +77,24 @@ func TestRepo(t *testing.T) {
 		}
 	}
 }
+
+func TestRedirectAnswer(t *testing.T) {
+	for _, c := range []struct {
+		status   int
+		location string
+		project  string
+		known    bool
+	}{
+		{302, "https://repology.org/api/v1/project/fd-find", "fd-find", true},
+		{302, "https://repology.org/api/v1/project/fonts%3Anoto-emoji", "fonts:noto-emoji", true},
+		{404, "", "", true},
+		{503, "", "", false},
+		{200, "", "", false},
+	} {
+		project, known := redirectAnswer(c.status, c.location)
+		if project != c.project || known != c.known {
+			t.Errorf("redirectAnswer(%d, %q) = %q, %v; want %q, %v",
+				c.status, c.location, project, known, c.project, c.known)
+		}
+	}
+}

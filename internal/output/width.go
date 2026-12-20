@@ -46,12 +46,20 @@ func Wrap(text string, size int) []string {
 		if fits == 0 {
 			fits = 1
 		}
+		// A wide character alone past size keeps its combining marks.
+		for fits < len(runes) && RuneWidth(runes[fits]) == 0 {
+			fits++
+		}
 		cut := fits
 		if fits < len(runes) && runes[fits] != ' ' && space > 0 {
 			cut = space
 		}
 		lines = append(lines, string(runes[:cut]))
 		text = strings.TrimLeft(string(runes[cut:]), " ")
+		// A wide character wider than size leaves nothing after it.
+		if text == "" {
+			return lines
+		}
 	}
 	return append(lines, text)
 }

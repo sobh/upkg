@@ -69,7 +69,7 @@ func (u *Updater) forgeInfo(repo string) (f forge, loc string) {
 	}
 	var r repository
 	if get("", &r) {
-		f = forge{description: r.Description, homepage: r.Homepage + r.Website,
+		f = forge{description: firstLine(r.Description), homepage: r.Homepage + r.Website,
 			language: r.Language, license: strings.Join(r.Licenses, " ")}
 		if r.License != nil && r.License.SPDX != "NOASSERTION" {
 			f.license = r.License.SPDX
@@ -94,6 +94,17 @@ func (u *Updater) forgeInfo(repo string) (f forge, loc string) {
 		loc = fmt.Sprint(lines)
 	}
 	return f, loc
+}
+
+// firstLine returns a description's first line that is not blank: GitLab's
+// may run on for paragraphs, which a package file's field cannot hold.
+func firstLine(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(strings.ReplaceAll(line, "\t", " ")); line != "" {
+			return line
+		}
+	}
+	return ""
 }
 
 // gitlabProject returns a GitLab repository's API address.
