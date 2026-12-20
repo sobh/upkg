@@ -1,10 +1,14 @@
 package popularity
 
 import (
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/sobh/upkg/internal/output"
 )
@@ -99,5 +103,156 @@ func TestForgeRepository(t *testing.T) {
 		if got := ForgeRepository(url); got != want {
 			t.Errorf("ForgeRepository(%q) = %q", url, got)
 		}
+	}
+}
+
+// fakeSources answers the sources' requests from a map of URLs, without
+// the query, to bodies, failing the others, and counts them.
+type fakeSources struct {
+	mu     sync.Mutex
+	bodies map[string]string
+	asked  map[string]int
+}
+
+func (f *fakeSources) RoundTrip(r *http.Request) (*http.Response, error) {
+	address := r.URL.Scheme + "://" + r.URL.Host + r.URL.Path
+	f.mu.Lock()
+	f.asked[address]++
+	f.mu.Unlock()
+	body, ok := f.bodies[address]
+	status := http.StatusOK
+	if !ok {
+		status = http.StatusNotFound
+	}
+	return &http.Response{StatusCode: status, Status: http.StatusText(status),
+		Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}, Request: r}, nil
+}
+
+func fakeClient(bodies map[string]string) (*Client, *fakeSources) {
+	f := &fakeSources{bodies: bodies, asked: map[string]int{}}
+	return &Client{HTTP: &http.Client{Transport: f}}, f
+}
+
+// The AUR's dump, a package a line, as aur.archlinux.org writes it.
+const aurDump = `[
+{"ID":1,"Name":"yay-bin","PackageBaseID":1,"PackageBase":"yay-bin","Version":"13.1.0-1","Description":"Yet another yogurt. Pacman wrapper and AUR helper written in go. Pre-compiled.","URL":"https:\/\/github.com\/Jguer\/yay","NumVotes":372,"Popularity":2.559136,"OutOfDate":null,"Maintainer":"x","Submitter":"x","FirstSubmitted":1,"LastModified":2,"URLPath":"\/cgit\/aur.git\/snapshot\/yay-bin.tar.gz"},
+{"ID":2,"Name":"odd","Version":"1-1","Description":"Tabs\tand\nlines, \"quotes\", a \\ and a \/","URL":null,"NumVotes":0,"Popularity":0.0,"OutOfDate":1700000000},
+{"ID":3,"Name":"bare","Version":"2-1","Description":null,"URL":"https://example.org","NumVotes":1,"Popularity":0,"OutOfDate":null}
+]
+`
+
+// FetchAUR writes the shell version's aur.tsv: seven fields, the
+// description on one line and unescaped.
+func TestFetchAUR(t *testing.T) {
+	dir := t.TempDir()
+	client, _ := fakeClient(map[string]string{AURDumpURL: aurDump})
+	if err := client.FetchAUR(dir); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "aur.tsv"))
+	want := "yay-bin\t372\t2.559136\t13.1.0-1\t\thttps://github.com/Jguer/yay\t" +
+		"Yet another yogurt. Pacman wrapper and AUR helper written in go. Pre-compiled.\n" +
+		"odd\t0\t0.0\t1-1\tflagged\t\tTabs and lines, \"quotes\", a \\ and a /\n" +
+		"bare\t1\t0\t2-1\t\thttps://example.org\t\n"
+	if string(data) != want {
+		t.Errorf("aur.tsv:\n got %q\nwant %q", data, want)
+	}
+	if !HasDescriptions(filepath.Join(dir, "aur.tsv")) {
+		t.Error("no descriptions in the aur.tsv just written")
+	}
+	s := Read(dir)
+	if s.AURVersion["yay-bin"] != "13.1.0-1" || !s.aurFlagged["odd"] || s.aurHome["bare"] != "https://example.org" {
+		t.Errorf("read back: %v %v %v", s.AURVersion, s.aurFlagged, s.aurHome)
+	}
+}
+
+func TestHasDescriptions(t *testing.T) {
+	dir := t.TempDir()
+	for text, want := range map[string]bool{
+		"a\t1\t0.1\t1-1\t\thttps://a\tA package\nb\t1\n": true,
+		// An empty description is a field all the same.
+		"a\t1\t0.1\t1-1\t\t\t\n": true,
+		// As an older upkg, and the Go version before, wrote it.
+		"a\t1\t0.1\t1-1\t\thttps://a\nb\t1\t0.1\t1-1\t\t\tB\n": false,
+		"": false,
+	} {
+		file := filepath.Join(dir, "aur.tsv")
+		os.WriteFile(file, []byte(text), 0o644)
+		if got := HasDescriptions(file); got != want {
+			t.Errorf("HasDescriptions(%q) = %v", text, got)
+		}
+	}
+	if HasDescriptions(filepath.Join(dir, "missing")) {
+		t.Error("a missing file has descriptions")
+	}
+}
+
+// Refresh downloads the sources weekly, the AUR's dump every AURHours or
+// at once without descriptions, and stamps only a download of them all.
+func TestRefresh(t *testing.T) {
+	old := time.Now().Add(-(AURHours + 1) * time.Hour)
+	for _, tc := range []struct {
+		name       string
+		aur        string
+		aurTime    time.Time
+		stampTime  time.Time
+		want       []string // the sources asked for
+		wantFailed int
+	}{
+		{"fresh", "a\t1\t0\t1-1\t\t\tA\n", time.Now(), time.Now(), nil, 0},
+		{"without descriptions", "a\t1\t0\t1-1\t\t\n", time.Now(), time.Now(), []string{AURDumpURL}, 0},
+		{"old dump", "a\t1\t0\t1-1\t\t\tA\n", old, time.Now(), []string{AURDumpURL}, 0},
+		{"missing dump", "", time.Time{}, time.Now(), []string{AURDumpURL}, 0},
+		{"old stamp", "a\t1\t0\t1-1\t\t\tA\n", time.Now(), time.Now().Add(-8 * 24 * time.Hour),
+			[]string{PkgstatsURL, PopconURL, AURDumpURL}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			stamp := filepath.Join(dir, "stamp")
+			os.WriteFile(stamp, nil, 0o644)
+			os.Chtimes(stamp, tc.stampTime, tc.stampTime)
+			if tc.aur != "" {
+				file := filepath.Join(dir, "aur.tsv")
+				os.WriteFile(file, []byte(tc.aur), 0o644)
+				os.Chtimes(file, tc.aurTime, tc.aurTime)
+			}
+			// Only the AUR answers.
+			client, f := fakeClient(map[string]string{AURDumpURL: aurDump})
+			failed := client.Refresh(dir, false)
+			if len(failed) != tc.wantFailed {
+				t.Errorf("failed: %v", failed)
+			}
+			if len(f.asked) != len(tc.want) {
+				t.Errorf("asked %v, want %v", f.asked, tc.want)
+			}
+			for _, address := range tc.want {
+				if f.asked[address] == 0 {
+					t.Errorf("did not ask %s: %v", address, f.asked)
+				}
+			}
+			if tc.want != nil && !HasDescriptions(filepath.Join(dir, "aur.tsv")) {
+				t.Error("aur.tsv not downloaded again")
+			}
+			// The AUR's dump alone leaves the stamp as it was.
+			if info, err := os.Stat(stamp); err != nil || !info.ModTime().Equal(tc.stampTime) {
+				t.Errorf("stamp changed: %v", info.ModTime())
+			}
+		})
+	}
+}
+
+// A download of every source stamps them.
+func TestRefreshStamps(t *testing.T) {
+	dir := t.TempDir()
+	client, _ := fakeClient(map[string]string{
+		PkgstatsURL: `{"total":1,"packagePopularities":[{"name":"ripgrep","count":2,"popularity":79.79}]}`,
+		PopconURL:   "1     dpkg      299082 273711 1 1\n2     ripgrep   15069  5192   1 1\n",
+		AURDumpURL:  aurDump,
+	})
+	if failed := client.Refresh(dir, true); len(failed) > 0 {
+		t.Fatalf("failed: %v", failed)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "stamp")); err != nil {
+		t.Error("no stamp")
 	}
 }

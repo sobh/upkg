@@ -32,7 +32,9 @@
 #   The catalog sync runs as the _upkg user, who owns the system's cache,
 #   /var/cache/upkg. -s installs its systemd files, for packages: the
 #   service and timer in lib/systemd/system, and the user and cache in
-#   lib/sysusers.d and lib/tmpfiles.d. -S sets the system up: it makes the
+#   lib/sysusers.d and lib/tmpfiles.d; on Arch, also pacman's hook that
+#   refreshes upkg's snapshot of the package lists, in share/libalpm/hooks,
+#   or /etc/pacman.d/hooks outside /usr. -S sets the system up: it makes the
 #   user and the cache, and on systemd installs those files. Then
 #   "upkg catalog schedule on" turns the daily sync on.
 #
@@ -50,7 +52,7 @@
 #   -p PREFIX  Install under PREFIX (default: /usr/local)
 #   -r REF     Branch or tag to download (default: main)
 #   -s         Install the systemd service, timer, sysusers, and tmpfiles
-#              files
+#              files, and on Arch pacman's hook
 #   -S         Set the system up for the catalog sync: the _upkg user, the
 #              cache, and on systemd the files of -s; needs root
 #   -u         Install for this user only: PREFIX is ~/.local
@@ -436,6 +438,20 @@ if [ "$systemd" = true ]; then
 		"$lib/sysusers.d/upkg.conf"
 	run install -m 644 "$source_dir/packaging/systemd/upkg.tmpfiles" \
 		"$lib/tmpfiles.d/upkg.conf"
+fi
+
+# On Arch, pacman's hook refreshes the snapshot of its package lists after
+# every transaction; pacman reads hooks from /usr/share/libalpm/hooks and
+# /etc/pacman.d/hooks.
+if [ "$systemd" = true ] && command -v pacman >/dev/null 2>&1; then
+	hooks="$target/share/libalpm/hooks"
+	[ "$prefix" = /usr ] || hooks="$destdir/etc/pacman.d/hooks"
+	run mkdir -p "$hooks"
+	hook=$(mktemp) || exit 2
+	sed "s|@BINDIR@|$prefix/bin|" "$source_dir/packaging/pacman/upkg-snapshot.hook" \
+		>"$hook" || exit 2
+	run install -m 644 "$hook" "$hooks/upkg-snapshot.hook"
+	rm -f "$hook"
 fi
 
 if [ -n "$destdir" ]; then

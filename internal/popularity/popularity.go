@@ -31,8 +31,17 @@ const (
 	AURDumpURL  = "https://aur.archlinux.org/packages-meta-v1.json.gz"
 )
 
-// Days is how often the sources are downloaded again.
-const Days = 7
+// Days is how often the sources are downloaded again; AURHours how often
+// the AUR's dump is, as search reads it.
+const (
+	Days     = 7
+	AURHours = 20
+)
+
+// AURFields are the fields of an aur.tsv line: name, votes, popularity,
+// version, flagged, homepage, and description. An older upkg wrote the
+// first six alone.
+const AURFields = 7
 
 // Client downloads the sources.
 type Client struct{ HTTP *http.Client }
@@ -124,8 +133,8 @@ func (c *Client) FetchPopcon(dir string) error {
 }
 
 // FetchAUR writes aur.tsv: each AUR package's name, votes, popularity,
-// version, "flagged" when flagged out of date, and homepage, from the
-// AUR's dump, which holds a package a line.
+// version, "flagged" when flagged out of date, homepage, and description,
+// from the AUR's dump, which holds a package a line.
 func (c *Client) FetchAUR(dir string) error {
 	body, err := c.get(AURDumpURL)
 	if err != nil {
@@ -151,6 +160,8 @@ func (c *Client) FetchAUR(dir string) error {
 			Version    string      `json:"Version"`
 			OutOfDate  *int64      `json:"OutOfDate"`
 			URL        string      `json:"URL"`
+			// Description is null for some packages: empty then.
+			Description string `json:"Description"`
 		}
 		if json.Unmarshal([]byte(line), &p) != nil || p.Name == "" {
 			continue
@@ -163,8 +174,8 @@ func (c *Client) FetchAUR(dir string) error {
 		if popularity == "" {
 			popularity = "0"
 		}
-		fmt.Fprintf(&out, "%s\t%d\t%s\t%s\t%s\t%s\n", p.Name, p.NumVotes, popularity,
-			p.Version, flagged, clean(p.URL))
+		fmt.Fprintf(&out, "%s\t%d\t%s\t%s\t%s\t%s\t%s\n", p.Name, p.NumVotes, popularity,
+			p.Version, flagged, clean(p.URL), clean(p.Description))
 	}
 	if err := scanner.Err(); err != nil {
 		return err
@@ -175,34 +186,69 @@ func (c *Client) FetchAUR(dir string) error {
 	return cache.Write(filepath.Join(dir, "aur.tsv"), []byte(out.String()))
 }
 
+// clean puts text on one line, as the shell version does: tabs, newlines,
+// and carriage returns become spaces.
 func clean(text string) string {
-	return strings.NewReplacer("\t", " ", "\n", " ").Replace(text)
+	return strings.NewReplacer("\t", " ", "\n", " ", "\r", " ").Replace(text)
+}
+
+// HasDescriptions reports whether an aur.tsv has the AUR's descriptions:
+// whether its first line has every field.
+func HasDescriptions(file string) bool {
+	f, err := os.Open(file)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	reader := bufio.NewReader(f)
+	line, err := reader.ReadString('\n')
+	if err != nil && line == "" {
+		return false
+	}
+	return strings.Count(line, "\t")+1 >= AURFields
 }
 
 // Refresh downloads the sources into dir when they are older than Days, or
-// with force; a source that fails keeps its last download, and is named.
+// with force; the AUR's dump when older than AURHours, or at once when it
+// lacks the descriptions. A source that fails keeps its last download, and
+// is named.
 func (c *Client) Refresh(dir string, force bool) (failed []string) {
+	sources := map[string]func(string) error{
+		"pkgstats": c.FetchPkgstats, "popcon": c.FetchPopcon, "aur": c.FetchAUR,
+	}
 	// The stamp is empty: only its time counts.
 	if !force && cache.Recent(filepath.Join(dir, "stamp"), Days) {
-		return nil
+		aur := filepath.Join(dir, "aur.tsv")
+		if within(aur, AURHours*time.Hour) && HasDescriptions(aur) {
+			return nil
+		}
+		sources = map[string]func(string) error{"aur": c.FetchAUR}
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return []string{"pkgstats", "popcon", "aur"}
+		for name := range sources {
+			failed = append(failed, name)
+		}
+		return failed
 	}
-	for name, fetch := range map[string]func(string) error{
-		"pkgstats": c.FetchPkgstats, "popcon": c.FetchPopcon, "aur": c.FetchAUR,
-	} {
+	for name, fetch := range sources {
 		if fetch(dir) != nil {
 			failed = append(failed, name)
 		}
 	}
-	if len(failed) == 0 {
+	// The stamp is of every source.
+	if len(failed) == 0 && len(sources) > 1 {
 		stamp := filepath.Join(dir, "stamp")
 		cache.Write(stamp, nil)
 		now := time.Now()
 		os.Chtimes(stamp, now, now)
 	}
 	return failed
+}
+
+// within reports whether a file changed within a duration.
+func within(file string, d time.Duration) bool {
+	info, err := os.Stat(file)
+	return err == nil && time.Since(info.ModTime()) < d
 }
 
 // Sources are the downloaded tables, read for indexing and ranking.

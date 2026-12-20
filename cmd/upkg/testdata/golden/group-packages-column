@@ -1,4 +1,4 @@
-$ upkg group list -s void base
+$ upkg group packages -s void base
 exit 0
 --- stdout
 bat	bat

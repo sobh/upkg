@@ -7,4 +7,6 @@ exit 0
 | git     | git     | 64.8k |
 | ripgrep | ripgrep | 71.1k |
 +---------+---------+-------+
+| ID      | NAME    | STARS |
++---------+---------+-------+
 --- stderr

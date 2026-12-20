@@ -18,7 +18,7 @@ Commands:
                            commit
   remove PACKAGE...        Remove packages, and the dependencies they alone
                            needed
-  update                   Sync the package lists and upgrade everything;
+  upgrade                  Sync the package lists and upgrade everything;
                            on Arch with yay or paru, the AUR's too, and
                            -git packages from their latest commits
   search [-i] TERM         Search the system's package lists, and on Arch
@@ -30,11 +30,7 @@ Commands:
   files PACKAGE...         List the files of installed packages
   owner FILE               Print the installed package that owns a file or
                            a command
-  version PACKAGE...       Print the versions of installed packages
-  names [-i] [PREFIX]      Print the names of the packages this system can
-                           install (on Arch, the AUR's too), or with -i the
-                           installed ones, all or those starting with
-                           PREFIX; for completion
+  versions PACKAGE...      Print the versions of installed packages
   prune [-a] [-k N] [-u]   Remove downloaded packages from the package
                            cache: by default the outdated ones (on Arch,
                            all but the 3 newest versions of each); -a all;
@@ -44,7 +40,7 @@ Commands:
                            that nothing needs any more
   group                    List the groups
   group install GROUP...   Install the packages of groups
-  group list [-s COLUMN] GROUP...
+  group packages [-s COLUMN] GROUP...
                            Print the groups' package names for this system,
                            or for another column, such as aur
   group show GROUP...      Print the groups' catalog rows, aligned
@@ -54,15 +50,6 @@ Commands:
   catalog ids [-d] [PREFIX]
                            Print the ids, or those starting with PREFIX;
                            with -d, each with its description after a tab
-  catalog check            Check the package files for bad ids, unknown or
-                           repeated fields, and malformed lines
-  catalog update [-f] [-j JOBS] [DIRECTORY]
-                           Fill the details of a directory of package files,
-                           the one that came with upkg by default, from this
-                           system; see upkg(1)
-  catalog rank [DIRECTORY]
-                           Rank the package files from 0 to 100 by their
-                           installs on Arch and Debian; see upkg(1)
   catalog sync [-f] [-l] [-v] [-j JOBS]
                            Download the latest catalog into the system's
                            cache, refresh it from this system's package
@@ -82,8 +69,28 @@ Commands:
   A PACKAGE is a catalog id, used under its name on this system; else this
   system's package of that name; else an Arch package name, such as fd, or
   a Repology project, used under its package name on this system, such as
-  fd-find on Debian; else any other name, passed on as it is. A command may be shortened to any prefix
-  that names only it, such as "ins" for install or "g i" for group install.
+  fd-find on Debian; else any other name, passed on as it is. A command
+  may be shortened to any prefix that names only it, such as "ins" for
+  install or "g i" for group install.
+
+Maintenance commands, for completion, the catalog's upkeep, and hooks:
+  names [-i] [PREFIX]      Print the names of the packages this system can
+                           install (on Arch, the AUR's too), or with -i the
+                           installed ones, all or those starting with
+                           PREFIX; for completion
+  catalog check            Check the package files for bad ids, unknown or
+                           repeated fields, and malformed lines
+  catalog update [-f] [-j JOBS] [DIRECTORY]
+                           Fill the details of a directory of package files,
+                           the one that came with upkg by default, from this
+                           system; see upkg(1)
+  catalog rank [DIRECTORY]
+                           Rank the package files from 0 to 100 by their
+                           installs on Arch and Debian; see upkg(1)
+  catalog snapshot         On Arch, write pacman's package lists to the
+                           cache, for search, info, and versions to read
+                           instead of asking pacman; pacman's hook runs it
+                           after every transaction, and sync daily
 
 Options:
   -h, --help
@@ -96,14 +103,14 @@ Options:
   -o FORMAT
       Output format: human (aligned, colored tables), text (tab-separated
       fields, one record per line, no header), or json
-  -V  Print the version
+  -V  Print upkg's version
 
 Output:
   The query commands print the same fields on every system: search (name,
   version, repository, installed, description, and the popularity fields),
   info (name, version, repository, size, license, url, depends,
   description, source, language, loc, category, and the popularity
-  fields), version (name, version, outdated), files (package, path), owner
+  fields), versions (name, version, outdated), files (package, path), owner
   (path, package, version), and upkg's own commands. The popularity fields:
   arch_installs and debian_installs (shares of systems with the package
   installed, from pkgstats and popcon), aur_votes, aur_popularity, stars,

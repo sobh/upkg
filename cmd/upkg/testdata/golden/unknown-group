@@ -1,4 +1,4 @@
-$ upkg group list nope
+$ upkg group packages nope
 exit 2
 --- stdout
 --- stderr

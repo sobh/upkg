@@ -41,7 +41,7 @@ func (b *fedora) Remove(r *system.Runner, names []string) error {
 	return r.RunRoot(append([]string{"dnf", "remove"}, names...)...)
 }
 
-func (b *fedora) Update(r *system.Runner) error {
+func (b *fedora) Upgrade(r *system.Runner) error {
 	return r.RunRoot("dnf", "upgrade", "--refresh")
 }
 

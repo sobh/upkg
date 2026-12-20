@@ -37,7 +37,7 @@ func TestParseOptions(t *testing.T) {
 func TestExpandCommand(t *testing.T) {
 	for word, want := range map[string]string{
 		"install": "install", "ins": "install", "inf": "info", "c": "catalog",
-		"v": "version", "help": "help",
+		"v": "versions", "version": "versions", "up": "upgrade", "help": "help",
 	} {
 		if got, err := expandCommand(word, commands); err != nil || got != want {
 			t.Errorf("expandCommand(%q) = %q, %v; want %q", word, got, err, want)

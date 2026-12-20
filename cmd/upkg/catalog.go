@@ -104,7 +104,8 @@ func (a *app) runCatalog(args []string) int {
 	if len(args) > 0 {
 		word, args = args[0], args[1:]
 	}
-	sub, err := expandCommand(word, []string{"show", "search", "ids", "check", "update", "rank", "sync", "schedule", "clean"})
+	sub, err := expandCommand(word, []string{"show", "search", "ids", "check", "update", "rank",
+		"sync", "schedule", "clean", "snapshot"})
 	if err != nil {
 		a.ui.Error("%v", err)
 		return exitUsage
@@ -130,6 +131,8 @@ func (a *app) runCatalog(args []string) int {
 		return a.catalogSync(args)
 	case "schedule":
 		return a.catalogSchedule(args)
+	case "snapshot":
+		return a.catalogSnapshot(args)
 	}
 	return a.catalogClean(args)
 }
@@ -247,14 +250,14 @@ func (a *app) runGroup(args []string) int {
 		}
 		return a.done(a.render(t, false, a.opts.columns))
 	}
-	sub, err := expandCommand(args[0], []string{"install", "list", "show"})
+	sub, err := expandCommand(args[0], []string{"install", "packages", "show"})
 	if err != nil {
 		a.ui.Error("%v", err)
 		return exitUsage
 	}
 	args = args[1:]
 	column := a.system
-	if sub == "list" && len(args) > 0 && args[0] == "-s" {
+	if sub == "packages" && len(args) > 0 && args[0] == "-s" {
 		if len(args) < 2 {
 			a.ui.Error("-s needs a column.")
 			return exitUsage
@@ -279,7 +282,7 @@ func (a *app) runGroup(args []string) int {
 	case "install":
 		return a.groupInstall(ids)
 	}
-	// list: each id and its names in the column; ids without any left out.
+	// packages: each id and its names in the column; ids without any left out.
 	t := output.Table{Fields: []string{"id", column}}
 	cells := map[string]string{}
 	for _, row := range cat.Rows {

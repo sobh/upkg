@@ -1,0 +1,33 @@
+bash
+The GNU Bourne Again shell
+sh
+xorg-server
+Xorg X server
+X-ABI-VIDEODRV_VERSION
+X-ABI-XINPUT_VERSION
+X-ABI-EXTENSION_VERSION
+x-server
+xorg
+mesa
+Open-source OpenGL drivers
+libva-mesa-driver
+mesa-libgl
+libva-driver
+opengl-driver
+base
+Minimal package set to define a basic Arch Linux installation
+python
+The Python programming language
+python3
+python-externally-managed
+ripgrep
+A search tool that combines the usability of ag with the raw speed of grep
+spaced
+Two  spaces  between  words, and a [bracket] (paren)
+spaced-tool
+libspaced.so
+grp-a
+grp-b
+bash
+A newer bash in a later repository, which info skips
+sh

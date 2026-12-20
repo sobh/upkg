@@ -39,8 +39,8 @@ const (
 // commands are the commands, which any prefix that names only one stands
 // for.
 var commands = []string{
-	"install", "remove", "update", "search", "info", "files", "owner",
-	"version", "names", "prune", "autoremove", "group", "catalog", "help",
+	"install", "remove", "upgrade", "search", "info", "files", "owner",
+	"versions", "names", "prune", "autoremove", "group", "catalog", "help",
 }
 
 // options are the global options, before the command.

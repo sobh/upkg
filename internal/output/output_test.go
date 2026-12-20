@@ -188,18 +188,22 @@ func TestHumanHeaderBorders(t *testing.T) {
 }
 
 func TestHumanBottomHeader(t *testing.T) {
-	count := func(height int) int {
+	for _, box := range []bool{true, false} {
 		var out bytes.Buffer
 		s := style()
-		s.Height = height
+		s.Box = box
 		Human(&out, sample(), s)
-		return strings.Count(out.String(), "NAME")
-	}
-	if got := count(100); got != 1 {
-		t.Errorf("tall terminal: %d headers, want 1", got)
-	}
-	if got := count(5); got != 2 {
-		t.Errorf("short terminal: %d headers, want 2", got)
+		lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+		if got := strings.Count(out.String(), "NAME"); got != 2 {
+			t.Errorf("box %v: %d headers, want 2", box, got)
+		}
+		last := lines[len(lines)-1]
+		if box {
+			last = lines[len(lines)-2]
+		}
+		if !strings.Contains(last, "NAME") {
+			t.Errorf("box %v: header not at the bottom:\n%s", box, out.String())
+		}
 	}
 }
 

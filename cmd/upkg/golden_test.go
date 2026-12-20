@@ -32,7 +32,9 @@ func c(name string, env string, args ...string) goldenCase {
 
 // The cases need nothing of the machine they run on: a fixture catalog and
 // groups, no config, no cache, Repology off, and on PATH only stubs of
-// sudo and the package managers, which fail.
+// sudo and the package managers, which fail. TMP in a case's environment
+// is the test's directory, which has an empty cache of the user's,
+// own-cache.
 var goldenCases = []goldenCase{
 	// Options and dispatch.
 	c("help-flag", "", "-h"),
@@ -75,18 +77,25 @@ var goldenCases = []goldenCase{
 	c("catalog-rank-no-directory", "", "catalog", "rank", "/nonexistent"),
 	c("catalog-clean-arguments", "", "catalog", "clean", "x"),
 	c("catalog-sync-no-cache", "", "catalog", "sync"),
+	c("catalog-snapshot-arguments", "", "catalog", "snapshot", "x"),
+	c("catalog-snapshot-no-cache", "", "catalog", "snapshot"),
+	c("dry-run-catalog-snapshot", "UPKG_CACHE=TMP/own-cache", "-n", "catalog", "snapshot"),
+	c("catalog-snapshot-not-arch", "UPKG_CACHE=TMP/own-cache UPKG_SYSTEM=void", "catalog", "snapshot"),
 	// Groups.
 	c("group", "", "group"),
 	c("group-human", "", "-o", "human", "group"),
-	c("group-list", "", "group", "list", "base"),
-	c("group-list-column", "", "group", "list", "-s", "void", "base"),
-	c("group-list-column-without-value", "", "group", "list", "-s"),
+	c("group-packages", "", "group", "packages", "base"),
+	c("group-packages-column", "", "group", "packages", "-s", "void", "base"),
+	c("group-packages-column-without-value", "", "group", "packages", "-s"),
+	c("group-list-gone", "", "group", "list", "base"),
 	c("group-show", "", "group", "show", "base"),
 	c("group-show-human", "", "-o", "human", "group", "show", "base"),
-	c("unknown-group", "", "group", "list", "nope"),
-	c("group-without-group", "", "group", "list"),
+	c("unknown-group", "", "group", "packages", "nope"),
+	c("group-without-group", "", "group", "packages"),
 	c("group-unknown-id", "", "group", "show", "bad"),
 	c("install-without-package", "", "install"),
+	c("versions-without-package", "", "versions"),
+	c("update-gone", "", "update"),
 	c("prune-keep-not-number", "", "-n", "prune", "-k", "x"),
 	c("names-two-prefixes", "", "names", "a", "b"),
 }
@@ -96,7 +105,7 @@ var dryRuns = [][]string{
 	{"install", "bat", "delta"},
 	{"install", "-f", "bat"},
 	{"remove", "bat"},
-	{"update"},
+	{"upgrade"},
 	{"prune"},
 	{"prune", "-a"},
 	{"prune", "-k", "2"},
@@ -156,6 +165,7 @@ func TestGolden(t *testing.T) {
 	}
 	testdata, _ := filepath.Abs("testdata")
 	os.Mkdir(filepath.Join(dir, "config"), 0o755)
+	os.Mkdir(filepath.Join(dir, "own-cache"), 0o755)
 	base := []string{
 		"PATH=" + stubs + ":/usr/bin:/bin", "HOME=" + dir, "LC_ALL=C", "COLUMNS=100",
 		"XDG_CONFIG_HOME=" + filepath.Join(dir, "config"), "UPKG_CACHE=" + filepath.Join(dir, "cache"),
@@ -176,7 +186,10 @@ func TestGolden(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := exec.Command(binary, tc.args...)
-			cmd.Env = append(append([]string{}, base...), tc.env...)
+			cmd.Env = append([]string{}, base...)
+			for _, assignment := range tc.env {
+				cmd.Env = append(cmd.Env, strings.ReplaceAll(assignment, "TMP", dir))
+			}
 			var stdout, stderr bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr
 			code := 0

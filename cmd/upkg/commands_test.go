@@ -43,7 +43,8 @@ func TestConfigFile(t *testing.T) {
 
 // catalog sync puts a tarball's packages/ in the cache, offline: on Void,
 // whose package manager is a stub here, without lookups, and with fresh
-// popularity sources, which it does not download again.
+// popularity sources, which it does not download again: the AUR's dump
+// too, recent and with its descriptions.
 func TestSyncFromTarball(t *testing.T) {
 	dir := t.TempDir()
 	fixture, _ := filepath.Abs("testdata/catalog")
@@ -52,6 +53,8 @@ func TestSyncFromTarball(t *testing.T) {
 	root := filepath.Join(dir, "cache")
 	os.MkdirAll(filepath.Join(root, "popularity"), 0o755)
 	os.WriteFile(filepath.Join(root, "popularity", "stamp"), nil, 0o644)
+	os.WriteFile(filepath.Join(root, "popularity", "aur.tsv"),
+		[]byte("yay-bin\t372\t2.559136\t13.1.0-1\t\thttps://github.com/Jguer/yay\tAn AUR helper\n"), 0o644)
 	stubs := filepath.Join(dir, "bin")
 	os.Mkdir(stubs, 0o755)
 	os.WriteFile(filepath.Join(stubs, "xbps-query"), []byte("#!/bin/sh\nexit 1\n"), 0o755)

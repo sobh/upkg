@@ -2,10 +2,12 @@ package pkgmgr
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -21,6 +23,9 @@ const namesDays = 1
 type arch struct {
 	env Env
 	aur *aur
+
+	snapshotData []byte // the snapshot of pacman's package lists, once read
+	snapshotRead bool   // whether the snapshot was read
 }
 
 func (b *arch) Install(r *system.Runner, names []string, reinstall bool) error {
@@ -67,10 +72,10 @@ func (b *arch) Remove(r *system.Runner, names []string) error {
 	return r.RunRoot(append([]string{"pacman", "-Rsn"}, names...)...)
 }
 
-// Update updates with yay or paru when one is there, so that AUR packages
-// update too, and with --devel -git ones from their latest commits; else
+// Upgrade upgrades with yay or paru when one is there, so that AUR packages
+// upgrade too, and with --devel -git ones from their latest commits; else
 // with pacman.
-func (b *arch) Update(r *system.Runner) error {
+func (b *arch) Upgrade(r *system.Runner) error {
 	if helper := b.Helper(); helper != "" {
 		if _, err := b.env.LookPath(helper); err == nil {
 			return r.Run(helper, "-Syu", "--devel")
@@ -83,13 +88,18 @@ func (b *arch) Update(r *system.Runner) error {
 // version, then maybe groups and [installed].
 var pacmanSearch = regexp.MustCompile(`^([^/ ]+)/(\S+) (\S+)`)
 
-// Search returns pacman's results, then the AUR's.
+// Search returns the repositories' packages, from the snapshot, else
+// pacman, then the AUR's.
 func (b *arch) Search(term string) (Records, error) {
 	// The AUR is asked while pacman searches.
 	aurFound := make(chan []aurPackage, 1)
-	go func() { aurFound <- b.aur.Search(term) }()
-	out, err := query("pacman", "-Ss", term)
-	records := parsePacmanSearch(out)
+	go func() { aurFound <- b.aurSearch(term) }()
+	records, ok, err := b.searchSnapshot(term)
+	if !ok {
+		var out string
+		out, err = query("pacman", "-Ss", term)
+		records = parsePacmanSearch(out)
+	}
 	installed := map[string]bool{}
 	found := <-aurFound
 	if len(found) > 0 {
@@ -109,6 +119,21 @@ func (b *arch) Search(term string) (Records, error) {
 		})
 	}
 	return records, err
+}
+
+// aurSearch returns the AUR's packages with the term: from the AUR's dump
+// that catalog sync keeps, else, without its descriptions, from the AUR's
+// API.
+func (b *arch) aurSearch(term string) []aurPackage {
+	if found, ok := searchDump(b.aurDump(), term); ok {
+		return found
+	}
+	return b.aur.Search(term)
+}
+
+// aurDump returns the AUR's dump that catalog sync keeps, aur.tsv.
+func (b *arch) aurDump() string {
+	return filepath.Join(b.env.Cache, "popularity", "aur.tsv")
 }
 
 func parsePacmanSearch(out string) Records {
@@ -135,12 +160,26 @@ func parsePacmanSearch(out string) Records {
 	return records
 }
 
-// Info returns the repositories' packages from pacman, the others from the
-// AUR.
+// Info returns the repositories' packages from the snapshot, else pacman,
+// the others from the AUR.
 func (b *arch) Info(names []string) (Records, error) {
-	// One pacman -Si for every name: those it does not know are the AUR's.
-	out, _ := quiet(append([]string{"pacman", "-Si", "--"}, names...)...)
-	records := parsePacmanInfo(out)
+	var records Records
+	if data := b.snapshot(); data != nil {
+		// The first repository's, in the order asked for, as pacman -Si.
+		first := firstRows(snapshotRows(data, names))
+		printed := map[string]bool{}
+		for _, name := range names {
+			if row, ok := first[name]; ok && !printed[name] {
+				printed[name] = true
+				records = append(records, append([]string(nil), row[:8]...))
+			}
+		}
+	} else {
+		// One pacman -Si for every name: those it does not know are the
+		// AUR's.
+		out, _ := quiet(append([]string{"pacman", "-Si", "--"}, names...)...)
+		records = parsePacmanInfo(out)
+	}
 	inRepo := map[string]bool{}
 	for _, r := range records {
 		inRepo[r[0]] = true
@@ -287,9 +326,9 @@ func (b *arch) aurNames() []string {
 func (b *arch) Upgradable() []string { return b.UpgradableOf(nil) }
 
 // UpgradableOf is Upgradable for some names, or all of them for nil. For
-// names, pacman reads its sync databases once: -Q gives the installed
-// versions from the local database, -Si the repositories', and the names
-// -Si does not know are foreign, compared with the AUR's dump.
+// names, pacman -Q gives the installed versions from the local database,
+// the snapshot or one pacman -Si the repositories', and the names they do
+// not know are foreign, compared with the AUR's dump.
 func (b *arch) UpgradableOf(names []string) []string {
 	if names == nil {
 		return b.upgradableAll()
@@ -309,23 +348,43 @@ func (b *arch) UpgradableOf(names []string) []string {
 	if len(targets) == 0 {
 		return nil
 	}
-	sync, _ := quiet(append([]string{"pacman", "-Si", "--"}, targets...)...)
 	var upgradable []string
 	foreign := map[string]string{}
 	for name, version := range installed {
 		foreign[name] = version
 	}
-	for _, r := range parsePacmanInfo(sync) {
-		version, ok := installed[r[0]]
+	latest := b.repositoryVersions(targets)
+	for _, name := range targets {
+		version, ok := latest[name]
 		if !ok {
 			continue
 		}
-		delete(foreign, r[0])
-		if r[1] != version && newer(version, r[1], b.env) {
-			upgradable = append(upgradable, r[0])
+		delete(foreign, name)
+		if version != installed[name] && newer(installed[name], version, b.env) {
+			upgradable = append(upgradable, name)
 		}
 	}
 	return append(upgradable, b.aurUpgradable(foreign)...)
+}
+
+// repositoryVersions returns the versions of the repositories' packages,
+// the first repository's of each, by name: from the snapshot, else pacman
+// -Si.
+func (b *arch) repositoryVersions(names []string) map[string]string {
+	versions := map[string]string{}
+	if data := b.snapshot(); data != nil {
+		for name, row := range firstRows(snapshotRows(data, names)) {
+			versions[name] = row[1]
+		}
+		return versions
+	}
+	out, _ := quiet(append([]string{"pacman", "-Si", "--"}, names...)...)
+	for _, r := range parsePacmanInfo(out) {
+		if _, ok := versions[r[0]]; !ok {
+			versions[r[0]] = r[1]
+		}
+	}
+	return versions
 }
 
 // upgradableAll returns every upgradable package.
@@ -346,25 +405,62 @@ func (b *arch) upgradableAll() []string {
 }
 
 // aurUpgradable returns the foreign packages, by their installed versions,
-// that have a newer version in the AUR's dump, kept by catalog sync.
+// that have a newer version in the AUR's dump, kept by catalog sync. Only
+// their lines are split: the dump has every AUR package.
 func (b *arch) aurUpgradable(installed map[string]string) []string {
 	if len(installed) == 0 {
 		return nil
 	}
-	dump, err := os.ReadFile(filepath.Join(b.env.Cache, "popularity", "aur.tsv"))
+	dump, err := os.ReadFile(b.aurDump())
 	if err != nil {
 		return nil
 	}
 	var upgradable []string
-	for _, line := range lines(string(dump)) {
-		name, rest, _ := strings.Cut(line, "\t")
-		version, ok := installed[name]
+	for len(dump) > 0 {
+		line := dump
+		if end := bytes.IndexByte(dump, '\n'); end >= 0 {
+			line, dump = dump[:end], dump[end+1:]
+		} else {
+			dump = nil
+		}
+		tab := bytes.IndexByte(line, '\t')
+		if tab < 0 {
+			continue
+		}
+		version, ok := installed[string(line[:tab])]
 		if !ok {
 			continue
 		}
-		f := strings.Split(rest, "\t")
-		if len(f) >= 3 && f[2] != "" && f[2] != version && newer(version, f[2], b.env) {
-			upgradable = append(upgradable, name)
+		f := strings.Split(string(line), "\t")
+		if len(f) >= 4 && f[3] != "" && f[3] != version && newer(version, f[3], b.env) {
+			upgradable = append(upgradable, f[0])
+		}
+	}
+	return upgradable
+}
+
+// NewerThanInstalled returns the installed packages older than the newest
+// versions given, by name, from pacman's local database alone: search's
+// and info's versions are the newest, so the sync databases are not read
+// again.
+func (b *arch) NewerThanInstalled(latest map[string]string) []string {
+	if len(latest) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(latest))
+	for name := range latest {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	local, _ := quiet(append([]string{"pacman", "-Q", "--"}, names...)...)
+	var upgradable []string
+	for _, line := range lines(local) {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		if newest := latest[f[0]]; newest != "" && newest != f[1] && newer(f[1], newest, b.env) {
+			upgradable = append(upgradable, f[0])
 		}
 	}
 	return upgradable
@@ -380,7 +476,12 @@ func newer(installed, latest string, env Env) bool {
 	return ok && strings.HasPrefix(strings.TrimSpace(order), "-")
 }
 
+// Has reports whether the repositories have a package of the name: from
+// the snapshot, else pacman.
 func (b *arch) Has(name string) bool {
+	if data := b.snapshot(); data != nil {
+		return len(snapshotRows(data, []string{name})) > 0
+	}
 	_, ok := quiet("pacman", "-Si", "--", name)
 	return ok
 }

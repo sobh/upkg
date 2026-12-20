@@ -63,7 +63,7 @@ or
 see
 .Sx OUTPUT .
 .It Fl V
-Print the version and exit.
+Print upkg's version and exit.
 .El
 .Ss Package commands
 Commands that change the system run through
@@ -89,7 +89,7 @@ or the helper
 names.
 .It Cm remove Ar package ...
 Remove packages, and the dependencies they alone needed.
-.It Cm update
+.It Cm upgrade
 Sync the package lists and upgrade every package.
 On Arch Linux with
 .Xr yay 8
@@ -123,7 +123,7 @@ On Arch Linux, the AUR's packages are described from its API, with
 as their repository and no size.
 .Cm info ,
 .Cm files ,
-.Cm version ,
+.Cm versions ,
 and
 .Cm remove
 take installed AUR packages too.
@@ -134,7 +134,7 @@ Print the installed package that owns
 .Ar file ,
 or the command named
 .Ar file .
-.It Cm version Ar package ...
+.It Cm versions Ar package ...
 Print the versions of installed packages.
 .It Cm names Oo Fl i Oc Op Ar prefix
 Print the names of the packages this system's package manager can install,
@@ -205,7 +205,7 @@ starts a comment.
 List the groups.
 .It Cm group install Ar group ...
 Install the packages of the groups.
-.It Cm group list Oo Fl s Ar column Oc Ar group ...
+.It Cm group packages Oo Fl s Ar column Oc Ar group ...
 Print the groups' package names for this system, or for
 .Ar column ,
 such as
@@ -238,6 +238,19 @@ With
 .Fl a ,
 remove every answer and name list, so the next lookups ask Repology again;
 the synced catalog stays.
+It runs as the cache's owner; see
+.Sx SYNC .
+.It Cm catalog snapshot
+On Arch, write pacman's package lists to the cache:
+.Cm search ,
+.Cm info ,
+and
+.Cm versions
+read them instead of asking pacman, which takes a quarter of a second to read
+its sync databases, while no sync database is newer.
+pacman's hook runs it after every transaction, and
+.Cm catalog sync
+daily.
 It runs as the cache's owner; see
 .Sx SYNC .
 .It Cm catalog update Oo Fl f Oc Oo Fl j Ar jobs Oc Op Ar directory
@@ -345,13 +358,13 @@ or
 .Sh OUTPUT
 The query commands print the same fields on every system, parsed from the
 package manager's output:
-.Bl -tag -width version -compact
+.Bl -tag -width versions -compact
 .It Cm search
 name, version, repository, installed, description, and the popularity fields
 .It Cm info
 name, version, repository, size, license, url, depends, description, from
 the catalog source, language, loc, and category, and the popularity fields
-.It Cm version
+.It Cm versions
 name, version, outdated
 .It Cm files
 package, path
@@ -362,7 +375,7 @@ path, package, version
 So do
 .Cm names ,
 .Cm group ,
-.Cm group list ,
+.Cm group packages ,
 .Cm catalog search ,
 .Cm catalog ids ,
 and
@@ -409,7 +422,7 @@ Names link to their websites, else their source repositories; versions to
 their source repositories; repositories to the package's page, such as
 Arch's or the AUR's.
 An out-of-date version is red.
-A table taller than the terminal repeats its header at the bottom.
+A table repeats its header at the bottom.
 Lines of code, votes, and stars show in thousands or millions, such as
 .Ql 56.9k ,
 and
@@ -751,40 +764,238 @@ An unsupported system, or a missing catalog, group, package, or tool.
 A package command failed.
 .El
 .Sh EXAMPLES
-Install a package by its catalog id, as
+.Ss Installing and removing
+Install packages by their catalog ids, as
 .Cm git-delta
 on Arch Linux and
 .Cm delta
 on Void Linux:
 .Pp
-.Dl $ upkg install delta
+.Dl $ upkg install delta bat
 .Pp
-Install the base and desktop groups, printing the commands first:
+Print the commands first, without running them:
 .Pp
-.Dl $ upkg -n g i base desktop
-.Dl $ upkg g i base desktop
+.Dl $ upkg -n install delta bat
 .Pp
-List the Void Linux names of a group:
+Install a package that is not in the catalog: by its name on this system,
+by its Arch name, or by its Repology project, such as
+.Cm fd ,
+which is
+.Cm fd-find
+on Debian:
 .Pp
-.Dl $ upkg group list -s void base
+.Dl $ upkg install fd
+.Pp
+On Arch Linux, install an AUR package, through yay or paru:
+.Pp
+.Dl $ upkg install yay-bin
+.Pp
+Reinstall a package; on Arch Linux, build an AUR
+.Cm -git
+package again from its latest commit:
+.Pp
+.Dl $ upkg install -f neovim-git
+.Pp
+Remove a package, and the dependencies it alone needed:
+.Pp
+.Dl $ upkg remove bat
+.Pp
+Commands may be shortened to any prefix that names only them:
+.Pp
+.Dl $ upkg ins delta
+.Dl $ upkg rem bat
+.Ss Upgrading and cleaning up
+Sync the package lists and upgrade everything, on Arch Linux the AUR's
+packages too:
+.Pp
+.Dl $ upkg upgrade
+.Pp
+Remove the packages installed as dependencies that nothing needs any more:
+.Pp
+.Dl $ upkg autoremove
+.Pp
+Remove outdated downloads from the package cache; on Arch Linux, keep one
+version of each, or remove only those of uninstalled packages:
+.Pp
+.Dl $ upkg prune
+.Dl $ upkg prune -k 1
+.Dl $ upkg prune -u
+.Pp
+Empty the package cache:
+.Pp
+.Dl $ upkg prune -a
+.Ss Searching and describing
+Search the package lists, and on Arch Linux the AUR's, most relevant last,
+above the prompt:
+.Pp
+.Dl $ upkg search ripgrep
+.Pp
+Search only the installed packages:
+.Pp
+.Dl $ upkg search -i zsh
+.Pp
+Search with a regular expression, on Arch Linux and Debian; the AUR is left
+out, and the package manager's order kept:
+.Pp
+.Dl $ upkg search '^zsh-(a|c)'
+.Pp
+Describe packages, with their source repository, language, lines of code,
+popularity, and why they are out of date:
+.Pp
+.Dl $ upkg info ripgrep
+.Pp
+List the files of an installed package:
+.Pp
+.Dl $ upkg files ripgrep
+.Pp
+Find the package that owns a file, or a command:
+.Pp
+.Dl $ upkg owner /usr/bin/rg
+.Dl $ upkg owner rg
+.Pp
+Print the versions of installed packages, and which are out of date:
+.Pp
+.Dl $ upkg versions zsh bash
+.Ss Output and scripting
+Pick the columns, in their order:
+.Pp
+.Dl $ upkg -c name,version,rank search zsh
+.Pp
+Print tab-separated fields, for
+.Xr cut 1
+and
+.Xr awk 1 :
+.Pp
+.Dl $ upkg -o text versions bash | cut -f2
+.Dl $ upkg -o text search -i zsh | cut -f1
+.Pp
+Print json, for
+.Xr jq 1 :
+.Pp
+.Dl $ upkg -o json info ripgrep | jq -r '.[].url'
+.Pp
+Show tables without borders, and the search's most relevant packages first:
+.Pp
+.Dl $ UPKG_TABLE=plain UPKG_SEARCH_ORDER=first upkg search font
+.Pp
+Rename a column's header, and color the names green:
+.Pp
+.Dl $ UPKG_LABELS=rank=POP UPKG_COLORS=name=32 upkg search ripgrep
+.Pp
+Choose the columns of human search listings:
+.Pp
+.Dl $ UPKG_SEARCH_COLUMNS=name,version,rank,description upkg search fd
+.Ss Groups
+Make a group: one catalog id a line, with comments:
+.Pp
+.Dl $ printf 'bat # the cat\endelta\en' > ~/.config/upkg/groups/tools
+.Pp
+List the groups, and the number of packages in each:
+.Pp
+.Dl $ upkg group
+.Pp
+Show a group's catalog rows:
+.Pp
+.Dl $ upkg group show tools
+.Pp
+Install groups, printing the commands first:
+.Pp
+.Dl $ upkg -n g i tools
+.Dl $ upkg g i tools
+.Pp
+Print a group's package names for this system, or for Void Linux, or the
+AUR:
+.Pp
+.Dl $ upkg group packages tools
+.Dl $ upkg group packages -s void tools
+.Dl $ upkg group packages -s aur tools
+.Ss The catalog
+Show the whole catalog, or some packages:
+.Pp
+.Dl $ upkg catalog show
+.Dl $ upkg catalog show bat delta
 .Pp
 Find packages about fonts:
 .Pp
 .Dl $ upkg catalog search font
 .Pp
-Install a package that is not in the catalog, by its Repology project:
+Print the ids starting with de, with their descriptions:
 .Pp
-.Dl $ upkg install fd
-.Pp
-Turn the daily catalog sync on, and sync now:
-.Pp
-.Dl $ upkg catalog schedule on
-.Dl $ upkg catalog sync
+.Dl $ upkg catalog ids -d de
 .Pp
 Add a package of your own, then install it:
 .Pp
 .Dl $ printf 'arch: foo-bin\envoid: foo\en' > ~/.config/upkg/packages/foo
 .Dl $ upkg install foo
+.Pp
+Show the package names another system would install:
+.Pp
+.Dl $ UPKG_SYSTEM=debian upkg -n install fd delta
+.Ss The sync and the cache
+Sync the catalog now, from the package manager alone, or printing every
+package and change:
+.Pp
+.Dl $ upkg catalog sync
+.Dl $ upkg catalog sync -l
+.Dl $ upkg catalog sync -v
+.Pp
+Download the catalog and the popularity sources even when unchanged:
+.Pp
+.Dl $ upkg catalog sync -f
+.Pp
+Turn the daily sync on, print its state, or turn it off:
+.Pp
+.Dl $ upkg catalog schedule on
+.Dl $ upkg catalog schedule
+.Dl $ upkg catalog schedule off
+.Pp
+Read the sync's log, on systemd:
+.Pp
+.Dl $ journalctl -u upkg-sync.service
+.Pp
+Remove the expired Repology answers and name lists, or all of them:
+.Pp
+.Dl $ upkg catalog clean
+.Dl $ upkg catalog clean -a
+.Ss Configuration
+Make the human tables plain, for this user: add this line to
+.Pa ~/.config/upkg/config ,
+or change the
+.Ev UPKG_TABLE
+line already there, since the first one wins:
+.Pp
+.Dl UPKG_TABLE=plain
+.Pp
+Never ask Repology, for one command:
+.Pp
+.Dl $ UPKG_REPOLOGY=off upkg install fd
+.Pp
+Install AUR packages with paru, rather than yay:
+.Pp
+.Dl $ UPKG_AUR_HELPER=paru upkg install yay-bin
+.Ss Maintenance
+Complete the names of installable packages, or of installed ones:
+.Pp
+.Dl $ upkg names rip
+.Dl $ upkg names -i zsh
+.Pp
+Check the catalog's package files:
+.Pp
+.Dl $ upkg catalog check
+.Pp
+Fill the details of a directory of package files, 16 at a time, overwriting
+those that have a value:
+.Pp
+.Dl $ upkg catalog update -f -j 16 packages
+.Pp
+Rank a directory of package files by their installs on Arch and Debian:
+.Pp
+.Dl $ upkg catalog rank packages
+.Pp
+On Arch Linux, write the snapshot of pacman's package lists now, as pacman's
+hook does after every transaction:
+.Pp
+.Dl $ upkg catalog snapshot
 .Sh SEE ALSO
 .Xr apt-get 8 ,
 .Xr dnf 8 ,

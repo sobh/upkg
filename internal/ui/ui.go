@@ -46,14 +46,14 @@ type UI struct {
 	dim, command         string // the dry runs'
 }
 
-// Terminal tells whether a stream is a terminal, and its size.
+// Terminal tells whether a stream is a terminal, and its width.
 type Terminal struct {
 	IsTerminal func(*os.File) bool
-	Size       func() (width, height int)
+	Width      func() int
 }
 
 // RealTerminal asks the system.
-var RealTerminal = Terminal{IsTerminal: isTerminal, Size: ttySize}
+var RealTerminal = Terminal{IsTerminal: isTerminal, Width: ttyWidth}
 
 // Problem is a setting upkg cannot use; Code is the exit code.
 type Problem struct {
@@ -94,22 +94,15 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 		return nil, &Problem{fmt.Sprintf("Unknown table style: %s (box or plain)", table), 1}
 	}
 
-	// The terminal's size: COLUMNS and LINES when exported, else asked.
-	width, height := atoi(env["COLUMNS"]), atoi(env["LINES"])
-	if stdoutTerminal && (width == 0 || height == 0) {
-		w, h := term.Size()
-		if width == 0 {
-			width = w
-		}
-		if height == 0 {
-			height = h
-		}
+	// The terminal's width: COLUMNS when exported, else asked.
+	width := atoi(env["COLUMNS"])
+	if stdoutTerminal && width == 0 {
+		width = term.Width()
 	}
 	u.Style = output.Style{
 		Box:     table == "box",
 		Unicode: utf8Locale(env),
 		Width:   width,
-		Height:  height,
 		Labels:  pairs(defaultLabels + ":" + s.Get("UPKG_LABELS")),
 	}
 	human := stdoutTerminal && u.Format == Human
@@ -219,23 +212,23 @@ func isTerminal(f *os.File) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-// ttySize asks stty for the terminal's size, as the shell version does:
+// ttyWidth asks stty for the terminal's width, as the shell version does:
 // portable to every system upkg runs on.
-func ttySize() (width, height int) {
+func ttyWidth() int {
 	tty, err := os.Open("/dev/tty")
 	if err != nil {
-		return 0, 0
+		return 0
 	}
 	defer tty.Close()
 	cmd := exec.Command("stty", "size")
 	cmd.Stdin = tty
 	out, err := cmd.Output()
 	if err != nil {
-		return 0, 0
+		return 0
 	}
 	fields := strings.Fields(string(out))
 	if len(fields) != 2 {
-		return 0, 0
+		return 0
 	}
-	return atoi(fields[1]), atoi(fields[0])
+	return atoi(fields[1])
 }

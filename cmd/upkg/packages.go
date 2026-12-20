@@ -249,8 +249,8 @@ func (a *app) install(names, aurNames []string, reinstall bool) int {
 	return exitOK
 }
 
-// runPackages runs install, remove, update, search, info, files, owner,
-// version, names, prune, and autoremove.
+// runPackages runs install, remove, upgrade, search, info, files, owner,
+// versions, names, prune, and autoremove.
 func (a *app) runPackages(command string, args []string) int {
 	switch command {
 	case "install":
@@ -282,8 +282,8 @@ func (a *app) runPackages(command string, args []string) int {
 			return a.failure(err)
 		}
 		return exitOK
-	case "update":
-		if err := a.backend().Update(a.runner); err != nil {
+	case "upgrade":
+		if err := a.backend().Upgrade(a.runner); err != nil {
 			return a.failure(err)
 		}
 		return exitOK
@@ -298,7 +298,7 @@ func (a *app) runPackages(command string, args []string) int {
 			return exitUsage
 		}
 		return a.search(rest[0], installedOnly)
-	case "info", "files", "version":
+	case "info", "files", "versions":
 		if len(args) == 0 {
 			a.ui.Error("%s needs at least one package.", command)
 			return exitUsage
@@ -408,14 +408,14 @@ func (a *app) show(t output.Table, details bool, columns string, queryErr error)
 	return exitOK
 }
 
-// query runs info, files, or version.
+// query runs info, files, or versions.
 func (a *app) query(command string, names []string) int {
 	b := a.backend()
 	switch command {
 	case "info":
 		records, err := b.Info(names)
 		rows := a.addPopularity(records, 8, true)
-		a.addUpdates(infoFields, rows, false)
+		a.addUpdates(infoFields, rows, false, true)
 		return a.show(output.Table{Fields: infoFields, Rows: rows}, true, a.opts.columns, err)
 	case "files":
 		records, err := b.Files(names)
@@ -430,7 +430,7 @@ func (a *app) query(command string, names []string) int {
 		reason := at(index[record[0]], indexOutdated)
 		rows[i] = []string{record[0], record[1], reason}
 	}
-	a.addUpdates(versionFields, rows, false)
+	a.addUpdates(versionFields, rows, false, false)
 	return a.show(output.Table{Fields: versionFields, Rows: rows}, false, a.opts.columns, err)
 }
 
@@ -441,7 +441,7 @@ func (a *app) query(command string, names []string) int {
 func (a *app) search(term string, installedOnly bool) int {
 	records, err := a.backend().Search(term)
 	rows := a.addPopularity(records, 5, false)
-	a.addUpdates(searchFields, rows, true)
+	a.addUpdates(searchFields, rows, true, true)
 	if installedOnly {
 		var kept [][]string
 		for _, row := range rows {
@@ -638,7 +638,9 @@ func (a *app) addPopularity(records pkgmgr.Records, fields int, withCatalog bool
 
 // addUpdates adds "update" to the outdated field of rows whose package has
 // a newer version to install; with onlyInstalled, only for installed rows.
-func (a *app) addUpdates(fields []string, rows [][]string, onlyInstalled bool) {
+// With latest, the rows' versions are the newest, as search's and info's
+// are: where the backend can, only the installed versions are asked for.
+func (a *app) addUpdates(fields []string, rows [][]string, onlyInstalled, latest bool) {
 	if len(rows) == 0 {
 		return
 	}
@@ -655,13 +657,28 @@ func (a *app) addUpdates(fields []string, rows [][]string, onlyInstalled bool) {
 		return
 	}
 	// Only the rows' packages, where the backend can ask about some.
+	var checked [][]string
+	for _, row := range rows {
+		if !onlyInstalled || installed < 0 || row[installed] == "yes" {
+			checked = append(checked, row)
+		}
+	}
 	var found []string
-	if b, ok := a.backend().(interface{ UpgradableOf([]string) []string }); ok {
-		names := []string{}
-		for _, row := range rows {
-			if !onlyInstalled || installed < 0 || row[installed] == "yes" {
-				names = append(names, row[0])
+	if b, ok := a.backend().(interface {
+		NewerThanInstalled(map[string]string) []string
+	}); ok && latest {
+		// A package's first row gives its version, as in the shell version.
+		newest := map[string]string{}
+		for _, row := range checked {
+			if _, seen := newest[row[0]]; !seen {
+				newest[row[0]] = row[1]
 			}
+		}
+		found = b.NewerThanInstalled(newest)
+	} else if b, ok := a.backend().(interface{ UpgradableOf([]string) []string }); ok {
+		names := []string{}
+		for _, row := range checked {
+			names = append(names, row[0])
 		}
 		found = b.UpgradableOf(names)
 	} else {

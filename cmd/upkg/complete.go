@@ -49,7 +49,7 @@ func (a *app) completionTree() *cobra.Command {
 	root := &cobra.Command{Use: "upkg", Short: "One package command and package catalog",
 		CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true}}
 	flags := root.PersistentFlags()
-	flags.BoolP("version", "V", false, "print the version")
+	flags.BoolP("version", "V", false, "print upkg's version")
 	flags.BoolP("dry-run", "n", false, "dry run: print the commands that change the system")
 	flags.StringP("output", "o", "", "output format")
 	flags.StringP("columns", "c", "", "columns to print")
@@ -70,12 +70,12 @@ func (a *app) completionTree() *cobra.Command {
 	prune.RegisterFlagCompletionFunc("keep", values("0", "1", "2", "3"))
 	root.AddCommand(install,
 		command("remove", "remove packages and their unneeded dependencies", a.completePackages(true)),
-		command("update", "sync the package lists and upgrade everything", nil),
+		command("upgrade", "sync the package lists and upgrade everything", nil),
 		search,
 		command("info", "describe packages", a.completePackages(false)),
 		command("files", "list the files of installed packages", a.completePackages(true)),
 		command("owner", "print the package that owns a file or command", completeOwner),
-		command("version", "print the versions of installed packages", a.completePackages(true)),
+		command("versions", "print the versions of installed packages", a.completePackages(true)),
 		names, prune,
 		command("autoremove", "remove dependencies nothing needs any more", nil),
 		a.groupTree(), a.catalogTree())
@@ -84,10 +84,10 @@ func (a *app) completionTree() *cobra.Command {
 
 func (a *app) groupTree() *cobra.Command {
 	group := command("group", "list, show, or install groups", nil)
-	list := command("list", "print the package names of groups", a.completeGroups)
-	list.Flags().StringP("system", "s", "", "the column to print")
-	list.RegisterFlagCompletionFunc("system", values("arch", "aur", "void", "debian", "fedora", "openbsd"))
-	group.AddCommand(list,
+	packages := command("packages", "print the package names of groups", a.completeGroups)
+	packages.Flags().StringP("system", "s", "", "the column to print")
+	packages.RegisterFlagCompletionFunc("system", values("arch", "aur", "void", "debian", "fedora", "openbsd"))
+	group.AddCommand(packages,
 		command("install", "install the packages of groups", a.completeGroups),
 		command("show", "print the catalog rows of groups", a.completeGroups))
 	return group
@@ -123,7 +123,8 @@ func (a *app) catalogTree() *cobra.Command {
 		sync,
 		command("schedule", "turn the daily sync on or off, or print its state", values(
 			"on\tturn the daily sync on", "off\tturn the daily sync off", "status\tprint its state")),
-		clean)
+		clean,
+		command("snapshot", "write pacman's package lists to the cache, on Arch", nil))
 	return cat
 }
 

@@ -1,0 +1,5 @@
+$ upkg catalog snapshot x
+exit 1
+--- stdout
+--- stderr
+upkg: error: catalog snapshot takes no arguments.

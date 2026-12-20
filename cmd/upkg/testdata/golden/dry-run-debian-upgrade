@@ -1,4 +1,4 @@
-$ upkg -n update
+$ upkg -n upgrade
 exit 0
 --- stdout
 Dry run: sudo apt-get update

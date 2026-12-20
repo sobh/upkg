@@ -313,6 +313,7 @@ func (a *app) catalogSync(args []string) int {
 	if unchanged {
 		cache.Write(filepath.Join(work, "stamp"), []byte(address+"\n"))
 		a.ui.Info("The catalog is up to date.")
+		a.writeSnapshot(root)
 		a.syncPopularity(root, force)
 		return exitOK
 	}
@@ -368,9 +369,44 @@ func (a *app) catalogSync(args []string) int {
 	a.catalogLoaded = false
 	os.Remove(filepath.Join(root, "names", a.system))
 	a.backend().Available()
+	a.writeSnapshot(root)
 	a.syncPopularity(root, force)
 	a.ui.Info("Synced %d packages; %d details from %s.", count, changes, a.system)
 	return exitOK
+}
+
+// catalogSnapshot refreshes the snapshot of pacman's package lists, on
+// Arch, as the cache's owner; quietly when there is no cache, as pacman's
+// hook runs it after every transaction.
+func (a *app) catalogSnapshot(args []string) int {
+	if len(args) > 0 {
+		a.ui.Error("catalog snapshot takes no arguments.")
+		return exitUsage
+	}
+	root, _ := a.cacheRoot()
+	if a.system != "arch" || !isDir(root) {
+		return exitOK
+	}
+	if code, done := a.asCacheOwner("catalog", "snapshot"); done {
+		return code
+	}
+	if a.opts.dryRun {
+		a.ui.Info("Would write pacman's package lists to %s.", pkgmgr.SnapshotDir(root))
+		return exitOK
+	}
+	a.writeSnapshot(root)
+	return exitOK
+}
+
+// writeSnapshot writes the snapshot of pacman's package lists, on Arch,
+// into the cache, which this user owns.
+func (a *app) writeSnapshot(root string) {
+	if a.system != "arch" {
+		return
+	}
+	if pkgmgr.WritePacmanSnapshot(pkgmgr.SnapshotDir(root)) != nil {
+		a.ui.Info("Cannot write the snapshot of pacman's package lists.")
+	}
 }
 
 func isDir(path string) bool {
@@ -475,8 +511,9 @@ func unpackPackages(tarball, dir string) (int, error) {
 	}
 }
 
-// syncPopularity refreshes the popularity sources, weekly, and indexes
-// this system's packages, readable by everyone.
+// syncPopularity refreshes the popularity sources, weekly, and the AUR's
+// every popularity.AURHours, as search reads it; then it indexes this
+// system's packages, readable by everyone.
 func (a *app) syncPopularity(root string, force bool) {
 	dir := filepath.Join(root, "popularity")
 	if failed := popularity.New().Refresh(dir, force); len(failed) > 0 {

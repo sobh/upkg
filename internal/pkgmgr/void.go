@@ -22,7 +22,7 @@ func (b *void) Remove(r *system.Runner, names []string) error {
 	return r.RunRoot(append([]string{"xbps-remove", "-R"}, names...)...)
 }
 
-func (b *void) Update(r *system.Runner) error { return r.RunRoot("xbps-install", "-Su") }
+func (b *void) Upgrade(r *system.Runner) error { return r.RunRoot("xbps-install", "-Su") }
 
 // Search reads xbps-query -Rs: "[*] name-version  description", [*] when
 // installed.

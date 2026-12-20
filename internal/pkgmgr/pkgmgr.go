@@ -28,8 +28,8 @@ type Backend interface {
 	Install(r *system.Runner, names []string, reinstall bool) error
 	// Remove removes packages, and the dependencies they alone needed.
 	Remove(r *system.Runner, names []string) error
-	// Update syncs the package lists and upgrades every package.
-	Update(r *system.Runner) error
+	// Upgrade syncs the package lists and upgrades every package.
+	Upgrade(r *system.Runner) error
 	// Search returns name, version, repository, installed, description.
 	Search(term string) (Records, error)
 	// Info returns name, version, repository, size, license, url,
@@ -100,7 +100,7 @@ func (s Status) Error() string { return "exit status " + strconv.Itoa(int(s)) }
 func query(args ...string) (string, error) {
 	var out bytes.Buffer
 	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	cmd.Env = queryEnv(args[0])
 	cmd.Stdout, cmd.Stderr = &out, os.Stderr
 	err := cmd.Run()
 	var exit *exec.ExitError
@@ -118,10 +118,21 @@ func query(args ...string) (string, error) {
 func quiet(args ...string) (string, bool) {
 	var out bytes.Buffer
 	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	cmd.Env = queryEnv(args[0])
 	cmd.Stdout, cmd.Stderr = &out, io.Discard
 	err := cmd.Run()
 	return out.String(), err == nil
+}
+
+// queryEnv returns a query's environment: the C locale, and for pacman
+// COLUMNS=0, as an exported COLUMNS makes pacman wrap descriptions, even
+// into a pipe.
+func queryEnv(command string) []string {
+	env := append(os.Environ(), "LC_ALL=C")
+	if command == "pacman" {
+		env = append(env, "COLUMNS=0")
+	}
+	return env
 }
 
 // lines splits output into its non-empty lines.

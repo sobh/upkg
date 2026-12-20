@@ -1,0 +1,5 @@
+$ upkg update
+exit 1
+--- stdout
+--- stderr
+upkg: error: Unknown command: update

@@ -8,7 +8,7 @@ import (
 	"github.com/sobh/upkg/internal/config"
 )
 
-func terminal(stdout, stderr bool, width, height int) Terminal {
+func terminal(stdout, stderr bool, width int) Terminal {
 	return Terminal{
 		IsTerminal: func(f *os.File) bool {
 			if f == os.Stdout {
@@ -16,7 +16,7 @@ func terminal(stdout, stderr bool, width, height int) Terminal {
 			}
 			return stderr
 		},
-		Size: func() (int, int) { return width, height },
+		Width: func() int { return width },
 	}
 }
 
@@ -33,7 +33,7 @@ func TestFormat(t *testing.T) {
 		if c.setting != "" {
 			s["UPKG_OUTPUT"] = c.setting
 		}
-		u, err := Setup(c.option, s, nil, terminal(c.tty, false, 80, 24))
+		u, err := Setup(c.option, s, nil, terminal(c.tty, false, 80))
 		if err != nil || u.Format != c.want {
 			t.Errorf("%+v: %v, %v", c, u, err)
 		}
@@ -44,7 +44,7 @@ func TestProblems(t *testing.T) {
 	for _, s := range []config.Settings{
 		{"UPKG_OUTPUT": "yaml"}, {"UPKG_TABLE": "round"}, {"UPKG_SEARCH_ORDER": "middle"},
 	} {
-		_, err := Setup("", s, nil, terminal(true, false, 80, 24))
+		_, err := Setup("", s, nil, terminal(true, false, 80))
 		var problem *Problem
 		if !errors.As(err, &problem) || problem.Code != 1 {
 			t.Errorf("%v: err = %v", s, err)
@@ -54,12 +54,12 @@ func TestProblems(t *testing.T) {
 
 func TestStyle(t *testing.T) {
 	s := config.Settings{"UPKG_COLORS": "name=1;36", "UPKG_LABELS": "installed=INSTALLED", "UPKG_ZEBRA": ""}
-	u, err := Setup("", s, []string{"LANG=en_US.UTF-8", "TERM=alacritty", "COLUMNS=90"}, terminal(true, true, 120, 40))
+	u, err := Setup("", s, []string{"LANG=en_US.UTF-8", "TERM=alacritty", "COLUMNS=90"}, terminal(true, true, 120))
 	if err != nil {
 		t.Fatal(err)
 	}
 	st := u.Style
-	if !st.Box || !st.Unicode || st.Width != 90 || st.Height != 40 || !st.Links {
+	if !st.Box || !st.Unicode || st.Width != 90 || !st.Links {
 		t.Errorf("style = %+v", st)
 	}
 	if st.Colors["name"] != "1;36" || st.Colors["version"] != "36" {
@@ -74,11 +74,11 @@ func TestStyle(t *testing.T) {
 }
 
 func TestNoColorAndConsole(t *testing.T) {
-	u, _ := Setup("", config.Settings{"NO_COLOR": "1"}, []string{"TERM=linux"}, terminal(true, true, 80, 24))
+	u, _ := Setup("", config.Settings{"NO_COLOR": "1"}, []string{"TERM=linux"}, terminal(true, true, 80))
 	if u.Style.Colors != nil || u.Style.Links {
 		t.Errorf("style = %+v", u.Style)
 	}
-	u, _ = Setup("", config.Settings{}, []string{"TERM=xterm"}, terminal(false, false, 0, 0))
+	u, _ = Setup("", config.Settings{}, []string{"TERM=xterm"}, terminal(false, false, 0))
 	if u.Style.Colors != nil || u.Style.Links || u.Style.Width != 0 {
 		t.Errorf("piped style = %+v", u.Style)
 	}

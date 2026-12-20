@@ -11,7 +11,6 @@ type Style struct {
 	Box     bool              // borders, else plain columns
 	Unicode bool              // rounded Unicode borders, else ASCII
 	Width   int               // the terminal's columns, 0 when unknown
-	Height  int               // the terminal's lines, 0 when unknown
 	Colors  map[string]string // each field's SGR code; nil for no colors
 	Head    string            // the header's SGR code
 	Key     string            // the details' field names' SGR code
@@ -109,8 +108,7 @@ func (s Style) label(field string) string {
 
 // Human writes a table: a header, aligned columns, every other row shaded,
 // fitted to the terminal by wrapping the description, then the widest
-// column; a table taller than the terminal repeats its header at the
-// bottom.
+// column; the header again at the bottom.
 func Human(w io.Writer, t Table, s Style) error {
 	out := bufio.NewWriter(w)
 	if len(t.Rows) == 0 {
@@ -156,11 +154,9 @@ func Human(w io.Writer, t Table, s Style) error {
 		return line.String()
 	}
 
-	printed := 0
 	emit := func(line string) {
 		out.WriteString(line)
 		out.WriteByte('\n')
-		printed++
 	}
 	var headerLines []string
 	if s.Box {
@@ -229,14 +225,13 @@ func Human(w io.Writer, t Table, s Style) error {
 			emit(rule(b.midLeft, b.midJoin, b.midRight))
 		}
 	}
-	// Taller than the terminal: the header again where the list ends.
-	if s.Height > 0 && printed+2 > s.Height {
-		if s.Box {
-			emit(rule(b.midLeft, b.midJoin, b.midRight))
-		}
-		for _, line := range headerLines {
-			emit(line)
-		}
+	// The header again at the bottom, where a long list ends, above the
+	// prompt.
+	if s.Box {
+		emit(rule(b.midLeft, b.midJoin, b.midRight))
+	}
+	for _, line := range headerLines {
+		emit(line)
 	}
 	if s.Box {
 		emit(rule(b.bottomLeft, b.bottomJoin, b.bottomRight))

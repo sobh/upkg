@@ -1,0 +1,14 @@
+# Refresh upkg's snapshot of pacman's package lists after every transaction:
+# search, info, and versions read it instead of asking pacman, while it is
+# newer than the sync databases.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Refreshing upkg's snapshot of the package lists...
+When = PostTransaction
+Exec = @BINDIR@/upkg catalog snapshot

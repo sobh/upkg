@@ -7,4 +7,6 @@ exit 0
 | noto-fonts    | Google Noto fonts                           |
 | terminus-font | Monospace bitmap font (for X11 and console) |
 +---------------+---------------------------------------------+
+| ID            | DESCRIPTION                                 |
++---------------+---------------------------------------------+
 --- stderr

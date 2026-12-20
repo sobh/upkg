@@ -29,7 +29,7 @@ func (b *openbsd) Remove(r *system.Runner, names []string) error {
 	return r.RunRoot("pkg_delete", "-a")
 }
 
-func (b *openbsd) Update(r *system.Runner) error { return r.RunRoot("pkg_add", "-u") }
+func (b *openbsd) Upgrade(r *system.Runner) error { return r.RunRoot("pkg_add", "-u") }
 
 // Search reads pkg_info -Q: "name-version", "(installed)" when installed;
 // it has no descriptions.

@@ -1,4 +1,4 @@
-$ upkg group list -s
+$ upkg group packages -s
 exit 1
 --- stdout
 --- stderr

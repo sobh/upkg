@@ -24,7 +24,7 @@ func (b *debian) Remove(r *system.Runner, names []string) error {
 	return r.RunRoot(append([]string{"apt-get", "remove", "--autoremove"}, names...)...)
 }
 
-func (b *debian) Update(r *system.Runner) error {
+func (b *debian) Upgrade(r *system.Runner) error {
 	if err := r.RunRoot("apt-get", "update"); err != nil {
 		return err
 	}
