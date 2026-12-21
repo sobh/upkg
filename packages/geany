@@ -7,7 +7,7 @@ groups: extra
 ui: gui
 url: https://www.geany.org/
 license: GPL
-size: 16.34 MiB
+size: 11.99 MiB
 repology: geany
 arch: geany
 void: geany

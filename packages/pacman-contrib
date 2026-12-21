@@ -7,6 +7,7 @@ groups: base
 ui: cli
 url: https://gitlab.archlinux.org/pacman/pacman-contrib
 repo: https://gitlab.archlinux.org/pacman/pacman-contrib
+language: Shell
 license: GPL-2.0-or-later
 size: 0.13 MiB
 repology: pacman-contrib

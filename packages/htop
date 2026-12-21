@@ -9,7 +9,7 @@ url: https://htop.dev/
 repo: https://github.com/htop-dev/htop
 language: C
 license: GPL
-size: 0.41 MiB
+size: 0.51 MiB
 loc: 44116
 repology: htop
 arch: htop

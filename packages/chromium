@@ -8,7 +8,7 @@ ui: gui
 url: https://www.chromium.org/Home
 repo: https://github.com/chromium/chromium
 license: BSD-3-Clause
-size: 446.81 MiB
+size: 373.46 MiB
 repology: chromium
 arch: chromium
 void: chromium

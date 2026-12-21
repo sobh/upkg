@@ -9,7 +9,7 @@ url: https://ipython.org
 repo: https://github.com/ipython/ipython
 language: Python
 license: BSD-3-Clause
-size: 6.63 MiB
+size: 5.09 MiB
 loc: 90469
 repology: ipython
 arch: ipython

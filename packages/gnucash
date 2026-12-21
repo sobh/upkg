@@ -9,7 +9,7 @@ url: https://code.gnucash.org/website/
 repo: https://github.com/Gnucash/gnucash
 language: C
 license: GPL-2.0-or-later
-size: 76.46 MiB
+size: 75.56 MiB
 loc: 230731
 repology: gnucash
 arch: gnucash

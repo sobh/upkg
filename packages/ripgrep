@@ -4,11 +4,11 @@ category: dev
 short: grep
 tags: dev search
 ui: cli
-url: https://github.com/BurntSushi/ripgrep
+url: https://github.com/BurntSushi/ripgrep/
 repo: https://github.com/BurntSushi/ripgrep
 language: Rust
 license: MIT OR Unlicense
-size: 4.18 MiB
+size: 4.57 MiB
 loc: 56854
 repology: ripgrep
 arch: ripgrep

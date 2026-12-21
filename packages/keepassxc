@@ -9,8 +9,8 @@ url: https://keepassxc.org/
 repo: https://github.com/keepassxreboot/keepassxc
 language: C++
 license: GPL-2.0-only OR GPL-3.0-only OR LGPL-2.1-only
-size: 32.75 MiB
-loc: 143727
+size: 29.38 MiB
+loc: 143723
 repology: keepassxc
 arch: keepassxc
 void: keepassxc

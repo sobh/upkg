@@ -9,8 +9,8 @@ url: https://swaywm.org/
 repo: https://github.com/swaywm/sway
 language: C
 license: MIT
-size: 5.64 MiB
-loc: 46394
+size: 0.89 MiB
+loc: 46402
 repology: sway
 arch: sway
 void: sway

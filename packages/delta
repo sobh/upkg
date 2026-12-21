@@ -9,8 +9,8 @@ url: https://dandavison.github.io/delta/
 repo: https://github.com/dandavison/delta
 language: Rust
 license: MIT
-size: 12.74 MiB
-loc: 44923
+size: 5.44 MiB
+loc: 45415
 repology: git-delta
 arch: git-delta
 void: delta

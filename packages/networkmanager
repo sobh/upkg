@@ -9,7 +9,7 @@ url: https://networkmanager.dev/
 repo: https://gitlab.freedesktop.org/NetworkManager/NetworkManager
 language: C
 license: LGPL-2.1-or-later GPL-2.0-or-later
-size: 18.09 MiB
+size: 6.15 MiB
 repology: networkmanager
 arch: networkmanager
 void: NetworkManager

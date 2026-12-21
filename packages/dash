@@ -7,7 +7,7 @@ groups: base
 ui: cli
 url: http://gondor.apana.org.au/~herbert/dash/
 license: BSD-3-Clause GPL-2.0-or-later
-size: 0.16 MiB
+size: 0.17 MiB
 repology: dash-shell
 arch: dash
 void: dash

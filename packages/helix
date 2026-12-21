@@ -9,7 +9,7 @@ url: https://helix-editor.com
 repo: https://github.com/helix-editor/helix
 language: Rust
 license: MPL-2.0
-size: 206.61 MiB
+size: 19.09 MiB
 loc: 106322
 repology: helix-editor
 arch: helix

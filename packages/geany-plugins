@@ -9,7 +9,7 @@ url: https://plugins.geany.org
 repo: https://github.com/geany/geany-plugins
 language: C
 license: GPL-2.0-or-later
-size: 7.34 MiB
+size: 0.51 MiB
 loc: 136251
 repology: geany-plugins
 arch: geany-plugins

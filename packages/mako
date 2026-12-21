@@ -9,7 +9,7 @@ url: https://mako-project.org
 repo: https://github.com/emersion/mako
 language: C
 license: MIT
-size: 0.14 MiB
+size: 0.15 MiB
 loc: 5968
 repology: mako-notifier
 arch: mako

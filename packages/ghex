@@ -9,7 +9,7 @@ url: https://wiki.gnome.org/Apps/Ghex
 repo: https://gitlab.gnome.org/GNOME/ghex
 language: C
 license: GPL-2.0-or-later
-size: 2.45 MiB
+size: 2.14 MiB
 repology: ghex
 arch: ghex
 void: ghex

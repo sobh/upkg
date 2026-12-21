@@ -9,7 +9,7 @@ url: https://github.com/dosfstools/dosfstools
 repo: https://github.com/dosfstools/dosfstools
 language: C
 license: GPL-3.0-or-later
-size: 0.40 MiB
+size: 0.22 MiB
 loc: 7861
 repology: dosfstools
 arch: dosfstools

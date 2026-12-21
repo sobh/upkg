@@ -9,8 +9,8 @@ url: https://jqlang.github.io/jq/
 repo: https://github.com/jqlang/jq
 language: C
 license: MIT
-size: 0.47 MiB
-loc: 15818
+size: 0.46 MiB
+loc: 15810
 repology: jq
 arch: jq
 void: jq

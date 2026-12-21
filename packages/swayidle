@@ -5,7 +5,7 @@ short: idle-management
 tags: wayland,idle
 groups: desktop
 ui: cli
-url: https://github.com/swaywm/swayidle
+url: https://swaywm.org
 repo: https://github.com/swaywm/swayidle
 language: C
 license: MIT

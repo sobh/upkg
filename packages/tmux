@@ -9,8 +9,8 @@ url: https://github.com/tmux/tmux/wiki
 repo: https://github.com/tmux/tmux
 language: C
 license: BSD
-size: 1.44 MiB
-loc: 95502
+size: 1.64 MiB
+loc: 95528
 repology: tmux
 arch: tmux
 void: tmux

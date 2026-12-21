@@ -9,6 +9,6 @@ url: https://insomnia.rest
 repo: https://github.com/Kong/insomnia
 language: TypeScript
 license: Apache-2.0
-loc: 327886
+loc: 327904
 repology: insomnia-rest-client
 aur: insomnia

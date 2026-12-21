@@ -9,8 +9,8 @@ url: https://curl.se/
 repo: https://github.com/curl/curl
 language: C
 license: curl
-size: 2.30 MiB
-loc: 275664
+size: 0.48 MiB
+loc: 276140
 repology: curl
 arch: curl
 void: curl

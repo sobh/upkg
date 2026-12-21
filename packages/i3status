@@ -9,7 +9,7 @@ url: https://i3wm.org/i3status/
 repo: https://github.com/i3/i3status
 language: C
 license: BSD
-size: 0.12 MiB
+size: 0.14 MiB
 loc: 6636
 repology: i3status
 arch: i3status

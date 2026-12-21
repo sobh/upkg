@@ -5,11 +5,11 @@ short: system-tray
 tags: network
 groups: desktop
 ui: gui
-url: https://gitlab.gnome.org/GNOME/network-manager-applet
+url: https://wiki.gnome.org/Projects/NetworkManager
 repo: https://gitlab.gnome.org/GNOME/network-manager-applet
 language: C
 license: GPL-2.0-or-later
-size: 0.59 MiB
+size: 0.64 MiB
 repology: network-manager-applet
 arch: network-manager-applet
 void: network-manager-applet

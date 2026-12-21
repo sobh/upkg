@@ -9,7 +9,7 @@ url: https://pipewire.org
 repo: https://gitlab.freedesktop.org/pipewire/pipewire
 language: C
 license: MIT
-size: 0.55 MiB
+size: 0.06 MiB
 repology: pipewire
 arch: pipewire-pulse
 debian: pipewire-pulse

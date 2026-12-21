@@ -9,8 +9,8 @@ url: https://github.com/AlDanial/cloc
 repo: https://github.com/AlDanial/cloc
 language: Perl
 license: GPL-2.0-or-later
-size: 0.69 MiB
-loc: 49770
+size: 0.78 MiB
+loc: 50095
 repology: cloc
 arch: cloc
 void: cloc

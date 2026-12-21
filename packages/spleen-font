@@ -9,6 +9,7 @@ url: https://www.cambus.net/spleen-monospaced-bitmap-fonts/
 repo: https://github.com/fcambus/spleen
 language: Assembly
 license: BSD-2-Clause
+size: 0.72 MiB
 loc: 1686
 repology: fonts:spleen
 aur: spleen-font

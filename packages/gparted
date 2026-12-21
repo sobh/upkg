@@ -7,7 +7,7 @@ groups: extra
 ui: gui
 url: https://gparted.org/
 license: GPL-2.0-or-later GFDL-1.2-or-later
-size: 7.48 MiB
+size: 9.55 MiB
 repology: gparted
 arch: gparted
 void: gparted

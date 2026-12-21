@@ -9,7 +9,7 @@ url: https://vivien.github.io/i3blocks/
 repo: https://github.com/vivien/i3blocks
 language: C
 license: GPL-3.0-or-later
-size: 0.05 MiB
+size: 0.08 MiB
 loc: 2029
 repology: i3blocks
 arch: i3blocks

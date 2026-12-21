@@ -9,7 +9,7 @@ url: https://apps.gnome.org/FontViewer/
 repo: https://gitlab.gnome.org/GNOME/gnome-font-viewer
 language: C
 license: GPL-2.0-or-later
-size: 1.24 MiB
+size: 1.28 MiB
 repology: gnome-font-viewer
 arch: gnome-font-viewer
 void: gnome-font-viewer

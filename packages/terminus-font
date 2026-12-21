@@ -7,7 +7,7 @@ groups: base
 ui: other
 url: http://terminus-font.sourceforge.net/
 license: GPL2 custom:OFL
-size: 3.03 MiB
+size: 1.18 MiB
 repology: fonts:terminus
 arch: terminus-font
 void: terminus-font

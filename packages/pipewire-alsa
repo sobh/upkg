@@ -9,7 +9,7 @@ url: https://pipewire.org
 repo: https://gitlab.freedesktop.org/pipewire/pipewire
 language: C
 license: MIT
-size: 0.00 MiB
+size: 0.14 MiB
 repology: pipewire
 arch: pipewire-alsa
 void: alsa-pipewire

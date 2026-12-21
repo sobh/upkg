@@ -9,7 +9,7 @@ url: https://gedit-text-editor.org/
 repo: https://gitlab.gnome.org/World/gedit/gedit
 language: C
 license: GPL-2.0-or-later
-size: 12.06 MiB
+size: 11.72 MiB
 repology: gedit
 arch: gedit
 void: gedit

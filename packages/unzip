@@ -7,7 +7,7 @@ groups: desktop
 ui: cli
 url: https://infozip.sourceforge.net
 license: custom
-size: 0.30 MiB
+size: 0.43 MiB
 repology: unzip
 arch: unzip
 void: unzip

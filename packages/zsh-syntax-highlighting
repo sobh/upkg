@@ -5,7 +5,7 @@ short: config
 tags: config, shell
 groups: base
 ui: other
-url: https://github.com/zsh-users/zsh-syntax-highlighting
+url: https://github.com/zsh-users/zsh-syntax-highlighting/
 repo: https://github.com/zsh-users/zsh-syntax-highlighting
 language: Shell
 license: BSD-3-Clause

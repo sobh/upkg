@@ -9,8 +9,8 @@ url: https://github.com/andreafrancia/trash-cli
 repo: https://github.com/andreafrancia/trash-cli
 language: Python
 license: GPL-2.0-only
-size: 0.83 MiB
-loc: 18039
+size: 0.53 MiB
+loc: 18012
 repology: trash-cli
 arch: trash-cli
 void: trash-cli

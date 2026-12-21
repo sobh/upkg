@@ -7,7 +7,7 @@ groups: extra
 ui: gui
 url: https://calibre-ebook.com
 license: GPL-3.0-only
-size: 160.98 MiB
+size: 70.16 MiB
 repology: calibre
 arch: calibre
 void: calibre

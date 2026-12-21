@@ -9,7 +9,7 @@ url: https://dunst-project.org/
 repo: https://github.com/dunst-project/dunst
 language: C
 license: BSD
-size: 0.28 MiB
+size: 0.36 MiB
 loc: 31052
 repology: dunst
 arch: dunst

@@ -7,7 +7,7 @@ groups: desktop
 ui: tui
 url: https://www.alsa-project.org
 license: GPL-2.0-or-later
-size: 2.47 MiB
+size: 2.34 MiB
 repology: alsa-utils
 arch: alsa-utils
 void: alsa-utils

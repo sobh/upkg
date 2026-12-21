@@ -9,7 +9,7 @@ url: https://eza.rocks
 repo: https://github.com/eza-community/eza
 language: Rust
 license: EUPL-1.2
-size: 1.83 MiB
+size: 1.97 MiB
 loc: 19072
 repology: eza
 arch: eza

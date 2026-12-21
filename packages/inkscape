@@ -9,7 +9,7 @@ url: https://inkscape.org/
 repo: https://gitlab.com/inkscape/inkscape
 language: C++
 license: GPL LGPL
-size: 190.34 MiB
+size: 160.82 MiB
 repology: inkscape
 arch: inkscape
 void: inkscape

@@ -9,7 +9,7 @@ url: https://git-scm.com/
 repo: https://github.com/git/git
 language: C
 license: GPL-2.0-only
-size: 33.54 MiB
+size: 0.06 MiB
 loc: 352432
 repology: git
 arch: git

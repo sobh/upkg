@@ -9,7 +9,7 @@ url: https://pipewire.org
 repo: https://gitlab.freedesktop.org/pipewire/pipewire
 language: C
 license: MIT LGPL-2.1-or-later
-size: 1.30 MiB
+size: 0.45 MiB
 repology: pipewire
 arch: pipewire
 void: pipewire

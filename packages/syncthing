@@ -9,7 +9,7 @@ url: https://syncthing.net/
 repo: https://github.com/syncthing/syncthing
 language: Go
 license: MPL-2.0
-size: 32.51 MiB
+size: 32.03 MiB
 loc: 85067
 repology: syncthing
 arch: syncthing

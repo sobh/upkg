@@ -9,7 +9,7 @@ url: https://kislyuk.github.io/yq/
 repo: https://github.com/kislyuk/yq
 language: Python
 license: Apache-2.0
-size: 0.28 MiB
+size: 0.10 MiB
 loc: 4663
 repology: yq-kislyuk
 arch: yq

@@ -6,6 +6,8 @@ tags: x11, config, display, monitor
 groups: desktop
 ui: gui
 url: https://christian.amsuess.com/tools/arandr/
+repo: https://gitlab.com/arandr/arandr
+language: Python
 license: GPL3
 size: 0.44 MiB
 repology: arandr

@@ -10,6 +10,6 @@ repo: https://github.com/falconindy/pkgfile
 language: C++
 license: MIT
 size: 0.54 MiB
-loc: 5606
+loc: 5629
 repology: pkgfile
 arch: pkgfile

@@ -9,7 +9,7 @@ url: https://i3wm.org
 repo: https://github.com/i3/i3
 language: C
 license: BSD
-size: 1.79 MiB
+size: 0.95 MiB
 loc: 47180
 repology: i3
 arch: i3-wm

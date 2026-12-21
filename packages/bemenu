@@ -9,7 +9,7 @@ url: https://github.com/Cloudef/bemenu
 repo: https://github.com/Cloudef/bemenu
 language: C
 license: GPL-3.0-or-later LGPL-3.0-or-later
-size: 0.15 MiB
+size: 0.30 MiB
 loc: 8416
 repology: bemenu
 arch: bemenu

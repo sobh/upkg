@@ -9,7 +9,7 @@ url: https://www.gnu.org/software/wget/wget.html
 repo: https://gitlab.com/gnuwget/wget
 language: C
 license: GPL-3.0-or-later
-size: 5.70 MiB
+size: 1.21 MiB
 repology: wget
 arch: wget
 void: wget

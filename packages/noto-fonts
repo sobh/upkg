@@ -7,7 +7,7 @@ groups: desktop
 ui: gui
 url: https://fonts.google.com/noto
 license: OFL-1.1-no-RFN
-size: 106.82 MiB
+size: 0.00 MiB
 repology: fonts:noto
 arch: noto-fonts
 void: noto-fonts-ttf

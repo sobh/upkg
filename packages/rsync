@@ -9,8 +9,8 @@ url: https://rsync.samba.org/
 repo: https://github.com/RsyncProject/rsync
 language: C
 license: GPL-3.0-or-later
-size: 0.86 MiB
-loc: 67865
+size: 0.90 MiB
+loc: 69455
 repology: rsync
 arch: rsync
 void: rsync

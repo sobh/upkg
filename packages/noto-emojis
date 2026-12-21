@@ -9,7 +9,7 @@ url: https://www.google.com/get/noto/
 repo: https://github.com/googlefonts/noto-emoji
 language: Python
 license: OFL-1.1-no-RFN
-size: 10.24 MiB
+size: 0.86 MiB
 loc: 5202
 repology: fonts:noto-emoji
 arch: noto-fonts-emoji

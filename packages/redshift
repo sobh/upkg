@@ -9,7 +9,7 @@ url: http://jonls.dk/redshift/
 repo: https://github.com/jonls/redshift
 language: C
 license: GPL-3.0-only
-size: 0.89 MiB
+size: 0.55 MiB
 loc: 4885
 repology: redshift
 arch: redshift

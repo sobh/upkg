@@ -9,7 +9,7 @@ url: https://apps.gnome.org/Characters/
 repo: https://gitlab.gnome.org/GNOME/gnome-characters
 language: C
 license: BSD-3-Clause AND GPL-2.0-or-later
-size: 2.77 MiB
+size: 2.82 MiB
 repology: gnome-characters
 arch: gnome-characters
 void: gnome-characters

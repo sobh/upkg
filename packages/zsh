@@ -7,7 +7,7 @@ groups: base
 ui: cli
 url: https://www.zsh.org/
 license: custom
-size: 6.94 MiB
+size: 8.27 MiB
 repology: zsh
 arch: zsh
 void: zsh

@@ -9,8 +9,8 @@ url: https://code.visualstudio.com
 repo: https://github.com/microsoft/vscode
 language: TypeScript
 license: MIT
-size: 770.80 MiB
-loc: 7480450
+size: 89.00 MiB
+loc: 7482166
 repology: vscode
 arch: code
 void: vscode

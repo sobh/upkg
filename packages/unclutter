@@ -5,11 +5,11 @@ short: hide-cursor
 tags: x11, cursor
 groups: desktop
 ui: cli
-url: https://github.com/Airblader/unclutter-xfixes
+url: https://packages.debian.org/sid/unclutter
 repo: https://github.com/Airblader/unclutter-xfixes
 language: C
 license: MIT
-size: 0.03 MiB
+size: 0.02 MiB
 loc: 555
 repology: unclutter-misnamed
 arch: unclutter

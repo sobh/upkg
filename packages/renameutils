@@ -6,8 +6,10 @@ tags: utils
 groups: base
 ui: cli
 url: https://www.nongnu.org/renameutils/
+repo: https://salsa.debian.org/debian/renameutils
+language: C
 license: GPL-3.0-or-later
-size: 0.29 MiB
+size: 0.34 MiB
 repology: renameutils
 arch: renameutils
 void: renameutils

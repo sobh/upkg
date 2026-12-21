@@ -7,7 +7,7 @@ groups: desktop
 ui: cli
 url: https://www.gnu.org/software/diffutils
 license: GPL-3.0-or-later
-size: 1.50 MiB
+size: 1.56 MiB
 repology: diffutils
 arch: diffutils
 void: diffutils
