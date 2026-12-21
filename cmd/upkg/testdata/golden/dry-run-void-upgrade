@@ -1,5 +1,0 @@
-$ upkg -n upgrade
-exit 0
---- stdout
-Dry run: sudo xbps-install -Su
---- stderr

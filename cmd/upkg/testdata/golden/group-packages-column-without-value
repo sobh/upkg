@@ -2,4 +2,5 @@ $ upkg group packages -s
 exit 1
 --- stdout
 --- stderr
-upkg: error: -s needs a column.
+upkg: error: Option -s needs a value.
+Usage: upkg group packages [-s SYSTEM] GROUP...

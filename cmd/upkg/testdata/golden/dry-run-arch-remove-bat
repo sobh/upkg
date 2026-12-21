@@ -1,5 +1,0 @@
-$ upkg -n remove bat
-exit 0
---- stdout
-Dry run: sudo pacman -Rsn bat
---- stderr

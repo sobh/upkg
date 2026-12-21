@@ -1,0 +1,6 @@
+$ upkg find
+exit 1
+--- stdout
+--- stderr
+upkg: error: find needs at least one term.
+Usage: upkg find [-i] TERM...

@@ -154,7 +154,7 @@ func (b *debian) Has(name string) bool {
 	return ok
 }
 
-func (b *debian) Prune(r *system.Runner, p PruneOptions) error {
+func (b *debian) Clean(r *system.Runner, p CleanOptions) error {
 	if p.All {
 		return r.RunRoot("apt-get", "clean")
 	}

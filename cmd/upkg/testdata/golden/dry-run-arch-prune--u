@@ -1,5 +1,0 @@
-$ upkg -n prune -u
-exit 0
---- stdout
-Dry run: sudo paccache -ruk0
---- stderr

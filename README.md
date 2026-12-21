@@ -67,44 +67,48 @@ From a checkout, `./install.sh` installs that checkout's files, and
 
 ## 🧰 Package commands
 
-A package is a catalog id, used under its name on this system:
-`upkg install delta` runs `pacman -S git-delta` on Arch and `xbps-install delta`
-on Void. Other names are looked up on [Repology](#-repology), which tracks the
-packages of every system, so you can use the short names you know:
-`upkg install fd` runs `pacman -S fd` on Arch and `apt-get install fd-find` on
-Debian. A name Repology does not know is passed on as it is.
+A package is a catalog id, used under its name on this system: `upkg add delta`
+runs `pacman -S git-delta` on Arch and `xbps-install delta` on Void. Other names
+are looked up on [Repology](#-repology), which tracks the packages of every
+system, so you can use the short names you know: `upkg add fd` runs
+`pacman -S fd` on Arch and `apt-get install fd-find` on Debian. A name Repology
+does not know is passed on as it is.
 
 | Command                 | Arch                  | Void               | Debian                        | Fedora                  | OpenBSD                   |
 | ----------------------- | --------------------- | ------------------ | ----------------------------- | ----------------------- | ------------------------- |
-| `upkg install PACKAGE…` | `pacman -S --needed`  | `xbps-install -S`  | `apt-get install`             | `dnf install`           | `pkg_add`                 |
-| `upkg install -f PKG…`  | `pacman -S`           | `xbps-install -Sf` | `apt-get install --reinstall` | `dnf reinstall`         | `pkg_add -r -D installed` |
-| `upkg remove PACKAGE…`  | `pacman -Rsn`         | `xbps-remove -R`   | `apt-get remove --autoremove` | `dnf remove`            | `pkg_delete`, then `-a`   |
-| `upkg upgrade`          | `yay -Syu --devel`    | `xbps-install -Su` | `apt-get update`, `upgrade`   | `dnf upgrade --refresh` | `pkg_add -u`              |
-| `upkg search TERM`      | `pacman -Ss`, the AUR | `xbps-query -Rs`   | `apt-cache search`            | `dnf search`            | `pkg_info -Q`             |
+| `upkg add PACKAGE…`     | `pacman -S --needed`  | `xbps-install -S`  | `apt-get install`             | `dnf install`           | `pkg_add`                 |
+| `upkg add -f PKG…`      | `pacman -S`           | `xbps-install -Sf` | `apt-get install --reinstall` | `dnf reinstall`         | `pkg_add -r -D installed` |
+| `upkg rm PACKAGE…`      | `pacman -Rsn`         | `xbps-remove -R`   | `apt-get remove --autoremove` | `dnf remove`            | `pkg_delete`, then `-a`   |
+| `upkg up`               | `yay -Syu --devel`    | `xbps-install -Su` | `apt-get update`, `upgrade`   | `dnf upgrade --refresh` | `pkg_add -u`              |
+| `upkg find TERM…`       | `pacman -Ss`, the AUR | `xbps-query -Rs`   | `apt-cache search`            | `dnf search`            | `pkg_info -Q`             |
 | `upkg info PACKAGE…`    | `pacman -Si`, the AUR | `xbps-query -R`    | `apt-cache show`              | `dnf info`              | `pkg_info`                |
 | `upkg files PACKAGE…`   | `pacman -Ql`          | `xbps-query -f`    | `dpkg -L`                     | `rpm -ql`               | `pkg_info -L`             |
-| `upkg owner FILE`       | `pacman -Qo`          | `xbps-query -o`    | `dpkg -S`                     | `rpm -qf`               | `pkg_info -E`             |
-| `upkg versions PACKAGE…`| `pacman -Q`           | `xbps-query -p`    | `dpkg-query -W`               | `rpm -q`                | `pkg_info -I`             |
-| `upkg prune`            | `paccache -rk3`       | `xbps-remove -O`   | `apt-get autoclean`           | `dnf clean packages`    | `PKG_CACHE` files         |
-| `upkg autoremove`       | `pacman -Rns` orphans | `xbps-remove -o`   | `apt-get autoremove`          | `dnf autoremove`        | `pkg_delete -a`           |
+| `upkg owner FILE…`      | `pacman -Qo`          | `xbps-query -o`    | `dpkg -S`                     | `rpm -qf`               | `pkg_info -E`             |
+| `upkg ls [PACKAGE…]`    | `pacman -Q`           | `xbps-query -p`    | `dpkg-query -W`               | `rpm -q`                | `pkg_info -I`             |
+| `upkg clean`            | `paccache -rk3`       | `xbps-remove -O`   | `apt-get autoclean`           | `dnf clean packages`    | `PKG_CACHE` files         |
+| `upkg autorm`           | `pacman -Rns` orphans | `xbps-remove -o`   | `apt-get autoremove`          | `dnf autoremove`        | `pkg_delete -a`           |
 
-`upkg prune` removes outdated downloaded packages; `-a` removes all of them. On
+`upkg ls` with no packages lists every installed one, with its version and why
+it is outdated; `-u` lists only those with an update. On Void it reads
+`xbps-query -l`.
+
+`upkg clean` removes outdated downloaded packages; `-a` removes all of them. On
 Arch it uses `paccache` from `pacman-contrib`, falling back to `pacman -Sc`, and
-keeps the 3 newest versions of each package: `-k N` keeps N, and `-u` removes
-only those of uninstalled packages. On OpenBSD, packages are kept only in
-`PKG_CACHE`, when it is set. `upkg autoremove` removes the packages installed as
+keeps the 3 newest versions of each package: `-k N` keeps N, and `-r` removes
+only those of removed packages. On OpenBSD, packages are kept only in
+`PKG_CACHE`, when it is set. `upkg autorm` removes the packages installed as
 dependencies that nothing needs any more; on Arch, those `pacman -Qdtq` lists.
 
 On Arch, catalog ids with only an AUR name are installed with yay or paru,
 whichever is installed, yay first; set `UPKG_AUR_HELPER` to pick one. The helper
-also runs `upkg upgrade`, as `-Syu --devel`, so that AUR packages upgrade too,
-and `-git` ones when their repository has new commits; without one,
-`pacman -Syu`. `upkg install -f` reinstalls, and builds AUR packages again from
-fresh build files. Commands that change the system run through `doas` or `sudo`,
-unless you are root, and `-n` prints them without running them:
+also runs `upkg up`, as `-Syu --devel`, so that AUR packages upgrade too, and
+`-git` ones when their repository has new commits; without one, `pacman -Syu`.
+`upkg add -f` (`--force`, or `--reinstall`) reinstalls, and builds AUR packages
+again from fresh build files. Commands that change the system run through `doas`
+or `sudo`, unless you are root, and `-n` prints them without running them:
 
 ```sh
-upkg -n install neovim
+upkg -n add neovim
 ```
 
 ### 🖨️ Output
@@ -114,14 +118,14 @@ package manager's output:
 
 | Command    | Fields                                                                                                                                            |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `search`   | name, version, repository, installed, description, then the popularity fields                                                                     |
+| `find`     | name, version, repository, installed, description, then the popularity fields                                                                     |
 | `info`     | name, version, repository, size, license, url, depends, description, from the catalog source, language, loc, category, then the popularity fields |
-| `versions` | name, version, outdated                                                                                                                           |
+| `ls`       | name, version, outdated                                                                                                                           |
 | `files`    | package, path                                                                                                                                     |
 | `owner`    | path, package, version                                                                                                                            |
 
 So do upkg's own: `names` (name), `group` (group, packages), `group packages`
-(id, package), `catalog search` (id, description), `catalog ids` (id, and with
+(id, package), `catalog find` (id, description), `catalog ids` (id, and with
 `-d` description), and `catalog show` (every field). A system that lacks a field
 leaves it empty, such as Debian's search versions; sizes are in MiB. In `info`,
 `repository` is the system's package repository, such as Arch's `extra`, and
@@ -129,7 +133,7 @@ leaves it empty, such as Debian's search versions; sizes are in MiB. In `info`,
 
 ### 📈 Popularity
 
-`search` and `info` end with the popularity fields, the same on every system:
+`find` and `info` end with the popularity fields, the same on every system:
 
 | Field                         | Meaning                                                                                           |
 | ----------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -163,7 +167,7 @@ A version is out of date, and red in human output, for any of these:
 - `upstream`: behind the project's newest release, from Repology, for catalog
   packages.
 
-On every system, `search` lists the package named the term first, then the
+On every system, `find` lists the package named the term first, then the
 system's packages, then the AUR's, each highest ranked first; `-i` lists only
 installed packages. In human output, the list runs the other way, the most
 relevant last, just above the prompt, so that a long list ends with the best
@@ -182,14 +186,14 @@ when piped:
 | `json`  | An array of objects named by the fields                                                                                                                                      |
 
 ```sh
-upkg search ripgrep                       # a table
-upkg search -i zsh                        # installed packages only
-upkg -c name,rank,stars search neovim     # chosen columns
-upkg versions bash | cut -f2              # 5.3.20-1
+upkg find ripgrep                         # a table
+upkg find -i zsh                          # installed packages only
+upkg -c name,rank,stars find neovim       # chosen columns
+upkg ls bash | cut -f2                    # 5.3.20-1
 upkg -o json info ripgrep | jq -r '.[].url'
 ```
 
-Human listings show a few columns: `search` the name, version, installed,
+Human listings show a few columns: `find` the name, version, installed,
 repository, rank, rank per loc, and description; `catalog show` the id, name,
 category, this system's package, rank, rank per loc, and description. `-c` picks
 others, in its order, separated by commas, for any command and format;
@@ -225,15 +229,21 @@ the package's page, such as `archlinux.org/packages/extra/x86_64/acme/` or the
 AUR's. `UPKG_LINKS=off` turns them off, and `auto`, the default, leaves them out
 on the Linux console.
 
-Commands that change the system, `install`, `remove`, `upgrade`, `prune`, and
-`autoremove`, show the package manager's own output and prompts.
+Commands that change the system, `add`, `rm`, `up`, `clean`, and `autorm`, show
+the package manager's own output and prompts.
 
-### ✂️ Short commands
+### ✂️ Short commands and help
 
-Any prefix that names only one command works: `upkg ins` for `install`,
-`upkg inf` for `info`, `upkg g i desktop` for `group install desktop`,
-`upkg c se font` for `catalog search font`. An ambiguous prefix, such as
-`upkg i`, lists the commands it could mean.
+The commands have short names, and their long or old ones work too: `add`
+(`install`), `rm` (`remove`), `up` (`upgrade`), `find` (`search`), `ls` (`list`,
+`versions`), `clean` (`prune`), `autorm` (`autoremove`), and `group add`
+(`group install`); and under `catalog`, `find` (`search`) and `fill` (`update`).
+A misspelled command gets a suggestion: `upkg instal` asks whether you meant
+`add`. Options may come before or after the command, and have long names too,
+such as `--dry-run`.
+
+`upkg -h` lists the commands; `upkg help COMMAND`, or `upkg COMMAND -h`, prints
+a command's usage, options, and examples.
 
 ## 🗂️ Groups
 
@@ -251,7 +261,7 @@ sway   # Wayland
 | Command                        | Does                                                     |
 | ------------------------------ | -------------------------------------------------------- |
 | `upkg group`                   | Lists the groups                                         |
-| `upkg group install GROUP…`    | Installs the groups' packages                            |
+| `upkg group add GROUP…`        | Installs the groups' packages                            |
 | `upkg group packages GROUP…`   | Prints their names for this system; `-s aur` for another |
 | `upkg group show GROUP…`       | Prints their catalog details, aligned                    |
 
@@ -293,16 +303,16 @@ files with the same name:
 
 ```sh
 printf 'arch: foo-bin\nvoid: foo\n' > ~/.config/upkg/packages/foo
-upkg install foo
+upkg add foo
 ```
 
 | Command                           | Does                                                                      |
 | --------------------------------- | ------------------------------------------------------------------------- |
 | `upkg catalog show [ID…]`         | Prints packages as aligned columns; all of them by default                |
-| `upkg catalog search TERM`        | Prints the ids whose id, name, description, category, or tags match       |
+| `upkg catalog find TERM…`         | Prints the ids whose id, name, description, category, or tags match       |
 | `upkg catalog ids [PREFIX]`       | Prints every id, or those starting with PREFIX                            |
 | `upkg catalog check`              | Checks for bad ids, unknown or repeated fields, malformed lines           |
-| `upkg catalog update [DIRECTORY]` | Fills the details from this system; see below                             |
+| `upkg catalog fill [DIRECTORY]`   | Fills the details from this system; see below                             |
 | `upkg catalog rank [DIRECTORY]`   | Ranks the packages by their installs across systems; see below            |
 | `upkg catalog sync [-f] [-l]`     | Downloads the latest catalog and refreshes it from this system; see below |
 | `upkg catalog schedule [on\|off]` | Turns the daily sync on or off, or prints its state                       |
@@ -310,8 +320,8 @@ upkg install foo
 
 ### 🔄 Updating the details
 
-`upkg catalog update` refreshes `language`, `size`, `loc`, and `stars` every
-time, and fills the other details only when empty; `-f` overwrites them too. It
+`upkg catalog fill` refreshes `language`, `size`, `loc`, and `stars` every time,
+and fills the other details only when empty; `-f` overwrites them too. It
 rewrites only the changed lines of a file, adding a new field in the order of
 the table above, and keeps comments. It fetches up to 8 packages at once; `-j`
 changes that.
@@ -340,7 +350,7 @@ package, or like part of its name, is used.
 
 > [!WARNING]
 > A package name can belong to a different project than the one you meant,
-> especially in the AUR. Review the changes with `upkg -n catalog update` first.
+> especially in the AUR. Review the changes with `upkg -n catalog fill` first.
 
 It also links each package to its Repology project, in the `repology` field, and
 fills the system names a package lacks from that project, such as its `debian`
@@ -357,7 +367,7 @@ and matches them up into projects, so it knows that Arch's `git-delta` is Void's
   `fd`, or a Repology project, such as `fd-find`, and installs this system's
   package of that project. Arch names are usually the upstream ones, so they
   serve as the common short names.
-- `upkg catalog update` finds each package's project from one of its names, and
+- `upkg catalog fill` finds each package's project from one of its names, and
   fills the system names it lacks.
 
 Of a project's packages on a system, upkg takes the one named like the Arch
@@ -414,10 +424,10 @@ changed detail. Scheduled syncs log to the journal on systemd
 > `gh` logged in, GitHub allows 60 requests an hour, plenty for the gaps.
 
 On Arch, the cache also keeps a snapshot of pacman's package lists, so that
-`search`, `info`, and `versions` need not ask pacman, which takes a quarter of a
-second to read its sync databases: they run about twice as fast. pacman's hook
-writes it after every transaction (`upkg catalog snapshot`), and the sync daily;
-while a sync database is newer, as after `pacman -Sy` alone, upkg asks pacman.
+`find`, `info`, and `ls` need not ask pacman, which takes a quarter of a second
+to read its sync databases: they run about twice as fast. pacman's hook writes
+it after every transaction (`upkg catalog snapshot`), and the sync daily; while
+a sync database is newer, as after `pacman -Sy` alone, upkg asks pacman.
 
 The shared catalog is `UPKG_CATALOG`, else a checkout's `packages/`, else the
 synced catalog, else the one that came with upkg; `UPKG_CACHE` and
@@ -443,7 +453,7 @@ the ranks to every system, so `catalog show` has them there too.
 ### 🤖 Weekly refresh
 
 [`.github/workflows/catalog.yaml`](.github/workflows/catalog.yaml) runs
-`upkg catalog update` every Monday, and on demand, in Arch, Void, Debian, and
+`upkg catalog fill` every Monday, and on demand, in Arch, Void, Debian, and
 Fedora containers, one after the other, then checks the catalog and opens a pull
 request with the changes, as a `fix(catalog)` commit that the next patch release
 includes. A system's names must be in the catalog for that system to add its
@@ -454,13 +464,13 @@ details.
 The install script adds completion for zsh, bash, fish, and OpenBSD's ksh. upkg
 completes itself in zsh, bash, and fish: their scripts come from
 `upkg completion zsh`, `bash`, or `fish`, which [cobra](https://cobra.dev)
-generates, and ask upkg for each completion. It completes every command, even by
-a prefix, and option, the values of `-o`, `-c`, `-s`, `-k`, and `-j`, group
-names, catalog ids with their descriptions, and the system's own package names:
-the ones it can install for `install` and `info`, with the AUR's on Arch, and
-the installed ones for `remove`, `files`, and `versions`. `owner` completes
-commands, and files once the word has a slash. upkg's own parser still runs
-every command; cobra only answers the completions.
+generates, and ask upkg for each completion. It completes every command and
+option, the values of `-o`, `-c`, `-s`, `-k`, and `-j`, group names, catalog ids
+with their descriptions, and the system's own package names: the ones it can
+install for `add` and `info`, with the AUR's on Arch, and the installed ones for
+`rm`, `files`, and `ls`. `owner` completes commands, and files once the word has
+a slash. The same cobra commands parse and run upkg's command line, so the
+completions always match it.
 
 The package names come from the same lists as `upkg names [-i] PREFIX`. The
 installable ones are cached for a day in `/var/cache/upkg/names/`, so completing
@@ -576,6 +586,6 @@ see [`LICENSE`](LICENSE).
    against recorded output.
 2. Add a field named after it to `catalog.Fields`, and the package's name there
    to each package file.
-3. For `catalog update`, implement `update.Source` (`Detail` and `RecipeURLs`),
+3. For `catalog fill`, implement `update.Source` (`Detail` and `RecipeURLs`),
    and add a job to the catalog workflow.
 4. Add the field to the completions and the man page.

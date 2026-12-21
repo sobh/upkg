@@ -1,0 +1,5 @@
+$ upkg -n autorm
+exit 0
+--- stdout
+Dry run: sudo pkg_delete -a
+--- stderr

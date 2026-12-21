@@ -1,5 +1,0 @@
-$ upkg in
-exit 1
---- stdout
---- stderr
-upkg: error: Ambiguous command 'in': install info

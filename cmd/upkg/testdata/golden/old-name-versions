@@ -1,0 +1,4 @@
+$ upkg versions -u
+exit 0
+--- stdout
+--- stderr

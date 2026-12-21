@@ -50,15 +50,15 @@ type Backend interface {
 	Upgradable() []string
 	// Has reports whether the package manager has a package of the name.
 	Has(name string) bool
-	// Prune removes downloaded packages.
-	Prune(r *system.Runner, p PruneOptions) error
+	// Clean removes downloaded packages.
+	Clean(r *system.Runner, p CleanOptions) error
 	// Autoremove removes the packages nothing needs any more.
 	Autoremove(r *system.Runner) error
 }
 
-// PruneOptions are prune's: all of them, the versions to keep, and only
+// CleanOptions are clean's: all of them, the versions to keep, and only
 // those of uninstalled packages.
-type PruneOptions struct {
+type CleanOptions struct {
 	All         bool
 	Keep        string
 	Uninstalled bool

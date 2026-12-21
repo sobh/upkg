@@ -1,5 +1,0 @@
-$ upkg c s
-exit 1
---- stdout
---- stderr
-upkg: error: Ambiguous command 's': show search sync schedule snapshot

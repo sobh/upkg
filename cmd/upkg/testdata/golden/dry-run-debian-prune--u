@@ -1,5 +1,0 @@
-$ upkg -n prune -u
-exit 1
---- stdout
---- stderr
-upkg: error: -k and -u work on Arch only.

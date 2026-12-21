@@ -146,7 +146,7 @@ func (b *fedora) Has(name string) bool {
 	return strings.TrimSpace(out) != ""
 }
 
-func (b *fedora) Prune(r *system.Runner, p PruneOptions) error {
+func (b *fedora) Clean(r *system.Runner, p CleanOptions) error {
 	return r.RunRoot("dnf", "clean", "packages")
 }
 

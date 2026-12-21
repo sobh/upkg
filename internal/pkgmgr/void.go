@@ -156,6 +156,17 @@ func withoutVersion(pkgvers []string) []string {
 	return names
 }
 
+// InstalledVersions reads xbps-query -l: "ii name-version description".
+func (b *void) InstalledVersions() (Records, error) {
+	out, err := query("xbps-query", "-l")
+	var records Records
+	for _, pkgver := range fieldsWith(out, 1) {
+		name, version := splitPkgver(pkgver)
+		records = append(records, []string{name, version})
+	}
+	return records, err
+}
+
 func (b *void) Installed() []string {
 	out, _ := quiet("xbps-query", "-l")
 	return uniqueSorted(withoutVersion(fieldsWith(out, 1)))
@@ -183,7 +194,7 @@ func (b *void) Has(name string) bool {
 	return ok
 }
 
-func (b *void) Prune(r *system.Runner, p PruneOptions) error {
+func (b *void) Clean(r *system.Runner, p CleanOptions) error {
 	if err := r.RunRoot("xbps-remove", "-O"); err != nil {
 		return err
 	}

@@ -1,0 +1,6 @@
+$ upkg owner
+exit 1
+--- stdout
+--- stderr
+upkg: error: owner needs at least one file or command.
+Usage: upkg owner FILE...

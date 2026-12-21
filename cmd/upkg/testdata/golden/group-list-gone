@@ -3,3 +3,4 @@ exit 1
 --- stdout
 --- stderr
 upkg: error: Unknown command: list
+Usage: upkg group [COMMAND]

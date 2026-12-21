@@ -1,0 +1,6 @@
+$ upkg info
+exit 1
+--- stdout
+--- stderr
+upkg: error: info needs at least one package.
+Usage: upkg info PACKAGE...

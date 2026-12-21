@@ -16,7 +16,7 @@ import (
 )
 
 // Fields are a package file's fields, in the order catalog show prints
-// them and catalog update adds them.
+// them and catalog fill adds them.
 var Fields = []string{
 	"name", "description", "category", "short", "tags", "groups", "ui", "url",
 	"repo", "language", "license", "size", "loc", "stars", "rank", "repology",

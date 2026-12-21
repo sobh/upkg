@@ -1,5 +1,0 @@
-$ upkg versions
-exit 1
---- stdout
---- stderr
-upkg: error: versions needs at least one package.

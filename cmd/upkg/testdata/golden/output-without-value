@@ -3,3 +3,4 @@ exit 1
 --- stdout
 --- stderr
 upkg: error: Option -o needs a value.
+Usage: upkg [OPTION...] COMMAND [ARGUMENT...]

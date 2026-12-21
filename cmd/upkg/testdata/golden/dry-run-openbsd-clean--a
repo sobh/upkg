@@ -1,0 +1,5 @@
+$ upkg -n clean -a
+exit 0
+--- stdout
+--- stderr
+upkg: No package cache: PKG_CACHE is not set to a directory.

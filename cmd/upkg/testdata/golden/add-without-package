@@ -1,0 +1,6 @@
+$ upkg add
+exit 1
+--- stdout
+--- stderr
+upkg: error: add needs at least one package.
+Usage: upkg add [-f] PACKAGE...

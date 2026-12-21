@@ -71,7 +71,7 @@ jobs:
       - name: 🔄 Update the package files
         run: |
           chmod +x build/upkg
-          build/upkg catalog update -j 8
+          build/upkg catalog fill -j 8
       - name: 📤 Hand them to the next system
         uses: actions/upload-artifact@v4
         with:
@@ -103,7 +103,7 @@ jobs:
       - name: 🔄 Update the package files
         run: |
           chmod +x build/upkg
-          build/upkg catalog update -j 8
+          build/upkg catalog fill -j 8
       - name: 📤 Hand them to the next system
         uses: actions/upload-artifact@v4
         with:
@@ -135,7 +135,7 @@ jobs:
       - name: 🔄 Update the package files
         run: |
           chmod +x build/upkg
-          build/upkg catalog update -j 8
+          build/upkg catalog fill -j 8
       - name: 📤 Hand them to the next system
         uses: actions/upload-artifact@v4
         with:
@@ -165,7 +165,7 @@ jobs:
       - name: 🔄 Update the package files
         run: |
           chmod +x build/upkg
-          build/upkg catalog update -j 8
+          build/upkg catalog fill -j 8
       - name: 📤 Hand them on for the pull request
         uses: actions/upload-artifact@v4
         with:

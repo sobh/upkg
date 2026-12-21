@@ -1,4 +1,4 @@
-$ upkg catalog search font
+$ upkg catalog find font
 exit 0
 --- stdout
 noto-fonts	Google Noto fonts

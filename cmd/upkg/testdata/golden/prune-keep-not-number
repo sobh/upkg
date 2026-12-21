@@ -1,5 +1,0 @@
-$ upkg -n prune -k x
-exit 1
---- stdout
---- stderr
-upkg: error: -k needs a number of versions: x

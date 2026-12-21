@@ -489,9 +489,9 @@ func (b *arch) Has(name string) bool {
 // HasAUR reports whether the AUR has a package of the name.
 func (b *arch) HasAUR(name string) bool { return b.aur.Has(name) }
 
-// Prune removes downloaded packages with paccache, from pacman-contrib,
+// Clean removes downloaded packages with paccache, from pacman-contrib,
 // keeping 3 versions of each, else with pacman.
-func (b *arch) Prune(r *system.Runner, p PruneOptions) error {
+func (b *arch) Clean(r *system.Runner, p CleanOptions) error {
 	if _, err := b.env.LookPath("paccache"); err == nil {
 		switch {
 		case p.All:

@@ -1,0 +1,6 @@
+$ upkg -n clean -r
+exit 1
+--- stdout
+--- stderr
+upkg: error: Options -k and -r work on Arch only.
+Usage: upkg clean [-a] [-k N] [-r]

@@ -1,0 +1,6 @@
+$ upkg up bat
+exit 1
+--- stdout
+--- stderr
+upkg: error: up takes no arguments.
+Usage: upkg up

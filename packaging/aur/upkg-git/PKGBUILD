@@ -14,9 +14,9 @@ options=('!debug')
 optdepends=(
 	'yay: installing AUR packages'
 	'paru: installing AUR packages'
-	'pacman-contrib: prune keeping package versions'
-	'expac: catalog update'
-	'github-cli: catalog update for GitHub repositories'
+	'pacman-contrib: clean keeping package versions'
+	'expac: catalog fill'
+	'github-cli: catalog fill for GitHub repositories'
 )
 provides=("$_pkgname")
 conflicts=("$_pkgname")

@@ -1,0 +1,21 @@
+$ upkg help prune
+exit 0
+--- stdout
+Usage:
+  upkg clean [-a] [-k N] [-r]
+Aliases: prune
+
+Remove downloaded packages from the package cache: by default the outdated
+ones, on Arch all but the 3 newest versions of each; -a removes all of them.
+On Arch, -k N keeps N versions, and -r removes only those of removed
+packages.
+
+Options:
+  -a, --all       Remove every cached package
+  -k, --keep N    On Arch, keep N versions of each package
+  -r, --removed   On Arch, remove only those of removed packages
+
+Examples:
+  upkg clean
+  upkg clean -k 1
+--- stderr

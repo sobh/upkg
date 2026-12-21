@@ -1,5 +1,0 @@
-$ upkg -n group install base
-exit 0
---- stdout
-Dry run: sudo apt-get install bat git-delta
---- stderr

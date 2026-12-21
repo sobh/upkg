@@ -98,45 +98,6 @@ func (a *app) render(t output.Table, details bool, columns string) error {
 	return output.Human(a.ui.Out, t, a.ui.Style)
 }
 
-// runCatalog runs catalog SUBCOMMAND.
-func (a *app) runCatalog(args []string) int {
-	word := ""
-	if len(args) > 0 {
-		word, args = args[0], args[1:]
-	}
-	sub, err := expandCommand(word, []string{"show", "search", "ids", "check", "update", "rank",
-		"sync", "schedule", "clean", "snapshot"})
-	if err != nil {
-		a.ui.Error("%v", err)
-		return exitUsage
-	}
-	switch sub {
-	case "show":
-		return a.catalogShow(args)
-	case "search":
-		if len(args) != 1 {
-			a.ui.Error("catalog search needs one term.")
-			return exitUsage
-		}
-		return a.catalogSearch(args[0])
-	case "ids":
-		return a.catalogIDs(args)
-	case "check":
-		return a.catalogCheck()
-	case "update":
-		return a.catalogUpdate(args)
-	case "rank":
-		return a.catalogRank(args)
-	case "sync":
-		return a.catalogSync(args)
-	case "schedule":
-		return a.catalogSchedule(args)
-	case "snapshot":
-		return a.catalogSnapshot(args)
-	}
-	return a.catalogClean(args)
-}
-
 // catalogShow prints catalog rows, all or those of ids, with every field
 // and the rank per 10,000 lines of code.
 func (a *app) catalogShow(ids []string) int {
@@ -172,17 +133,19 @@ func rankPerLoc(rank, loc string) string {
 
 // catalogSearch prints the ids whose id, name, description, category, or
 // tags contain the term, ignoring case.
-func (a *app) catalogSearch(term string) int {
+func (a *app) catalogSearch(terms []string) int {
+	if len(terms) == 0 {
+		return a.usage("%s needs at least one term.", a.name())
+	}
 	cat, err := a.locations().Load()
 	if err != nil {
 		return a.fail(err)
 	}
-	term = strings.ToLower(term)
 	t := output.Table{Fields: []string{"id", "description"}}
 	for _, row := range cat.Rows {
-		text := strings.ToLower(strings.Join([]string{row[0], cat.Get(row, "name"),
-			cat.Get(row, "description"), cat.Get(row, "category"), cat.Get(row, "tags")}, " "))
-		if strings.Contains(text, term) {
+		text := strings.Join([]string{row[0], cat.Get(row, "name"),
+			cat.Get(row, "description"), cat.Get(row, "category"), cat.Get(row, "tags")}, " ")
+		if hasTerms(text, terms) {
 			t.Rows = append(t.Rows, []string{row[0], cat.Get(row, "description")})
 		}
 	}
@@ -191,11 +154,7 @@ func (a *app) catalogSearch(term string) int {
 
 // catalogIDs prints the ids, or those starting with a prefix; with -d,
 // each with its description.
-func (a *app) catalogIDs(args []string) int {
-	describe := false
-	if len(args) > 0 && args[0] == "-d" {
-		describe, args = true, args[1:]
-	}
+func (a *app) catalogIDs(args []string, describe bool) int {
 	prefix := ""
 	if len(args) > 0 {
 		prefix = args[0]
@@ -222,7 +181,10 @@ func (a *app) catalogIDs(args []string) int {
 }
 
 // catalogCheck checks the package files.
-func (a *app) catalogCheck() int {
+func (a *app) catalogCheck(args []string) int {
+	if len(args) > 0 {
+		return a.usage("%s takes no arguments.", a.name())
+	}
 	files, err := a.locations().Files()
 	if err != nil {
 		return a.fail(err)
@@ -238,31 +200,26 @@ func (a *app) catalogCheck() int {
 	return exitOK
 }
 
-// runGroup runs group [SUBCOMMAND]: alone, the groups and their numbers of
-// packages.
-func (a *app) runGroup(args []string) int {
+// groupList prints the groups and their numbers of packages.
+func (a *app) groupList() int {
 	l := a.locations()
+	t := output.Table{Fields: []string{"group", "packages"}}
+	for _, name := range l.GroupNames() {
+		ids, _ := l.GroupIDs(name)
+		t.Rows = append(t.Rows, []string{name, strconv.Itoa(len(ids))})
+	}
+	return a.done(a.render(t, false, a.opts.columns))
+}
+
+// group runs group add, packages, and show on the packages of groups;
+// packages prints their names in a column, this system's by default.
+func (a *app) group(sub string, args []string, column string) int {
 	if len(args) == 0 {
-		t := output.Table{Fields: []string{"group", "packages"}}
-		for _, name := range l.GroupNames() {
-			ids, _ := l.GroupIDs(name)
-			t.Rows = append(t.Rows, []string{name, strconv.Itoa(len(ids))})
-		}
-		return a.done(a.render(t, false, a.opts.columns))
+		return a.usage("%s needs at least one group.", a.name())
 	}
-	sub, err := expandCommand(args[0], []string{"install", "packages", "show"})
-	if err != nil {
-		a.ui.Error("%v", err)
-		return exitUsage
-	}
-	args = args[1:]
-	column := a.system
-	if sub == "packages" && len(args) > 0 && args[0] == "-s" {
-		if len(args) < 2 {
-			a.ui.Error("-s needs a column.")
-			return exitUsage
-		}
-		column, args = args[1], args[2:]
+	l := a.locations()
+	if column == "" {
+		column = a.system
 	}
 	ids, err := l.GroupIDs(args...)
 	if err != nil {
@@ -273,14 +230,14 @@ func (a *app) runGroup(args []string) int {
 		return a.fail(err)
 	}
 	if unknown := catalog.Unknown(cat, ids); len(unknown) > 0 {
-		a.ui.Error("Not in the catalog: %s ", strings.Join(unknown, " "))
+		a.ui.Error("Not in the catalog: %s", strings.Join(unknown, " "))
 		return exitUnsupported
 	}
 	switch sub {
 	case "show":
 		return a.catalogShow(ids)
 	case "install":
-		return a.groupInstall(ids)
+		return a.installIDs(ids, false)
 	}
 	// packages: each id and its names in the column; ids without any left out.
 	t := output.Table{Fields: []string{"id", column}}

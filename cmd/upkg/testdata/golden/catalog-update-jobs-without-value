@@ -1,5 +1,0 @@
-$ upkg catalog update -j
-exit 1
---- stdout
---- stderr
-upkg: error: Option -j needs a value.

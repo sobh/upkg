@@ -1,0 +1,5 @@
+$ upkg -n clean
+exit 0
+--- stdout
+Dry run: sudo dnf clean packages
+--- stderr

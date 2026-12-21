@@ -1,5 +1,0 @@
-$ upkg -n prune -a
-exit 0
---- stdout
-Dry run: sudo apt-get clean
---- stderr

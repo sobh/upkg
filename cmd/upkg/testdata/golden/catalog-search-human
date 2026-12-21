@@ -1,4 +1,4 @@
-$ upkg -o human catalog search font
+$ upkg -o human catalog find font
 exit 0
 --- stdout
 +---------------+---------------------------------------------+

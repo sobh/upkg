@@ -1,5 +1,5 @@
 # Refresh upkg's snapshot of pacman's package lists after every transaction:
-# search, info, and versions read it instead of asking pacman, while it is
+# find, info, and ls read it instead of asking pacman, while it is
 # newer than the sync databases.
 [Trigger]
 Operation = Install

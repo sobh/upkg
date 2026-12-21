@@ -1,0 +1,5 @@
+$ upkg -n clean -a
+exit 0
+--- stdout
+Dry run: sudo paccache -rk0
+--- stderr

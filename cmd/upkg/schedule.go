@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -29,15 +30,14 @@ func scheduleMethod() string {
 
 // catalogSchedule turns the daily sync on or off, or prints its state.
 func (a *app) catalogSchedule(args []string) int {
-	word := "status"
+	action := "status"
 	if len(args) > 0 {
-		word = args[0]
+		action = args[0]
 	}
-	action, err := expandCommand(word, []string{"on", "off", "status"})
-	if err != nil {
-		a.ui.Error("%v", err)
-		return exitUsage
+	if len(args) > 1 || !slices.Contains([]string{"on", "off", "status"}, action) {
+		return a.usage("%s takes on, off, or status.", a.name())
 	}
+	var err error
 	method := scheduleMethod()
 	if action == "status" {
 		return a.scheduleStatus(method)
@@ -86,6 +86,7 @@ func (a *app) scheduleCron(on bool) error {
 	}
 	if on {
 		self, _ := os.Executable()
+		// The mark, "# upkg catalog sync", finds the line again.
 		job := fmt.Sprintf("%d %d * * * %s catalog sync 2>&1 | logger -t upkg-sync # upkg catalog sync",
 			rand.Intn(60), rand.Intn(24), system.Quote(self))
 		lines = append(lines, job)
@@ -154,15 +155,9 @@ func (a *app) scheduleStatus(method string) int {
 
 // catalogClean removes the expired Repology answers and name lists, and
 // the leftovers of interrupted downloads; with -a every answer and list.
-func (a *app) catalogClean(args []string) int {
-	all := false
-	rest, code, ok := a.flags(args, "a", func(byte, string) { all = true })
-	if !ok {
-		return code
-	}
-	if len(rest) > 0 {
-		a.ui.Error("catalog clean takes no arguments.")
-		return exitUsage
+func (a *app) catalogClean(args []string, all bool) int {
+	if len(args) > 0 {
+		return a.usage("%s takes no arguments.", a.name())
 	}
 	again := []string{"catalog", "clean"}
 	if all {

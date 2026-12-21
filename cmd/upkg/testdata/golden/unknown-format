@@ -1,4 +1,4 @@
-$ upkg -o yaml search x
+$ upkg -o yaml find x
 exit 1
 --- stdout
 --- stderr

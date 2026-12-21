@@ -1,5 +1,0 @@
-$ upkg -n install -f bat
-exit 0
---- stdout
-Dry run: sudo pkg_add -r -D installed bat
---- stderr

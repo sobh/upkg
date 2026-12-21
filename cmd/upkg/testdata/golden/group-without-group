@@ -2,4 +2,5 @@ $ upkg group packages
 exit 1
 --- stdout
 --- stderr
-upkg: error: Expected at least one group.
+upkg: error: group packages needs at least one group.
+Usage: upkg group packages [-s SYSTEM] GROUP...

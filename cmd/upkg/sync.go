@@ -38,40 +38,28 @@ const (
 	namesDays   = 1
 )
 
-// updateOptions reads -f and -j for catalog update and sync, and -l and -v
-// for sync.
-func (a *app) updateOptions(args []string, spec string, jobs int) (u *update.Updater, rest []string, code int, ok bool) {
-	u = &update.Updater{Jobs: jobs, Lookups: true}
-	jobsText := strconv.Itoa(jobs)
-	rest, code, ok = a.flags(args, spec, func(flag byte, value string) {
-		switch flag {
-		case 'f':
-			u.Force = true
-		case 'j':
-			jobsText = value
-		case 'l':
-			u.Lookups = false
-		case 'v':
-			u.Verbose = true
-		}
-	})
-	if !ok {
-		return nil, nil, code, false
+// updateOptions are catalog fill's and sync's options: -f and -j, and
+// for sync -l and -v.
+type updateOptions struct {
+	force, local, verbose bool
+	jobs                  string
+}
+
+// newUpdater returns an Updater with the options, or reports a bad -j.
+func (a *app) newUpdater(o updateOptions) (*update.Updater, bool) {
+	n, err := strconv.Atoi(o.jobs)
+	if err != nil || n < 1 || strings.ContainsAny(o.jobs, "+-") {
+		a.usage("Option -j needs a positive number: %s", o.jobs)
+		return nil, false
 	}
-	n, err := strconv.Atoi(jobsText)
-	if err != nil || n < 1 || strings.ContainsAny(jobsText, "+-") {
-		a.ui.Error("-j needs a positive number: %s", jobsText)
-		return nil, nil, exitUsage, false
-	}
-	u.Jobs = n
-	return u, rest, 0, true
+	return &update.Updater{Jobs: n, Force: o.force, Lookups: !o.local, Verbose: o.verbose}, true
 }
 
 // updater completes an Updater for this system.
 func (a *app) updater(u *update.Updater) (*update.Updater, error) {
 	source, ok := a.backend().(update.Source)
 	if !ok || a.system == "openbsd" {
-		return nil, &pkgmgr.Problem{Message: fmt.Sprintf("catalog update does not support %s.", a.system), Code: exitUnsupported}
+		return nil, &pkgmgr.Problem{Message: fmt.Sprintf("catalog fill does not support %s.", a.system), Code: exitUnsupported}
 	}
 	u.System, u.Source, u.DryRun = a.system, source, a.opts.dryRun
 	u.Info, u.Log = a.ui.Info, os.Stderr
@@ -82,17 +70,17 @@ func (a *app) updater(u *update.Updater) (*update.Updater, error) {
 	return u, nil
 }
 
-// catalogUpdate fills the details of a directory of package files, the
+// catalogFill fills the details of a directory of package files, the
 // catalog that came with upkg by default.
-func (a *app) catalogUpdate(args []string) int {
-	u, rest, code, ok := a.updateOptions(args, "fj:", 8)
+func (a *app) catalogFill(args []string, o updateOptions) int {
+	u, ok := a.newUpdater(o)
 	if !ok {
-		return code
+		return exitUsage
 	}
 	u.Verbose = true
 	directory := a.locations().Shipped()
-	if len(rest) > 0 {
-		directory = rest[0]
+	if len(args) > 0 {
+		directory = args[0]
 	}
 	if !writableDir(directory) {
 		a.ui.Error("Cannot read and write the directory '%s'.", directory)
@@ -249,14 +237,13 @@ func ownerName(info fs.FileInfo) string {
 // catalogSync downloads the catalog, refreshes it from this system, puts
 // it in the cache, where it replaces the catalog that came with upkg, and
 // indexes the popularity of this system's packages.
-func (a *app) catalogSync(args []string) int {
-	u, rest, code, ok := a.updateOptions(args, "fj:lv", 4)
+func (a *app) catalogSync(args []string, o updateOptions) int {
+	u, ok := a.newUpdater(o)
 	if !ok {
-		return code
-	}
-	if len(rest) > 0 {
-		a.ui.Error("catalog sync takes no arguments.")
 		return exitUsage
+	}
+	if len(args) > 0 {
+		return a.usage("%s takes no arguments.", a.name())
 	}
 	again := []string{"catalog", "sync", "-j", strconv.Itoa(u.Jobs)}
 	if u.Force {
@@ -380,8 +367,7 @@ func (a *app) catalogSync(args []string) int {
 // hook runs it after every transaction.
 func (a *app) catalogSnapshot(args []string) int {
 	if len(args) > 0 {
-		a.ui.Error("catalog snapshot takes no arguments.")
-		return exitUsage
+		return a.usage("%s takes no arguments.", a.name())
 	}
 	root, _ := a.cacheRoot()
 	if a.system != "arch" || !isDir(root) {

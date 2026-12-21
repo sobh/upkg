@@ -1,0 +1,6 @@
+$ upkg -n clean -k x
+exit 1
+--- stdout
+--- stderr
+upkg: error: Option -k needs a number of versions: x
+Usage: upkg clean [-a] [-k N] [-r]

@@ -1,0 +1,6 @@
+$ upkg prun
+exit 1
+--- stdout
+--- stderr
+upkg: error: Unknown command: prun (did you mean clean?)
+Usage: upkg [OPTION...] COMMAND [ARGUMENT...]

@@ -1,0 +1,6 @@
+$ upkg instal bat
+exit 1
+--- stdout
+--- stderr
+upkg: error: Unknown command: instal (did you mean add?)
+Usage: upkg [OPTION...] COMMAND [ARGUMENT...]

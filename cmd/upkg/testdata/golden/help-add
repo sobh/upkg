@@ -1,0 +1,23 @@
+$ upkg help add
+exit 0
+--- stdout
+Usage:
+  upkg add [-f] PACKAGE...
+Aliases: install
+
+Install packages, and on Arch, from the AUR with yay or paru those only the
+AUR has. -f reinstalls them, and builds AUR packages again, -git ones from
+their latest commit.
+
+A PACKAGE is a catalog id, used under its name on this system; else this
+system's package of that name; else an Arch package name, such as fd, or a
+Repology project, used under its package name on this system, such as
+fd-find on Debian; else any other name, passed on as it is.
+
+Options:
+  -f, --force   Reinstall them, and build AUR packages again
+
+Examples:
+  upkg add bat delta
+  upkg add -f yay
+--- stderr

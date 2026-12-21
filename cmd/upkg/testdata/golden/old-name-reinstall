@@ -1,0 +1,5 @@
+$ upkg -n add --reinstall bat
+exit 0
+--- stdout
+Dry run: sudo pacman -S bat
+--- stderr

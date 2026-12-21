@@ -1,5 +1,0 @@
-$ upkg install
-exit 1
---- stdout
---- stderr
-upkg: error: install needs at least one package.

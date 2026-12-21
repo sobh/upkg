@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -249,121 +250,130 @@ func (a *app) install(names, aurNames []string, reinstall bool) int {
 	return exitOK
 }
 
-// runPackages runs install, remove, upgrade, search, info, files, owner,
-// versions, names, prune, and autoremove.
-func (a *app) runPackages(command string, args []string) int {
-	switch command {
-	case "install":
-		reinstall := false
-		rest, code, ok := a.flags(args, "f", func(flag byte, _ string) { reinstall = true })
-		if !ok {
-			return code
-		}
-		if len(rest) == 0 {
-			a.ui.Error("install needs at least one package.")
-			return exitUsage
-		}
-		names := a.resolve(a.system, rest)
-		var aurNames []string
-		if a.system == "arch" {
-			aurNames = a.resolve("aur", rest)
-		}
-		return a.install(names, aurNames, reinstall)
-	case "remove":
-		if len(args) == 0 {
-			a.ui.Error("remove needs at least one package.")
-			return exitUsage
-		}
-		names := a.systemNames(args)
-		if len(names) == 0 {
-			return exitOK
-		}
-		if err := a.backend().Remove(a.runner, names); err != nil {
-			return a.failure(err)
-		}
+// installCommand installs packages, and with -f reinstalls them.
+func (a *app) installCommand(args []string, reinstall bool) int {
+	if len(args) == 0 {
+		return a.usage("%s needs at least one package.", a.name())
+	}
+	return a.installIDs(args, reinstall)
+}
+
+// remove removes packages and their unneeded dependencies.
+func (a *app) remove(args []string) int {
+	if len(args) == 0 {
+		return a.usage("%s needs at least one package.", a.name())
+	}
+	names := a.systemNames(args)
+	if len(names) == 0 {
 		return exitOK
-	case "upgrade":
-		if err := a.backend().Upgrade(a.runner); err != nil {
-			return a.failure(err)
+	}
+	if err := a.backend().Remove(a.runner, names); err != nil {
+		return a.failure(err)
+	}
+	return exitOK
+}
+
+// upgrade syncs the package lists and upgrades everything.
+func (a *app) upgrade(args []string) int {
+	if len(args) > 0 {
+		return a.usage("%s takes no arguments.", a.name())
+	}
+	if err := a.backend().Upgrade(a.runner); err != nil {
+		return a.failure(err)
+	}
+	return exitOK
+}
+
+// searchCommand searches the package lists for terms.
+func (a *app) searchCommand(args []string, installedOnly bool) int {
+	if len(args) == 0 {
+		return a.usage("%s needs at least one term.", a.name())
+	}
+	return a.search(args, installedOnly)
+}
+
+// queryCommand runs info and files on packages.
+func (a *app) queryCommand(command string, args []string) int {
+	if len(args) == 0 {
+		return a.usage("%s needs at least one package.", a.name())
+	}
+	names := a.systemNames(args)
+	if len(names) == 0 {
+		a.ui.Error("No package named: %s", strings.Join(args, " "))
+		return exitUnsupported
+	}
+	return a.query(command, names)
+}
+
+// owner prints the packages that own files or commands.
+func (a *app) owner(args []string) int {
+	if len(args) == 0 {
+		return a.usage("%s needs at least one file or command.", a.name())
+	}
+	var records pkgmgr.Records
+	var failed error
+	for _, arg := range args {
+		found, err := a.backend().Owner(ownerPath(arg))
+		records = append(records, found...)
+		if err != nil {
+			failed = err
 		}
-		return exitOK
-	case "search":
-		installedOnly := false
-		rest, code, ok := a.flags(args, "i", func(byte, string) { installedOnly = true })
-		if !ok {
-			return code
-		}
-		if len(rest) != 1 {
-			a.ui.Error("search needs one term.")
-			return exitUsage
-		}
-		return a.search(rest[0], installedOnly)
-	case "info", "files", "versions":
-		if len(args) == 0 {
-			a.ui.Error("%s needs at least one package.", command)
-			return exitUsage
-		}
+	}
+	return a.show(output.Table{Fields: ownerFields, Rows: pad(records, len(ownerFields))}, false, a.opts.columns, failed)
+}
+
+// list prints the installed packages, or those named, with their versions
+// and why each is outdated; with upgradable, only those with an update.
+func (a *app) list(args []string, upgradable bool) int {
+	b := a.backend()
+	var records pkgmgr.Records
+	var err error
+	switch {
+	case len(args) > 0:
 		names := a.systemNames(args)
 		if len(names) == 0 {
 			a.ui.Error("No package named: %s", strings.Join(args, " "))
 			return exitUnsupported
 		}
-		return a.query(command, names)
-	case "owner":
-		if len(args) != 1 {
-			a.ui.Error("owner needs one file or command.")
-			return exitUsage
+		records, err = b.Version(names)
+	default:
+		if all, ok := b.(interface {
+			InstalledVersions() (pkgmgr.Records, error)
+		}); ok {
+			records, err = all.InstalledVersions()
+		} else if installed := b.Installed(); len(installed) > 0 {
+			records, err = b.Version(installed)
 		}
-		records, err := a.backend().Owner(ownerPath(args[0]))
-		return a.show(output.Table{Fields: ownerFields, Rows: pad(records, len(ownerFields))}, false, a.opts.columns, err)
-	case "names":
-		return a.names(args)
-	case "prune":
-		return a.prune(args)
-	case "autoremove":
-		if len(args) > 0 {
-			a.ui.Error("autoremove takes no arguments.")
-			return exitUsage
-		}
-		if err := a.backend().Autoremove(a.runner); err != nil {
-			return a.failure(err)
-		}
-		return exitOK
 	}
-	return exitUnsupported
+	index := a.index(recordNames(records))
+	rows := make([][]string, 0, len(records))
+	for _, record := range records {
+		// The index's fields after the name: arch_installs, debian_installs,
+		// aur_votes, aur_popularity, stars, rank, outdated, then links.
+		rows = append(rows, []string{record[0], record[1], at(index[record[0]], indexOutdated)})
+	}
+	a.addUpdates(versionFields, rows, false, false)
+	if upgradable {
+		var kept [][]string
+		for _, row := range rows {
+			if slices.Contains(strings.Split(row[2], ","), "update") {
+				kept = append(kept, row)
+			}
+		}
+		rows = kept
+	}
+	return a.show(output.Table{Fields: versionFields, Rows: rows}, false, a.opts.columns, err)
 }
 
-// flags reads a command's own options, getopts style; for each it calls
-// set with the flag and its value, for flags listed with a colon after.
-func (a *app) flags(args []string, spec string, set func(flag byte, value string)) ([]string, int, bool) {
-	for len(args) > 0 && strings.HasPrefix(args[0], "-") && args[0] != "-" {
-		arg := args[0]
-		args = args[1:]
-		if arg == "--" {
-			break
-		}
-		for i := 1; i < len(arg); i++ {
-			at := strings.IndexByte(spec, arg[i])
-			if at < 0 || arg[i] == ':' {
-				a.ui.Error("Unknown option: -%c", arg[i])
-				return nil, exitUsage, false
-			}
-			if at+1 < len(spec) && spec[at+1] == ':' {
-				value := arg[i+1:]
-				if value == "" {
-					if len(args) == 0 {
-						a.ui.Error("Option -%c needs a value.", arg[i])
-						return nil, exitUsage, false
-					}
-					value, args = args[0], args[1:]
-				}
-				set(arg[i], value)
-				break
-			}
-			set(arg[i], "")
-		}
+// autoremove removes dependencies nothing needs any more.
+func (a *app) autoremove(args []string) int {
+	if len(args) > 0 {
+		return a.usage("%s takes no arguments.", a.name())
 	}
-	return args, 0, true
+	if err := a.backend().Autoremove(a.runner); err != nil {
+		return a.failure(err)
+	}
+	return exitOK
 }
 
 // ownerPath returns a file's path, or a command's when the argument has no
@@ -411,47 +421,37 @@ func (a *app) show(t output.Table, details bool, columns string, queryErr error)
 // query runs info, files, or versions.
 func (a *app) query(command string, names []string) int {
 	b := a.backend()
-	switch command {
-	case "info":
+	if command == "info" {
 		records, err := b.Info(names)
 		rows := a.addPopularity(records, 8, true)
 		a.addUpdates(infoFields, rows, false, true)
 		return a.show(output.Table{Fields: infoFields, Rows: rows}, true, a.opts.columns, err)
-	case "files":
-		records, err := b.Files(names)
-		return a.show(output.Table{Fields: filesFields, Rows: pad(records, 2)}, false, a.opts.columns, err)
 	}
-	records, err := b.Version(names)
-	index := a.index(recordNames(records))
-	rows := make([][]string, len(records))
-	for i, record := range records {
-		// The index's fields after the name: arch_installs, debian_installs,
-		// aur_votes, aur_popularity, stars, rank, outdated, then links.
-		reason := at(index[record[0]], indexOutdated)
-		rows[i] = []string{record[0], record[1], reason}
-	}
-	a.addUpdates(versionFields, rows, false, false)
-	return a.show(output.Table{Fields: versionFields, Rows: rows}, false, a.opts.columns, err)
+	records, err := b.Files(names)
+	return a.show(output.Table{Fields: filesFields, Rows: pad(records, 2)}, false, a.opts.columns, err)
 }
 
 // search prints the packages matching a term: the one named first, then
 // the system's, then the AUR's, each highest ranked first; in human output
 // the most relevant last, above the prompt, unless UPKG_SEARCH_ORDER is
 // first. A regular expression keeps the package manager's order.
-func (a *app) search(term string, installedOnly bool) int {
+func (a *app) search(terms []string, installedOnly bool) int {
+	term := terms[0]
 	records, err := a.backend().Search(term)
 	rows := a.addPopularity(records, 5, false)
 	a.addUpdates(searchFields, rows, true, true)
-	if installedOnly {
-		var kept [][]string
-		for _, row := range rows {
-			if row[3] == "yes" {
-				kept = append(kept, row)
-			}
+	// The package manager has the first term; the rows have the others too.
+	var kept [][]string
+	for _, row := range rows {
+		if (!installedOnly || row[3] == "yes") && hasTerms(row[0]+" "+row[4], terms[1:]) {
+			kept = append(kept, row)
 		}
-		rows = kept
 	}
-	if plainTerm.MatchString(term) {
+	rows = kept
+	if len(terms) > 1 {
+		term = "" // no package is named after several terms
+	}
+	if plainTerm.MatchString(terms[0]) {
 		group := func(row []string) int {
 			switch {
 			case row[0] == term:
@@ -489,6 +489,17 @@ func (a *app) search(term string, installedOnly bool) int {
 	columns := a.columnsFor(a.settings.Get("UPKG_SEARCH_COLUMNS"),
 		"name version installed repository rank rank_per_loc description")
 	return a.show(output.Table{Fields: searchFields, Rows: rows}, false, columns, err)
+}
+
+// hasTerms reports whether text has every term, ignoring case.
+func hasTerms(text string, terms []string) bool {
+	text = strings.ToLower(text)
+	for _, term := range terms {
+		if !strings.Contains(text, strings.ToLower(term)) {
+			return false
+		}
+	}
+	return true
 }
 
 // plainTerm matches a search term that names a package, not a regular
@@ -703,14 +714,9 @@ func (a *app) addUpdates(fields []string, rows [][]string, onlyInstalled, latest
 
 // names prints the installable packages' names, or with -i the installed
 // ones, all or those starting with a prefix.
-func (a *app) names(args []string) int {
-	installed := false
-	if len(args) > 0 && args[0] == "-i" {
-		installed, args = true, args[1:]
-	}
+func (a *app) names(args []string, installed bool) int {
 	if len(args) > 1 {
-		a.ui.Error("names takes at most one prefix.")
-		return exitUsage
+		return a.usage("%s takes at most one prefix.", a.name())
 	}
 	prefix := ""
 	if len(args) == 1 {
@@ -731,46 +737,30 @@ func (a *app) names(args []string) int {
 	return a.done(a.render(t, false, a.opts.columns))
 }
 
-// prune removes downloaded packages.
-func (a *app) prune(args []string) int {
-	var p pkgmgr.PruneOptions
-	rest, code, ok := a.flags(args, "ak:u", func(flag byte, value string) {
-		switch flag {
-		case 'a':
-			p.All = true
-		case 'k':
-			p.Keep = value
-		case 'u':
-			p.Uninstalled = true
-		}
-	})
-	if !ok {
-		return code
-	}
-	if len(rest) > 0 {
-		a.ui.Error("prune takes no arguments.")
-		return exitUsage
+// clean removes downloaded packages from the package cache.
+func (a *app) clean(args []string, p pkgmgr.CleanOptions) int {
+	if len(args) > 0 {
+		return a.usage("%s takes no arguments.", a.name())
 	}
 	if p.Keep != "" && !regexp.MustCompile(`^([0-9]|[1-9][0-9])$`).MatchString(p.Keep) {
-		a.ui.Error("-k needs a number of versions: %s", p.Keep)
-		return exitUsage
+		return a.usage("Option -k needs a number of versions: %s", p.Keep)
 	}
 	if a.system != "arch" && (p.Keep != "" || p.Uninstalled) {
-		a.ui.Error("-k and -u work on Arch only.")
-		return exitUsage
+		return a.usage("Options -k and -r work on Arch only.")
 	}
-	if err := a.backend().Prune(a.runner, p); err != nil {
+	if err := a.backend().Clean(a.runner, p); err != nil {
 		return a.failure(err)
 	}
 	return exitOK
 }
 
-// groupInstall installs the packages of groups.
-func (a *app) groupInstall(ids []string) int {
+// installIDs installs packages, catalog ids or this system's
+// names: on Arch, from the AUR those it names.
+func (a *app) installIDs(ids []string, reinstall bool) int {
 	names := a.resolve(a.system, ids)
 	var aurNames []string
 	if a.system == "arch" {
 		aurNames = a.resolve("aur", ids)
 	}
-	return a.install(names, aurNames, false)
+	return a.install(names, aurNames, reinstall)
 }

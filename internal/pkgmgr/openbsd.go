@@ -165,8 +165,8 @@ func (b *openbsd) Has(name string) bool {
 	return false
 }
 
-// Prune removes the packages kept in PKG_CACHE, when it is a directory.
-func (b *openbsd) Prune(r *system.Runner, p PruneOptions) error {
+// Clean removes the packages kept in PKG_CACHE, when it is a directory.
+func (b *openbsd) Clean(r *system.Runner, p CleanOptions) error {
 	cache := os.Getenv("PKG_CACHE")
 	if info, err := os.Stat(cache); cache == "" || err != nil || !info.IsDir() {
 		b.env.Info("No package cache: PKG_CACHE is not set to a directory.")
