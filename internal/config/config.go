@@ -74,7 +74,7 @@ var Keys = []Key{
 	{Name: "repology.repo", Env: "UPKG_REPOLOGY_REPO", Kind: String, EnvOnly: true,
 		Doc: "Repology's repository for this system, such as debian_13"},
 	{Name: "style.color", Env: "UPKG_COLOR", Kind: String,
-		Doc: "auto, truecolor, 256, 16, or off"},
+		Doc: "auto, truecolor, 256, 16, mono, or off"},
 	{Name: "style.theme", Env: "UPKG_THEME", Kind: String,
 		Doc: "auto, or a theme's name"},
 	{Name: "style.dark", Kind: String,
@@ -88,7 +88,7 @@ var Keys = []Key{
 	{Name: "style.icons.set", Env: "UPKG_ICON_SET", Kind: String,
 		Doc: "emoji, unicode, nerd, or auto"},
 	{Name: "style.icons.nerd", Kind: String,
-		Doc: "wide (a space after each Nerd Font icon) or narrow (Mono fonts)"},
+		Doc: "wide (a space after each icon) or narrow (Mono fonts)"},
 	{Name: "style.icons.info", Kind: Bool,
 		Doc: "header icons beside info's field names"},
 	{Name: "style.icons.alone", Kind: List,
@@ -97,6 +97,8 @@ var Keys = []Key{
 		Doc: "by field.value or field; \"\" for none"},
 	{Name: "style.labels", Kind: Table,
 		Doc: "by field"},
+	{Name: "style.roles", Kind: Styles,
+		Doc: "by role"},
 	{Name: "style.fields", Kind: Styles,
 		Doc: "by field, or field.value"},
 }
@@ -108,32 +110,83 @@ type Section struct{ Title, Doc string }
 
 // Sections are config.toml's parts, by table.
 var Sections = map[string]Section{
-	"": {"General", "How upkg prints, and where it keeps its index. system, host, lists, and " +
-		"repology.repo are this machine's, set in the environment only, never in a file."},
-	"columns": {"Columns", "The columns of ls's and find's human tables, left to right; -c changes " +
-		"them for a run."},
-	"repology": {"Repology", "Repology knows each project's package names on every system. upkg asks " +
-		"it only for names neither packages.map nor this system knows, a request a second, and " +
-		"keeps the answers a week."},
-	"style": {"Style", "How human output looks; text and json have no style. Colors are never more " +
-		"than the terminal shows. A theme names them, picked by the terminal's background for auto. " +
-		"The heatmap colors size, rank, and popularity by their place among the table's values, " +
-		"from the theme's heat-low to heat-high: big sizes hot, high rank and popularity cool."},
-	"style.icons": {"Icons", "Icons go beside the words, never instead. show is whether: auto shows " +
-		"them where the terminal can, with UTF-8 and not on the Linux console, else the words " +
-		"alone. set is which: emoji, the default, unicode, nerd, or auto: nerd on terminals with " +
-		"Nerd Font symbols, else unicode. nerd is how your font draws Nerd Font icons, which " +
-		"upkg cannot tell: wide, over the next column, so upkg puts a space after each, or narrow, " +
-		"within one, as Symbols Nerd Font Mono does. " +
-		"Single icons change the set's, by field.value or field; \"\" drops one; header.FIELD is a " +
-		"column's header's, beside its label. alone lists columns whose cells, and header, show the " +
-		"icon without the word: ✅ for installed, 🗼 for Arch's repositories; off for none."},
-	"style.labels": {"Labels", "The headers' labels, by field, over the built-in ones."},
-	"style.fields": {"Field styles", "Styles, by field, or field.value, over the theme's: a table of " +
-		"fg and bg, and bold, dim, italic, and underline, such as { fg = \"warn\", bold = true }. Colors are " +
-		"names, such as red, color208 of the 256, #c678dd, or the theme's roles and palette. header " +
-		"is the headers' style, key info's field names', zebra the shaded rows', and icon.KEY an " +
-		"icon's, as style.icons names them; {} for none."},
+	"": {"General", "How upkg prints, and where it keeps its index.\n" +
+		"output is human tables on a terminal and tab-separated text when piped, by default; json " +
+		"is for scripts. table and footer shape human tables, and links makes names, versions, and " +
+		"origins open their pages where the terminal shows hyperlinks.\n" +
+		"system, host, lists, and repology.repo are this machine's, found on it: set them in the " +
+		"environment only, never in a file your machines share, as UPKG_HOST=laptop upkg apply -n."},
+	"columns": {"Columns", "The columns of human tables, left to right; text and json keep every " +
+		"field. A column may be any field the command has: name, version, repository, origin, " +
+		"installed (find), explicit (ls), size, rank, worth, description, outdated, and the " +
+		"popularity fields, arch_installs, debian_installs, aur_votes, and aur_popularity.\n" +
+		"-c picks them for one run, as upkg ls -c name,size. info's list orders its fields under " +
+		"the name, which titles each package."},
+	"repology": {"Repology", "Repology knows each project's package names on every system. upkg " +
+		"asks it only for names neither packages.map nor this system knows, a request a second, " +
+		"and keeps the answers a week.\n" +
+		"enabled = false keeps upkg offline: a name then resolves only where packages.map has it, " +
+		"or this system has a package of that name; apply lists the others as problems."},
+	"style": {"Style", "How human output looks; text and json have no style.\n" +
+		"color is how many colors to use, never more than the terminal shows: auto finds it from " +
+		"TERM and COLORTERM; mono keeps bold, dim, italic, and underline without colors, as " +
+		"NO_COLOR does; off writes no styles. A color the terminal cannot show becomes the nearest " +
+		"it can.\n" +
+		"theme names the colors: auto picks dark or light by the terminal's background, which upkg " +
+		"asks the terminal. upkg config theme dark prints a theme to start your own from, in " +
+		"~/.config/upkg/themes/.\n" +
+		"heatmap colors size, rank, worth, and popularity by their place among the table's values, " +
+		"from the theme's heat-low to heat-high: big sizes hot, and high rank, worth, and " +
+		"popularity cool."},
+	"style.icons": {"Icons", "Icons go beside the words.\n" +
+		"show is whether: auto shows them where the terminal can, with UTF-8 and not on the Linux " +
+		"console, else the words alone; off, never.\n" +
+		"set is which: emoji, the default; unicode, symbols every font has; nerd, Nerd Font " +
+		"glyphs, the systems' logos among them; or auto, nerd on terminals with Nerd Font symbols, " +
+		"else unicode.\n" +
+		"nerd is how your font draws Nerd Font icons, which upkg cannot tell: wide, over the next " +
+		"column, so upkg puts a space after each; or narrow, within one, as Symbols Nerd Font Mono " +
+		"does.\n" +
+		"alone lists the columns whose cells, and header, show the icon without the word: ✅ for " +
+		"installed, 🗼 for the system's own packages. info keeps the words; info = true puts header " +
+		"icons beside its field names.\n" +
+		"Single icons change the set's, by field.value or field, and \"\" drops one, as " +
+		"action.install = \"🚀\"; header.FIELD is a column's header icon. The notes beside them " +
+		"give every set's icon."},
+	"style.labels": {"Labels", "The headers' labels, by field, over the built-in ones, as " +
+		"repository = \"REPOSITORY\". A column whose header is its icon shows its label where " +
+		"icons are off."},
+	"style.roles": {"Roles", "The theme's roles, over its own: the styles the fields take, so " +
+		"that one line restyles every field of a role, as warn = { fg = \"#ff8800\", bold = true } " +
+		"does drift and flags. A role is a table, as a field's style is, and may name the theme's " +
+		"palette and its other roles. The values below are the dark theme's; upkg config theme " +
+		"prints the one in use. A theme of your own, in ~/.config/upkg/themes/, changes them for " +
+		"every machine that picks it; this table, for those that read this file."},
+	"style.fields": {"Field styles", "Styles, by field, or field.value, over the theme's: a table " +
+		"of fg and bg, and bold, dim, italic, and underline; {} for none, the terminal's own color.\n" +
+		"A color is one of the terminal's 16, black, red, green, yellow, blue, magenta, cyan, and " +
+		"white, each with a bright- one, and gray; color16 to color255 of the 256-color palette; " +
+		"#rrggbb or #rgb; or a name the theme gives.\n" +
+		"The theme's roles are accent (names, totals), value (versions, sizes), info " +
+		"(repositories, origins), note (licenses, votes), good (installs, ranks, what apply adds), " +
+		"warn (drift, flags), bad (removals, failures), muted (dependencies), link (urls), header, " +
+		"key (info's field names), zebra (the shaded rows), and heat-low and heat-high (the " +
+		"heatmaps' ends). A role is a whole style, so { fg = \"warn\" } is the theme's warn, bold " +
+		"or not as the theme has it. The defaults are in roles, so a theme changes them all. A " +
+		"theme of your own may name colors in a palette too, such as frost; upkg config theme " +
+		"prints the theme in use. For example:\n" +
+		"  name          = { fg = \"#c678dd\", bold = true }    # 24-bit, bold\n" +
+		"  version       = { fg = \"bright-cyan\" }             # one of the 16\n" +
+		"  size          = { fg = \"color208\" }                # 256-color palette\n" +
+		"  action.drift  = { fg = \"warn\", underline = true }  # warn role, underlined\n" +
+		"  action.remove = { fg = \"white\", bg = \"red\" }       # white on red\n" +
+		"  license       = { italic = true }                  # italic, no color\n" +
+		"  description   = { dim = true }                     # dim\n" +
+		"  zebra         = {}                                 # no shaded rows\n" +
+		"  icon.origin.community = { fg = \"bad\" }  # 👥 red, in nerd and unicode\n" +
+		"header is the headers' style, key info's field names', zebra the shaded rows', and " +
+		"icon.KEY an icon's, apart from its cell, as style.icons names them. A field set here keeps " +
+		"its style over its heatmap: size above has no heatmap."},
 }
 
 // IsTable reports a table of entries, whose keys are free: Table or Styles.

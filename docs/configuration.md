@@ -87,7 +87,7 @@ find = ["name", "version", "installed", "origin", "size", "rank", "worth", "desc
 enabled = true
 
 [style]
-color = "auto"                   # truecolor, 256, 16, or off
+color = "auto"                   # truecolor, 256, 16, mono, or off
 theme = "auto"                   # dark, light, or a theme's name
 dark  = "dark"                   # what auto picks on a dark background
 light = "light"                  # and on a light one
@@ -106,7 +106,7 @@ installed  = "INS"
 name         = { fg = "magenta", bold = true }
 action.drift = { fg = "yellow", bold = true }
 header       = { fg = "blue", bold = true }   # the headers
-zebra        = { bg = "color236" }            # the shaded rows; "" for none
+zebra        = { bg = "bright-black" }        # the shaded rows; {} for none
 ```
 
 Every setting at its default, as `upkg config defaults` prints it, is
@@ -156,11 +156,13 @@ Every setting at its default, as `upkg config defaults` prints it, is
 | `style.icons.alone`  |                           | list    | action, installed, explicit, outdated, origin, rank, worth | Columns whose cells show their value's icon without the word; `off` for none                                |
 | `style.icons.KEY`    |                           | string  | the set's                                                  | A single icon, by `field.value` or field; `""` for none; `header.FIELD` a header's                          |
 | `style.labels.FIELD` |                           | string  | `REPO`, `INS`                                              | A header's label                                                                                            |
+| `style.roles.ROLE`   |                           | table   | the theme's                                                | A role's style, over the theme's, for every field of it                                                     |
 | `style.fields.FIELD` |                           | table   | see [output](output.md)                                    | A field's style, or `FIELD.VALUE`'s: a table such as `{ fg = \"#c678dd\", bold = true }`                    |
 
 In the environment, a list is separated by commas or spaces, and a boolean is
 `on`, `true`, `yes`, or `1`, or `off`, `false`, `no`, or `0`. Tables are set in
-the files only. `NO_COLOR`, set and not empty, turns colors off.
+the files only. `NO_COLOR`, set and not empty, turns colors off, and keeps bold,
+dim, italic, and underline, as no-color.org asks.
 
 ## ⚠️ Problems
 
@@ -233,66 +235,99 @@ set's beside them.
 
 ```toml
 # ==== General =================================================================
-# How upkg prints, and where it keeps its index. system, host, lists, and
-# repology.repo are this machine's, set in the environment only, never in a
-# file.
+# How upkg prints, and where it keeps its index.
+#
+# output is human tables on a terminal and tab-separated text when piped, by
+# default; json is for scripts. table and footer shape human tables, and links
+# makes names, versions, and origins open their pages where the terminal shows
+# hyperlinks.
+#
+# system, host, lists, and repology.repo are this machine's, found on it: set
+# them in the environment only, never in a file your machines share, as
+# UPKG_HOST=laptop upkg apply -n.
 
-aur_helper   = ""                 # yay or paru; else the first installed
+aur_helper   = ""  # yay or paru; else the first installed
 cache        = "/var/cache/upkg"  # holds the package index
-output       = "auto"             # human, text, json, or auto
-table        = "box"              # box or plain
-footer       = 4                  # the header again under tables of more rows
-links        = "auto"             # terminal hyperlinks: auto or off
-search_order = "last"             # best matches first, or last by the prompt
+output       = "auto"  # human, text, json, or auto
+table        = "box"  # box or plain
+footer       = 4  # the header again under tables of more rows
+links        = "auto"  # terminal hyperlinks: auto or off
+search_order = "last"  # best matches first, or last by the prompt
 
 # ==== Columns =================================================================
-# The columns of ls's and find's human tables, left to right; -c changes them
-# for a run.
+# The columns of human tables, left to right; text and json keep every field. A
+# column may be any field the command has: name, version, repository, origin,
+# installed (find), explicit (ls), size, rank, worth, description, outdated, and
+# the popularity fields, arch_installs, debian_installs, aur_votes, and
+# aur_popularity.
+#
+# -c picks them for one run, as upkg ls -c name,size. info's list orders its
+# fields under the name, which titles each package.
 [columns]
 ls   = ["name", "version", "origin", "size", "rank", "worth", "description"]
 find = ["name", "version", "installed", "origin", "size", "rank", "worth", "description"]
-# after the name, which titles each:
-info = ["description", "url", "source", "size", "origin", "repository", "version", "outdated", "depends", "license", "rank", "worth", "arch_installs", "debian_installs", "aur_popularity", "aur_votes"]
+info = ["description", "url", "source", "size", "origin", "repository", "version", "outdated", "depends", "license", "rank", "worth", "arch_installs", "debian_installs", "aur_popularity", "aur_votes"]  # after the name, which titles each
 
 # ==== Repology ================================================================
 # Repology knows each project's package names on every system. upkg asks it only
 # for names neither packages.map nor this system knows, a request a second, and
 # keeps the answers a week.
+#
+# enabled = false keeps upkg offline: a name then resolves only where
+# packages.map has it, or this system has a package of that name; apply lists
+# the others as problems.
 [repology]
 enabled = true  # ask Repology names no one here knows
 
 # ==== Style ===================================================================
-# How human output looks; text and json have no style. Colors are never more
-# than the terminal shows. A theme names them, picked by the terminal's
-# background for auto. The heatmap colors size, rank, and popularity by their
-# place among the table's values, from the theme's heat-low to heat-high: big
-# sizes hot, high rank and popularity cool.
+# How human output looks; text and json have no style.
+#
+# color is how many colors to use, never more than the terminal shows: auto
+# finds it from TERM and COLORTERM; mono keeps bold, dim, italic, and underline
+# without colors, as NO_COLOR does; off writes no styles. A color the terminal
+# cannot show becomes the nearest it can.
+#
+# theme names the colors: auto picks dark or light by the terminal's background,
+# which upkg asks the terminal. upkg config theme dark prints a theme to start
+# your own from, in ~/.config/upkg/themes/.
+#
+# heatmap colors size, rank, worth, and popularity by their place among the
+# table's values, from the theme's heat-low to heat-high: big sizes hot, and
+# high rank, worth, and popularity cool.
 [style]
-color   = "auto"   # auto, truecolor, 256, 16, or off
-theme   = "auto"   # auto, or a theme's name
-dark    = "dark"   # auto's on a dark background
+color   = "auto"  # auto, truecolor, 256, 16, mono, or off
+theme   = "auto"  # auto, or a theme's name
+dark    = "dark"  # auto's on a dark background
 light   = "light"  # and on a light one
-# colored by their place; off for none:
-heatmap = ["size", "rank", "worth", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"]
+heatmap = ["size", "rank", "worth", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"]  # colored by their place; off for none
 
 # ==== Icons ===================================================================
-# Icons go beside the words, never instead. show is whether: auto shows them
-# where the terminal can, with UTF-8 and not on the Linux console, else the
-# words alone. set is which: emoji, the default, unicode, nerd, or auto: nerd on
-# terminals with Nerd Font symbols, else unicode. nerd is how your font draws
-# Nerd Font icons, which upkg cannot tell: wide, over the next column, so upkg
-# puts a space after each, or narrow, within one, as Symbols Nerd Font Mono
-# does. Single icons change the set's, by field.value or field; "" drops one;
-# header.FIELD is a column's header's, beside its label. alone lists columns
-# whose cells, and header, show the icon without the word: ✅ for installed,
-# 🗼 for Arch's repositories; off for none.
+# Icons go beside the words.
+#
+# show is whether: auto shows them where the terminal can, with UTF-8 and not on
+# the Linux console, else the words alone; off, never.
+#
+# set is which: emoji, the default; unicode, symbols every font has; nerd, Nerd
+# Font glyphs, the systems' logos among them; or auto, nerd on terminals with
+# Nerd Font symbols, else unicode.
+#
+# nerd is how your font draws Nerd Font icons, which upkg cannot tell: wide,
+# over the next column, so upkg puts a space after each; or narrow, within one,
+# as Symbols Nerd Font Mono does.
+#
+# alone lists the columns whose cells, and header, show the icon without the
+# word: ✅ for installed, 🗼 for the system's own packages. info keeps the
+# words; info = true puts header icons beside its field names.
+#
+# Single icons change the set's, by field.value or field, and "" drops one, as
+# action.install = "🚀"; header.FIELD is a column's header icon. The notes
+# beside them give every set's icon.
 [style.icons]
-show  = "auto"   # auto (where the terminal can) or off
+show  = "auto"  # auto (where the terminal can) or off
 set   = "emoji"  # emoji, unicode, nerd, or auto
-nerd  = "wide"   # wide (a space after each Nerd Font icon) or narrow (Mono fonts)
-info  = false    # header icons beside info's field names
-# columns whose icons stand for their words; off for none:
-alone = ["action", "installed", "explicit", "outdated", "origin", "rank", "worth"]
+nerd  = "wide"  # wide (a space after each icon) or narrow (Mono fonts)
+info  = false  # header icons beside info's field names
+alone = ["action", "installed", "explicit", "outdated", "origin", "rank", "worth"]  # columns whose icons stand for their words; off for none
 
 action.install         = "📥"  # emoji 📥  nerd   unicode +
 action.install-dep     = "📎"  # emoji 📎  nerd   unicode +
@@ -343,17 +378,67 @@ header.origin          = "🧭"  # emoji 🧭  nerd 
 header.worth           = "💎"  # emoji 💎  nerd 
 
 # ==== Labels ==================================================================
-# The headers' labels, by field, over the built-in ones.
+# The headers' labels, by field, over the built-in ones, as repository =
+# "REPOSITORY". A column whose header is its icon shows its label where icons
+# are off.
 [style.labels]
 repository = "REPO"
 installed  = "INS"
 
+# ==== Roles ===================================================================
+# The theme's roles, over its own: the styles the fields take, so that one line
+# restyles every field of a role, as warn = { fg = "#ff8800", bold = true } does
+# drift and flags. A role is a table, as a field's style is, and may name the
+# theme's palette and its other roles. The values below are the dark theme's;
+# upkg config theme prints the one in use. A theme of your own, in
+# ~/.config/upkg/themes/, changes them for every machine that picks it; this
+# table, for those that read this file.
+[style.roles]
+accent    = { fg = "magenta" }
+value     = { fg = "cyan" }
+info      = { fg = "blue" }
+note      = { fg = "yellow" }
+good      = { fg = "green" }
+warn      = { fg = "yellow" }
+bad       = { fg = "red" }
+muted     = { dim = true }
+link      = { fg = "blue", underline = true }
+header    = { fg = "blue", bold = true }
+key       = { fg = "blue", bold = true }
+zebra     = { bg = "bright-black" }
+heat-low  = { fg = "green" }
+heat-high = { fg = "red" }
+
 # ==== Field styles ============================================================
 # Styles, by field, or field.value, over the theme's: a table of fg and bg, and
-# bold, dim, italic, and underline, such as { fg = "warn", bold = true }. Colors
-# are names, such as red, color208 of the 256, #c678dd, or the theme's roles and
-# palette. header is the headers' style, key info's field names', zebra the
-# shaded rows', and icon.KEY an icon's, as style.icons names them; {} for none.
+# bold, dim, italic, and underline; {} for none, the terminal's own color.
+#
+# A color is one of the terminal's 16, black, red, green, yellow, blue, magenta,
+# cyan, and white, each with a bright- one, and gray; color16 to color255 of the
+# 256-color palette; #rrggbb or #rgb; or a name the theme gives.
+#
+# The theme's roles are accent (names, totals), value (versions, sizes), info
+# (repositories, origins), note (licenses, votes), good (installs, ranks, what
+# apply adds), warn (drift, flags), bad (removals, failures), muted
+# (dependencies), link (urls), header, key (info's field names), zebra (the
+# shaded rows), and heat-low and heat-high (the heatmaps' ends). A role is a
+# whole style, so { fg = "warn" } is the theme's warn, bold or not as the theme
+# has it. The defaults are in roles, so a theme changes them all. A theme of
+# your own may name colors in a palette too, such as frost; upkg config theme
+# prints the theme in use. For example:
+#  name          = { fg = "#c678dd", bold = true }    # 24-bit, bold
+#  version       = { fg = "bright-cyan" }             # one of the 16
+#  size          = { fg = "color208" }                # 256-color palette
+#  action.drift  = { fg = "warn", underline = true }  # warn role, underlined
+#  action.remove = { fg = "white", bg = "red" }       # white on red
+#  license       = { italic = true }                  # italic, no color
+#  description   = { dim = true }                     # dim
+#  zebra         = {}                                 # no shaded rows
+#  icon.origin.community = { fg = "bad" }  # 👥 red, in nerd and unicode
+#
+# header is the headers' style, key info's field names', zebra the shaded rows',
+# and icon.KEY an icon's, apart from its cell, as style.icons names them. A
+# field set here keeps its style over its heatmap: size above has no heatmap.
 [style.fields]
 zebra                 = { bg = "zebra" }
 key                   = { fg = "key" }

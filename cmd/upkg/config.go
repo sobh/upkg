@@ -16,6 +16,7 @@ import (
 	"github.com/sobh/upkg/internal/repology"
 	"github.com/sobh/upkg/internal/system"
 	"github.com/sobh/upkg/internal/term"
+	"github.com/sobh/upkg/internal/theme"
 	"github.com/sobh/upkg/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -255,24 +256,43 @@ func (a *app) writeConfig(args []string, current bool) int {
 	if len(args) > 0 {
 		return a.usage("%s takes no arguments.", a.name())
 	}
-	text := a.configTOML(current)
+	mode := defaultsMode
+	if current {
+		mode = currentMode
+	}
+	text := a.configTOML(mode)
 	if _, err := a.ui.Out.Write([]byte(text)); err != nil {
 		return a.done(err)
 	}
 	return a.badSetting
 }
 
+// configMode is what configTOML writes: the defaults, commented out, as
+// config defaults does; the settings as they are, the rest commented out, as
+// config current does; or the defaults set, as the docs show them.
+type configMode int
+
+const (
+	defaultsMode configMode = iota
+	currentMode
+	setMode
+)
+
 // configTOML returns config defaults' or config current's text: a section
 // per table, under a rule and what it holds, its settings beside a brief
 // note, or, set, where from.
-func (a *app) configTOML(current bool) string {
+func (a *app) configTOML(mode configMode) string {
+	current := mode == currentMode
 	var b strings.Builder
-	if current {
+	switch mode {
+	case currentMode:
 		b.WriteString("# upkg's settings as they are now: what is set, and where from, and the rest\n" +
 			"# at its defaults, commented out. See upkg-config(5).\n")
-	} else {
+	case defaultsMode:
 		b.WriteString("# upkg's settings at their defaults: uncomment a line to change it.\n" +
 			"# See upkg-config(5).\n")
+	default:
+		b.WriteString("# upkg's settings at their defaults. See upkg-config(5).\n")
 	}
 	var set []string
 	for _, k := range config.Keys {
@@ -318,7 +338,7 @@ func (a *app) configTOML(current bool) string {
 				if k.Name == "style.icons" {
 					note = iconNote(entry[0])
 				}
-				lines = append(lines, a.configLine(k.Name+"."+entry[0], entry[0], kind, entry[1], note, current))
+				lines = append(lines, a.configLine(k.Name+"."+entry[0], entry[0], kind, entry[1], note, mode))
 			}
 			b.WriteString(alignLines(lines))
 			lines = nil
@@ -331,7 +351,7 @@ func (a *app) configTOML(current bool) string {
 		if table != section {
 			begin(table)
 		}
-		lines = append(lines, a.configLine(k.Name, name, k.Kind, a.settingDefault(k.Name), k.Doc, current))
+		lines = append(lines, a.configLine(k.Name, name, k.Kind, a.settingDefault(k.Name), k.Doc, mode))
 	}
 	return b.String() + alignLines(lines)
 }
@@ -399,18 +419,30 @@ func alignLines(lines []tomlLine) string {
 	return b.String()
 }
 
-// comment returns text as TOML comment lines, wrapped at 80 columns.
+// comment returns text as TOML comment lines, wrapped at 80 columns; a
+// line break starts a paragraph, after an empty comment line; a line
+// indented by two spaces is an example, kept as it is, under the one before.
 func comment(text string) string {
 	var b strings.Builder
-	line := "#"
-	for _, word := range strings.Fields(text) {
-		if len(line)+1+len(word) > 80 {
-			b.WriteString(line + "\n")
-			line = "#"
+	for i, paragraph := range strings.Split(text, "\n") {
+		if strings.HasPrefix(paragraph, "  ") {
+			b.WriteString("#" + paragraph + "\n")
+			continue
 		}
-		line += " " + word
+		if i > 0 {
+			b.WriteString("#\n")
+		}
+		line := "#"
+		for _, word := range strings.Fields(paragraph) {
+			if len(line)+1+len(word) > 80 && line != "#" {
+				b.WriteString(line + "\n")
+				line = "#"
+			}
+			line += " " + word
+		}
+		b.WriteString(line + "\n")
 	}
-	return b.String() + line + "\n"
+	return b.String()
 }
 
 // tableEntries returns a table's entries to write: the built-in ones, then
@@ -420,6 +452,14 @@ func (a *app) tableEntries(table string) [][2]string {
 	switch table {
 	case "style.labels":
 		entries = ui.DefaultLabels()
+	case "style.roles":
+		// The dark theme's, as an example: the one in use depends on the
+		// terminal's background.
+		if t, _ := theme.Load("dark", nil); t != nil {
+			for _, role := range theme.Roles {
+				entries = append(entries, [2]string{role, t.Specs[role].Encode()})
+			}
+		}
 	case "style.fields":
 		for _, d := range ui.DefaultStyles() {
 			entries = append(entries, [2]string{d.Key, d.Spec.Encode()})
@@ -450,8 +490,8 @@ func (a *app) tableEntries(table string) [][2]string {
 // configLine returns a setting's line: with current and the setting set,
 // its value, noting where from; else its default, commented out, noting
 // what it is.
-func (a *app) configLine(full, key string, kind config.Kind, fallback, note string, current bool) tomlLine {
-	if current {
+func (a *app) configLine(full, key string, kind config.Kind, fallback, note string, mode configMode) tomlLine {
+	if mode == currentMode {
 		if value, ok := a.settings.Lookup(full); ok && value != "" {
 			source := a.sources[full]
 			if home := a.env["HOME"]; home != "" && strings.HasPrefix(source, home+"/") {
@@ -460,7 +500,7 @@ func (a *app) configLine(full, key string, kind config.Kind, fallback, note stri
 			return tomlLine{key: key, value: tomlValue(kind, value), note: source}
 		}
 	}
-	return tomlLine{commented: true, key: key, value: tomlValue(kind, fallback), note: note}
+	return tomlLine{commented: mode != setMode, key: key, value: tomlValue(kind, fallback), note: note}
 }
 
 // tomlValue writes a setting's value as TOML: a number or a boolean as it
@@ -536,7 +576,7 @@ func (a *app) editConfig(args []string) int {
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			return a.done(err)
 		}
-		if err := os.WriteFile(file, []byte(a.configTOML(false)), 0o644); err != nil {
+		if err := os.WriteFile(file, []byte(a.configTOML(defaultsMode)), 0o644); err != nil {
 			return a.done(err)
 		}
 		a.ui.Info("Made %s from the defaults.", file)

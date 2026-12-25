@@ -43,10 +43,12 @@ func Detect(env map[string]string) Facts {
 	}
 	term := f.Term
 	switch {
-	case env["NO_COLOR"] != "":
-		f.Depth, f.Max, f.Why = color.None, color.None, "NO_COLOR is set"
 	case term == "" || term == "dumb":
 		f.Depth, f.Max, f.Why = color.None, color.None, "TERM is "+quoted(term)
+	case env["NO_COLOR"] != "":
+		// No colors, as no-color.org asks, but bold, dim, italic, and
+		// underline, which it leaves alone.
+		f.Depth, f.Max, f.Why = color.Mono, color.Mono, "NO_COLOR is set"
 	case term == "linux" || strings.HasPrefix(term, "vt"):
 		f.Depth, f.Max, f.Why = color.Basic, color.Basic, "TERM is "+term
 	case f.ColorTerm == "truecolor" || f.ColorTerm == "24bit":

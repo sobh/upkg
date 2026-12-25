@@ -139,9 +139,9 @@ plain table; `key` `info`'s field names'; `zebra` shades every other row, and
 ### 🌗 Themes
 
 A theme is a TOML file: a `[palette]` of named colors, and `[roles]`, the styles
-the fields take. upkg has two, `dark`, the terminal's own colors with a gray
-zebra, which `upkg` has always looked like, and `light`, darker colors from the
-256-color palette where the terminal's fade on white, with a light gray zebra.
+the fields take. upkg has two, `dark` and `light`, both of the terminal's own 16
+colors, so that they follow its palette: `dark` shades every other row
+`bright-black`, `light` `white`.
 
 ```toml
 # ~/.config/upkg/themes/nord.toml
@@ -187,6 +187,11 @@ zebra  = { bg = "polar" }
   else dark. `upkg config terminal` says which, and why.
 - A problem in a theme, such as a color that is not one, is a warning; that role
   keeps its base's style.
+- `[style.roles]` in [config.toml](configuration.md#-configtoml) changes roles
+  over the theme's, without a theme file:
+  `warn = { fg = "#ff8800", bold = true }` restyles drift and flags at once. A
+  role there may name the theme's palette and its other roles;
+  `upkg config defaults` lists every role.
 
 ### 🔣 Icons
 
@@ -322,18 +327,19 @@ one that shows 256, and as the nearest of the 16 on one that shows 16, by how
 alike they look (in OKLab). The 16 named colors stay the terminal's own
 everywhere, so they follow its theme.
 
-| The terminal                                                                                  | Shows     |
-| --------------------------------------------------------------------------------------------- | --------- |
-| `COLORTERM=truecolor` or `24bit`; `TERM` foot, kitty, Ghostty, WezTerm, Alacritty, `*-direct` | 24-bit    |
-| `TERM=*-256color`, or another `TERM`                                                          | 256       |
-| `TERM=linux` (the console), `vt*`                                                             | 16        |
-| `TERM=dumb` or unset, `NO_COLOR` set                                                          | No colors |
+| The terminal                                                                                  | Shows                                           |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `COLORTERM=truecolor` or `24bit`; `TERM` foot, kitty, Ghostty, WezTerm, Alacritty, `*-direct` | 24-bit                                          |
+| `TERM=*-256color`, or another `TERM`                                                          | 256                                             |
+| `TERM=linux` (the console), `vt*`                                                             | 16                                              |
+| `NO_COLOR` set                                                                                | Bold, dim, italic, and underline, but no colors |
+| `TERM=dumb` or unset                                                                          | Nothing: no styles at all                       |
 
-`style.color` (`UPKG_COLOR`) asks for `truecolor`, `256`, `16`, or `off`, by
-default `auto`, what upkg finds. It caps only where the terminal is known to
-show less: `truecolor` on the Linux console is still 16. `upkg config terminal`
-prints what upkg finds and uses. Piped, and in text and json, there are no
-colors, nor icons.
+`style.color` (`UPKG_COLOR`) asks for `truecolor`, `256`, `16`, `mono`
+(attributes, no colors), or `off` (no styles), by default `auto`, what upkg
+finds. It caps only where the terminal is known to show less: `truecolor` on the
+Linux console is still 16. `upkg config terminal` prints what upkg finds and
+uses. Piped, and in text and json, there are no colors, nor icons.
 
 Headers name `repository` `REPO` and `installed` `INS`; `[style.labels]` changes
 or adds labels, such as `repository = "REPOSITORY"`. `table = "plain"` drops the

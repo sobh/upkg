@@ -20,7 +20,8 @@ func TestDetect(t *testing.T) {
 		{map[string]string{"TERM": "linux"}, color.Basic, color.Basic, "linux console"},
 		{map[string]string{"TERM": "dumb"}, color.None, color.None, ""},
 		{map[string]string{}, color.None, color.None, ""},
-		{map[string]string{"TERM": "foot", "NO_COLOR": "1"}, color.None, color.None, "foot"},
+		{map[string]string{"TERM": "foot", "NO_COLOR": "1"}, color.Mono, color.Mono, "foot"},
+		{map[string]string{"TERM": "dumb", "NO_COLOR": "1"}, color.None, color.None, ""},
 	} {
 		f := Detect(c.env)
 		if f.Depth != c.depth || f.Max != c.max || f.Program != c.program {

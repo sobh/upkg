@@ -24,17 +24,18 @@ import (
 type Depth int
 
 const (
-	None Depth = iota
+	None Depth = iota // no styles at all
+	Mono              // attributes, bold and the rest, but no colors
 	Basic
 	Palette
 	TrueColor
 )
 
 // Depths are the depths by name, as style.color takes them.
-var Depths = map[string]Depth{"off": None, "16": Basic, "256": Palette, "truecolor": TrueColor}
+var Depths = map[string]Depth{"off": None, "mono": Mono, "16": Basic, "256": Palette, "truecolor": TrueColor}
 
 func (d Depth) String() string {
-	return [...]string{"off", "16", "256", "truecolor"}[d]
+	return [...]string{"off", "mono", "16", "256", "truecolor"}[d]
 }
 
 // kind is how a color is given.
@@ -273,8 +274,11 @@ func (s Style) SGR(depth Depth) string {
 }
 
 // sgr returns a color's code for a depth, turning it into the nearest the
-// depth has.
+// depth has; none below 16 colors.
 func (c Color) sgr(depth Depth, background bool) string {
+	if depth < Basic {
+		return ""
+	}
 	c = c.at(depth)
 	switch c.kind {
 	case named:
@@ -385,7 +389,7 @@ func (c Color) rgb() (uint8, uint8, uint8, bool) {
 func Ramp(low, high Style, n int, depth Depth) []string {
 	lr, lg, lb, lowSet := low.Foreground.rgb()
 	hr, hg, hb, highSet := high.Foreground.rgb()
-	if depth == None || !lowSet || !highSet || n < 2 {
+	if depth < Basic || !lowSet || !highSet || n < 2 {
 		return nil
 	}
 	l1, a1, b1 := oklab(lr, lg, lb)

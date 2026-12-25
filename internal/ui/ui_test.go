@@ -78,7 +78,7 @@ func TestStyle(t *testing.T) {
 		t.Error("zebra is a field's color")
 	}
 	u, _ = Setup("", config.Settings{"style.fields.header": color.Spec{Foreground: "magenta", Bold: true}.Encode(), "table": "plain"}, []string{"TERM=xterm-256color"}, terminal(true, true, 80))
-	if u.Style.Head != "1;35" || u.Style.Zebra != "48;5;236" {
+	if u.Style.Head != "1;35" || u.Style.Zebra != "100" {
 		t.Errorf("header %q, zebra %q", u.Style.Head, u.Style.Zebra)
 	}
 }
@@ -93,8 +93,8 @@ func TestDepth(t *testing.T) {
 		setting, term string
 		name, zebra   string
 	}{
-		{"", "foot", "1;38;2;255;0;0", "48;5;236"},
-		{"256", "foot", "1;38;5;196", "48;5;236"},
+		{"", "foot", "1;38;2;255;0;0", "100"},
+		{"256", "foot", "1;38;5;196", "100"},
 		{"truecolor", "linux", "1;91", "100"}, // the console caps it
 		{"16", "xterm-256color", "1;91", "100"},
 	} {
@@ -134,10 +134,21 @@ func TestAuto(t *testing.T) {
 	}
 }
 
+// NO_COLOR keeps attributes, which no-color.org leaves alone, and drops
+// colors: bold names, dim dependencies, no shading, no red versions; the
+// console has no links. Piped, there is no style at all.
 func TestNoColorAndConsole(t *testing.T) {
 	u, _ := Setup("", config.Settings{}, []string{"TERM=linux", "NO_COLOR=1"}, terminal(true, true, 80))
-	if u.Style.Colors != nil || u.Style.Links {
-		t.Errorf("style = %+v", u.Style)
+	st := u.Style
+	if !st.Mono || st.Colors["name"] != "1" || st.Colors["depends"] != "2" || st.Colors["version"] != "" ||
+		st.Zebra != "" || st.Head != "1" || st.Links {
+		t.Errorf("style = %+v", st)
+	}
+	if dim, command, _ := u.DryRunStyle(); dim != "\x1b[2m" || command != "" {
+		t.Errorf("dry run: %q, %q", dim, command)
+	}
+	if u.info != "\x1b[1m" {
+		t.Errorf("messages: %q", u.info)
 	}
 	u, _ = Setup("", config.Settings{}, []string{"TERM=xterm"}, terminal(false, false, 0))
 	if u.Style.Colors != nil || u.Style.Links || u.Style.Width != 0 {
@@ -294,5 +305,27 @@ func TestKeyStyle(t *testing.T) {
 	}
 	if u, _ := Setup("", config.Settings{}, env, terminal(true, true, 80)); u.Style.Key != "1;34" {
 		t.Errorf("default key %q", u.Style.Key)
+	}
+}
+
+// [style.roles] restyles a role over the theme's, and every field of it; a
+// role may name the theme's other roles, as its background their color; a
+// bad one is a warning, and the theme's stays.
+func TestRoles(t *testing.T) {
+	env := []string{"TERM=xterm-256color", "COLORFGBG=15;0"}
+	s := config.Settings{
+		"style.roles.warn":   color.Spec{Foreground: "#ff8800", Bold: true}.Encode(),
+		"style.roles.zebra":  color.Spec{Background: "bad", Underline: true}.Encode(),
+		"style.roles.accent": color.Spec{Foreground: "purple"}.Encode(),
+	}
+	u, _ := Setup("", s, env, terminal(true, true, 80))
+	if u.Style.Colors["action.drift"] != "1;38;5;208" || u.Style.Colors["outdated"] != "1;38;5;208" {
+		t.Errorf("warn's fields: drift %q, outdated %q", u.Style.Colors["action.drift"], u.Style.Colors["outdated"])
+	}
+	if u.Style.Zebra != "4;41" {
+		t.Errorf("zebra %q", u.Style.Zebra)
+	}
+	if u.Style.Colors["name"] != "1;35" || len(u.Warnings) != 1 || !strings.Contains(u.Warnings[0], "style.roles.accent") {
+		t.Errorf("a bad role: name %q, warnings %v", u.Style.Colors["name"], u.Warnings)
 	}
 }

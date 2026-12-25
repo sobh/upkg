@@ -1,5 +1,5 @@
-# upkg's dark theme, for a dark background: the terminal's own colors, so
-# that they follow its palette, and a gray to shade every other row.
+# upkg's dark theme, for a dark background: the terminal's own 16 colors,
+# so that they follow its palette, its bright black shading every other row.
 #
 # A theme is a TOML file in ~/.config/upkg/themes/ or /etc/upkg/themes/,
 # named NAME.toml, picked by style.theme = "NAME". It may extend another,
@@ -9,13 +9,14 @@
 background = "dark"            # what style.theme = "auto" picks it for
 # extends  = "dark"
 
-# Named colors, for the roles: #rrggbb, color16 to color255, or one of the 16
-# (black, red, green, yellow, blue, magenta, cyan, white, and bright-…).
-[palette]
-shade = "color236"
+# Named colors, for the roles, as a theme of your own may have them: one of
+# the 16 (black, red, green, yellow, blue, magenta, cyan, white, each with a
+# bright- one, and gray), color16 to color255, or #rrggbb.
+# [palette]
+# frost = "#88c0d0"
 
 # Styles by role, which the fields take: a table of fg, bg, bold, dim,
-# italic, and underline, or its words. A role may name the palette's colors.
+# italic, and underline. A role may name the palette's colors.
 [roles]
 accent    = { fg = "magenta" }                 # names, totals
 value     = { fg = "cyan" }                    # versions, sizes, paths
@@ -28,6 +29,6 @@ muted     = { dim = true }                     # dependencies, what stays
 link      = { fg = "blue", underline = true }  # urls
 header    = { fg = "blue", bold = true }       # the headers
 key       = { fg = "blue", bold = true }       # info's field names
-zebra     = { bg = "shade" }                   # every other row
+zebra     = { bg = "bright-black" }            # every other row
 heat-low  = { fg = "green" }                   # heatmaps' low end
 heat-high = { fg = "red" }                     # and high end

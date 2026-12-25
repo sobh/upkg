@@ -11,20 +11,18 @@ import (
 	"github.com/sobh/upkg/internal/config"
 )
 
-// config defaults is a config.toml that, uncommented, sets every setting a
-// file may hold to its default, with no problems; and fits 80 columns.
+// config defaults is a config.toml whose settings, set, are every setting a
+// file may hold at its default, with no problems; and fits 80 columns.
 func TestConfigDefaults(t *testing.T) {
 	a := &app{settings: config.Settings{}, sources: config.Sources{}, env: map[string]string{"HOME": "/home/me"},
 		system: "debian"}
-	text := a.configTOML(false)
-	for _, line := range strings.Split(text, "\n") {
+	for _, line := range strings.Split(a.configTOML(defaultsMode), "\n") {
 		if len(line) > 80 && strings.HasPrefix(line, "# ") && !strings.Contains(line, " = ") {
 			t.Errorf("a comment over 80 columns: %s", line)
 		}
 	}
-	setting := regexp.MustCompile(`(?m)^# ([A-Za-z][\w.-]* *= )`)
 	file := filepath.Join(t.TempDir(), "config.toml")
-	os.WriteFile(file, []byte(setting.ReplaceAllString(text, "$1")), 0o644)
+	os.WriteFile(file, []byte(a.configTOML(setMode)), 0o644)
 	settings, _, problems := config.Load(nil, file)
 	if len(problems) != 0 {
 		t.Fatalf("problems: %v", problems)
@@ -45,8 +43,7 @@ func TestConfigDefaults(t *testing.T) {
 }
 
 // The docs' full config.toml is config defaults' text with its settings
-// uncommented, to read, without the header that says to; -update rewrites
-// it.
+// set, to read, without its header; -update rewrites it.
 func TestConfigDocs(t *testing.T) {
 	const doc = "../../docs/configuration.md"
 	a := &app{settings: config.Settings{}, sources: config.Sources{}, env: map[string]string{"HOME": "/home/me"},
@@ -60,9 +57,8 @@ func TestConfigDocs(t *testing.T) {
 	if m == nil {
 		t.Fatalf("%s: no config defaults block", doc)
 	}
-	text := a.configTOML(false)
-	text = text[strings.Index(text, "# ===="):]
-	want := regexp.MustCompile(`(?m)^# ([A-Za-z][\w.-]* *= )`).ReplaceAllString(text, "$1")
+	text := a.configTOML(setMode)
+	want := text[strings.Index(text, "# ===="):]
 	if string(m[2]) == want {
 		return
 	}

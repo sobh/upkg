@@ -536,3 +536,13 @@ func TestUpToDateIcon(t *testing.T) {
 		t.Errorf("an unchecked version marked:\n%s", b.String())
 	}
 }
+
+// Without colors, an out-of-date version is not red.
+func TestMonoVersion(t *testing.T) {
+	table := Table{Fields: []string{"name", "version", "_outdated"}, Rows: [][]string{{"a", "1.0", "update"}}}
+	var b strings.Builder
+	Human(&b, table, Style{Colors: map[string]string{"name": "1"}, Mono: true})
+	if strings.Contains(b.String(), "\x1b[31m") {
+		t.Errorf("red in:\n%q", b.String())
+	}
+}

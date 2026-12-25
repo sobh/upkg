@@ -19,6 +19,7 @@ type Style struct {
 	Head    string            // the header's SGR code
 	Key     string            // the details' field names' SGR code
 	Zebra   string            // every other row's SGR code, or ""
+	Mono    bool              // attributes but no colors, for NO_COLOR: no red versions
 	Footer  int               // the header is repeated at the bottom over this many rows
 	Labels  map[string]string // header labels by field
 	Links   bool              // OSC 8 hyperlinks
@@ -111,7 +112,7 @@ func (s Style) decorate(t Table, row []string, i int, field, text, heat string) 
 	value := cell(row, i)
 	text = s.withIcon(t, row, i, text, func(text string) string {
 		switch {
-		case field == "version" && t.Get(row, "_outdated") != "" && s.Colors != nil:
+		case field == "version" && t.Get(row, "_outdated") != "" && s.Colors != nil && !s.Mono:
 			return esc + "[" + red + "m" + text + esc + "[39m"
 		case heat != "":
 			return s.sgr(heat, text)
@@ -600,7 +601,7 @@ func Details(w io.Writer, t Table, s Style) error {
 		value := func(i int, text string) string {
 			field := t.Fields[i]
 			text = s.withIcon(t, row, i, text, func(text string) string {
-				if (field == "version" || field == "outdated") && t.Get(row, "_outdated") != "" && s.Colors != nil {
+				if (field == "version" || field == "outdated") && t.Get(row, "_outdated") != "" && s.Colors != nil && !s.Mono {
 					return esc + "[" + red + "m" + text + esc + "[39m"
 				}
 				return s.paint(field, cell(row, i), text)

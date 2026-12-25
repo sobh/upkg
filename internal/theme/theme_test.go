@@ -38,7 +38,7 @@ func TestBuiltin(t *testing.T) {
 	if got := sgr(t, dark, color.Spec{Foreground: "accent", Bold: true}); got != "1;35" {
 		t.Errorf("dark bold accent: %q", got)
 	}
-	if got := sgr(t, dark, color.Spec{Background: "zebra"}); got != "48;5;236" {
+	if got := sgr(t, dark, color.Spec{Background: "zebra"}); got != "100" {
 		t.Errorf("dark zebra: %q", got)
 	}
 }
@@ -72,7 +72,7 @@ accent = { fg = "frost" }
 		{Foreground: "warn"}:   "1;35",               // the base's accent, not its own
 		{Foreground: "bad"}:    "31",                 // the base's, for its bad one
 		{Foreground: "muted"}:  "2",                  // the base's, for its words
-		{Background: "zebra"}:  "48;5;236",           // the base's
+		{Background: "zebra"}:  "100",                // the base's
 	} {
 		if got := sgr(t, nord, spec); got != want {
 			t.Errorf("nord %+v: %q, want %q", spec, got, want)

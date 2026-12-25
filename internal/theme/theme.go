@@ -37,7 +37,8 @@ type Theme struct {
 	Text       string // its file's text
 	Background string // dark or light
 	Names      color.Names
-	Icons      map[string]string // over the icon set's, by field.value or field
+	Specs      map[string]color.Spec // its roles as written, its base's too
+	Icons      map[string]string     // over the icon set's, by field.value or field
 }
 
 // file is a theme file's keys.
@@ -113,6 +114,7 @@ func load(name string, dirs []string, depth int) (*Theme, []error) {
 	}
 	t.Names = color.Names{Colors: map[string]color.Color{}, Styles: map[string]color.Style{}}
 	t.Icons = map[string]string{}
+	t.Specs = map[string]color.Spec{}
 	t.Background = f.Background
 	if base != "" {
 		parent, errs := load(base, dirs, depth+1)
@@ -121,6 +123,7 @@ func load(name string, dirs []string, depth int) (*Theme, []error) {
 			maps.Copy(t.Names.Colors, parent.Names.Colors)
 			maps.Copy(t.Names.Styles, parent.Names.Styles)
 			maps.Copy(t.Icons, parent.Icons)
+			maps.Copy(t.Specs, parent.Specs)
 			if t.Background == "" {
 				t.Background = parent.Background
 			}
@@ -162,6 +165,7 @@ func load(name string, dirs []string, depth int) (*Theme, []error) {
 			continue
 		}
 		t.Names.Styles[key] = style
+		t.Specs[key] = spec
 	}
 	return t, problems
 }

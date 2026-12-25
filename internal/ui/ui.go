@@ -229,7 +229,7 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 	if name := s.Or("style.color", Defaults["style.color"]); name != Auto {
 		set, ok := color.Depths[name]
 		if !ok {
-			return nil, &Problem{fmt.Sprintf("Unknown style.color: %s (auto, truecolor, 256, 16, or off)", name), 1}
+			return nil, &Problem{fmt.Sprintf("Unknown style.color: %s (auto, truecolor, 256, 16, mono, or off)", name), 1}
 		}
 		depth = min(set, u.Terminal.Max)
 	}
@@ -273,6 +273,21 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 		u.Depth = depth
 		u.setTheme(s, env, tty.IsTerminal(os.Stdin), tty.Background)
 		names := u.Theme.Names
+		// [style.roles] over the theme's, which may name its palette and
+		// its own roles.
+		base := maps.Clone(names.Styles)
+		for _, role := range slices.Sorted(maps.Keys(s.Table("style.roles"))) {
+			spec, err := color.DecodeText(s.Get("style.roles." + role))
+			if err != nil {
+				continue
+			}
+			style, err := spec.Resolve(color.Names{Colors: names.Colors, Styles: base})
+			if err != nil {
+				u.Warnings = append(u.Warnings, fmt.Sprintf("style.roles.%s: %v (%s)", role, err, colorChoices(names)))
+				continue
+			}
+			names.Styles[role] = style
+		}
 		defaults := map[string]color.Spec{}
 		for _, d := range defaultStyles {
 			defaults[d.Key] = d.Spec
@@ -290,7 +305,7 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 		for field, spec := range specs {
 			style, err := spec.Resolve(names)
 			if err != nil {
-				u.Warnings = append(u.Warnings, fmt.Sprintf("style.fields.%s: %v", field, err))
+				u.Warnings = append(u.Warnings, fmt.Sprintf("style.fields.%s: %v (%s)", field, err, colorChoices(names)))
 				style, _ = defaults[field].Resolve(names)
 			}
 			colors[field] = style.SGR(depth)
@@ -304,14 +319,35 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 		u.Style.Icons = icons(u.IconSet, s, u.Theme)
 		measure()
 		u.dim, u.command, u.reset = "\x1b[2m", "\x1b[33m", "\x1b[0m"
+		if depth == color.Mono {
+			u.Style.Mono, u.command = true, ""
+		}
 	}
+	// Messages: bold cyan and red, or, without colors, bold alone.
 	if tty.IsTerminal(os.Stderr) {
 		u.info, u.failure = "\x1b[1;36m", "\x1b[1;31m"
+		if depth == color.Mono {
+			u.info, u.failure = "\x1b[1m", "\x1b[1m"
+		}
 		if u.reset == "" {
 			u.reset = "\x1b[0m"
 		}
 	}
 	return u, nil
+}
+
+// colorChoices returns what a color may be, for a style upkg cannot
+// read: the 16, the 256-color palette, 24-bit, and the theme's roles and
+// palette by name.
+func colorChoices(names color.Names) string {
+	roles := slices.Sorted(maps.Keys(names.Styles))
+	palette := slices.Sorted(maps.Keys(names.Colors))
+	choices := "colors: the 16, such as red or bright-blue; color16 to color255; #rrggbb; roles: " +
+		strings.Join(roles, ", ")
+	if len(palette) > 0 {
+		choices += "; palette: " + strings.Join(palette, ", ")
+	}
+	return choices
 }
 
 // heat returns the heatmaps' ramps, by column: style.heatmap's columns but

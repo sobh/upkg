@@ -82,10 +82,12 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
   yes. Sorting is `-s FIELD`, reversed with `-s -FIELD` (`-r` means recursive
   elsewhere).
 - **Style is under `[style]`**: `color` (the depth), `theme` (with `dark` and
-  `light` for `auto`), `[style.labels]`, and `[style.fields]` (a style is a
-  table of `fg`, `bg`, and attributes, decoded into `color.Spec`) now;
-  `[style.icons]` (`show`, `set`, and single icons), and `heatmap`.
-- **Themes are TOML**: a `[palette]` of named colors and `[roles]`; fields'
+  `light` for `auto`), `[style.labels]`, and `[style.roles]` over the theme's,
+  `[style.fields]` (a style is a table of `fg`, `bg`, and attributes, decoded
+  into `color.Spec`) now; `[style.icons]` (`show`, `set`, and single icons), and
+  `heatmap`.
+- **Themes are TOML**: a `[palette]` of named colors and `[roles]`, the built-in
+  ones of the terminal's 16 colors only, so they follow its palette; fields'
   defaults are written in roles (`bold accent`), so a theme changes them all. A
   theme extends another, else the built-in one of its background, so a theme of
   one role is whole. The built-in `dark` gives the colors upkg always had.

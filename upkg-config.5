@@ -222,8 +222,12 @@ the default, as many as upkg finds the terminal shows;
 .Cm truecolor ,
 .Cm 256 ,
 .Cm 16 ,
-or
-.Cm off .
+.Cm mono ,
+attributes but no colors, as
+.Ev NO_COLOR
+gives; or
+.Cm off ,
+no styles at all, as on a dumb terminal.
 Never more than the terminal is known to show: the Linux console shows 16.
 .Ic upkg config terminal
 prints what upkg finds.
@@ -340,6 +344,11 @@ is
 and
 .Cm installed
 .Ql INS .
+.It Ic style.roles . Ns Ar role
+A role's style, over the theme's, as a table, as
+.Ic style.fields
+takes; every field of the role takes it.
+It may name the theme's palette and its other roles.
 .It Ic style.fields . Ns Ar field
 The style of a field in human output, or with
 .Ic style.fields . Ns Ar field . Ns Ar value ,
@@ -413,7 +422,8 @@ or
 upkg has two built in,
 .Cm dark
 and
-.Cm light .
+.Cm light ,
+both of the terminal's own 16 colors.
 .Ic upkg config theme Ar NAME
 prints one.
 Its keys:
@@ -453,7 +463,8 @@ A problem in a theme is reported, and the role keeps its base's style.
 Besides the settings' variables:
 .Bl -tag -width Ds
 .It Ev NO_COLOR
-Set and not empty, turns colors off.
+Set and not empty, turns colors off, but keeps bold, dim, italic, and
+underline.
 .It Ev XDG_CONFIG_HOME
 Where the user's config file and lists are, instead of
 .Pa ~/.config .
