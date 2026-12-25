@@ -24,10 +24,10 @@ func setup(t *testing.T) Locations {
 		Override: filepath.Join(root, "shared"),
 		Config:   filepath.Join(root, "config"),
 	}
-	write(t, filepath.Join(l.Override, "delta"), "name: delta\ndescription: A pager\n+ for git\narch: git-delta\nvoid: delta\n")
-	write(t, filepath.Join(l.Override, "bat"), "# a comment\nname: bat\narch: bat\nvoid: bat\r\n")
-	write(t, filepath.Join(l.Override, "foo-bin"), "name: foo\naur: foo-bin\n")
-	write(t, filepath.Join(l.Personal(), "bat"), "name: Bat\ndescription: Mine\tand tabbed\narch: bat\n")
+	write(t, filepath.Join(l.Override, "delta.toml"), "name = \"delta\"\ndescription = \"A pager for git\"\narch = \"git-delta\"\nvoid = \"delta\"\n")
+	write(t, filepath.Join(l.Override, "bat.toml"), "# a comment\nname = \"bat\"\narch = \"bat\"\nvoid = \"bat\"\r\n")
+	write(t, filepath.Join(l.Override, "foo-bin.toml"), "name = \"foo\"\naur = \"foo-bin\"\n")
+	write(t, filepath.Join(l.Personal(), "bat.toml"), "name = \"Bat\"\ndescription = \"Mine\\tand tabbed\"\narch = \"bat\"\n")
 	write(t, filepath.Join(l.GroupsDir(), "base"), "bat # the cat\n\n  delta\n")
 	write(t, filepath.Join(l.GroupsDir(), "extra"), "foo-bin\n")
 	return l
@@ -62,33 +62,18 @@ func TestShared(t *testing.T) {
 	if got := l.Shared(); got != filepath.Join(root, "share", "upkg", "packages") {
 		t.Errorf("installed: %s", got)
 	}
+	// An older version's catalog, without package files, is not used.
 	write(t, filepath.Join(root, "cache", "catalog", "bat"), "name: bat\n")
+	if got := l.Shared(); got != filepath.Join(root, "share", "upkg", "packages") {
+		t.Errorf("an older synced catalog: %s", got)
+	}
+	write(t, filepath.Join(root, "cache", "catalog", "bat.toml"), "name = \"bat\"\n")
 	if got := l.Shared(); got != filepath.Join(root, "cache", "catalog") {
 		t.Errorf("synced: %s", got)
 	}
-	write(t, filepath.Join(root, "bin", "packages", "bat"), "name: bat\n")
+	write(t, filepath.Join(root, "bin", "packages", "bat.toml"), "name = \"bat\"\n")
 	if got := l.Shared(); got != filepath.Join(root, "bin", "packages") {
 		t.Errorf("checkout: %s", got)
-	}
-}
-
-func TestCheck(t *testing.T) {
-	dir := t.TempDir()
-	write(t, filepath.Join(dir, "good"), "name: good\n+ more\n# note\n")
-	write(t, filepath.Join(dir, "Bad"), "name: x\nname: y\nweird: z\nno colon\nurl: a\tb\n+ c\td\n# e\tf\n")
-	problems := Check([]string{filepath.Join(dir, "good"), filepath.Join(dir, "Bad")})
-	text := strings.Join(problems, "\n")
-	for _, want := range []string{
-		"Bad: bad id", ":2: repeated field \"name\"", ":3: unknown field \"weird\"",
-		":4: not \"field: value\": no colon", ":5: a tab in the value",
-		":6: a tab in the value",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("missing %q in:\n%s", want, text)
-		}
-	}
-	if len(problems) != 6 {
-		t.Errorf("%d problems:\n%s", len(problems), text)
 	}
 }
 

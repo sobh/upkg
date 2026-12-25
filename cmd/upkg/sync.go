@@ -130,8 +130,7 @@ func (a *app) catalogRank(args []string) int {
 		}
 	}
 	sources := popularity.Read(temp)
-	files, _ := filepath.Glob(filepath.Join(directory, "*"))
-	table, err := catalog.Table(regularFiles(files))
+	table, err := catalog.Table(catalog.PackageFiles(directory))
 	if err != nil {
 		return a.failure(err)
 	}
@@ -158,7 +157,7 @@ func (a *app) catalogRank(args []string) int {
 			fmt.Printf("%s: rank: %s\n", row[0], rank)
 			continue
 		}
-		if err := update.SetField(filepath.Join(directory, row[0]), "rank", rank); err != nil {
+		if err := update.SetField(catalog.File(directory, row[0]), "rank", rank); err != nil {
 			return a.failure(err)
 		}
 	}
@@ -171,16 +170,6 @@ func firstOf(cell string) string {
 		return f[0]
 	}
 	return ""
-}
-
-func regularFiles(paths []string) []string {
-	var files []string
-	for _, p := range paths {
-		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
-			files = append(files, p)
-		}
-	}
-	return files
 }
 
 // cacheRoot returns the cache's directory, and whether UPKG_CACHE set it.

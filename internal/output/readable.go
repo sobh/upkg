@@ -8,7 +8,7 @@ import (
 
 // Readable returns a value as people read it in human output: lines of
 // code, stars, and votes in thousands or millions, such as 56.9k for 56854;
-// versions without a -git commit, such as 0.10.10.462-1; other values as
+// a catalog's size in bytes in MiB, such as 6.91 MiB for 7245660; versions without a -git commit, such as 0.10.10.462-1; other values as
 // they are.
 func Readable(field, value string) string {
 	switch field {
@@ -16,8 +16,23 @@ func Readable(field, value string) string {
 		return withoutCommit(value)
 	case "loc", "stars", "aur_votes":
 		return thousands(value)
+	case "size":
+		return mebibytes(value)
 	}
 	return value
+}
+
+// mebibytes writes a count of bytes in MiB; other sizes, such as a package
+// manager's 6.91 MiB, stay as they are.
+func mebibytes(value string) string {
+	if value == "" || strings.Trim(value, "0123456789") != "" {
+		return value
+	}
+	count, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return value
+	}
+	return fmt.Sprintf("%.2f MiB", count/(1<<20))
 }
 
 // thousands writes a count in thousands or millions; the limits are where

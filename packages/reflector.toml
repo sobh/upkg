@@ -1,0 +1,13 @@
+name = "reflector"
+description = "Retrieve and filter the latest Pacman mirror list."
+category = "system-utils"
+short = "mirror-update"
+tags = ["system", "maintenance"]
+groups = ["base"]
+ui = "cli"
+url = "https://xyne.dev/projects/reflector"
+license = "GPL-2.0-only"
+size = 157286
+rank = 96
+repology = "reflector"
+arch = "reflector"

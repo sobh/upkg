@@ -1,0 +1,16 @@
+name = "xinit"
+description = "X.Org initialisation program"
+category = "x11"
+short = "x11-initialization"
+tags = ["x11", "utils"]
+groups = ["extra"]
+ui = "cli"
+url = "https://xorg.freedesktop.org/"
+license = "X11-distribute-modifications-variant MIT-open-group"
+size = 41943
+rank = 94
+repology = "xinit"
+arch = "xorg-xinit"
+void = "xinit"
+debian = "xinit"
+fedora = "xorg-x11-xinit"

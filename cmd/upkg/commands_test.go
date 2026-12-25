@@ -25,7 +25,7 @@ func TestConfigFile(t *testing.T) {
 	catalog := filepath.Join(dir, "catalog")
 	os.MkdirAll(filepath.Join(dir, "upkg"), 0o755)
 	os.Mkdir(catalog, 0o755)
-	os.WriteFile(filepath.Join(catalog, "only-in-config"), []byte("name: Test\n"), 0o644)
+	os.WriteFile(filepath.Join(catalog, "only-in-config.toml"), []byte("name = \"Test\"\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "upkg", "config"),
 		[]byte("# a comment\nUPKG_CATALOG=\""+catalog+"\"\n"), 0o644)
 	env := []string{"XDG_CONFIG_HOME=" + dir, "UPKG_SYSTEM=debian"}

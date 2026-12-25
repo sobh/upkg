@@ -1,13 +1,13 @@
 $ upkg catalog show
 exit 0
 --- stdout
-bat	bat	Cat(1) clone with syntax highlighting and Git integration	dev	pager	dev	base	cli	https://github.com/sharkdp/bat	https://github.com/sharkdp/bat	Rust	Apache-2.0 OR MIT	6.91 MiB	21490	61872	80	bat-cat	bat		bat	bat	bat	bat	37.2
-delta	delta	Syntax-highlighting pager for git and diff output	dev	pager	dev	base	cli	https://dandavison.github.io/delta/	https://github.com/dandavison/delta	Rust	MIT	12.74 MiB	44923	33093	67	git-delta	git-delta		delta	git-delta	git-delta	delta	14.9
-git	git	Distributed version control system	vcs	version-control	dev, vcs	base	cli	https://git-scm.com/	https://github.com/git/git	C	GPL-2.0-only	33.54 MiB	352432	64839	98	git	git		git	git	git	git	2.8
-neovim	NeoVim	Fork of Vim aiming to improve user experience, plugins, and GUIs	editors	text-editor	editor	base	tui	https://neovim.io	https://github.com/neovim/neovim	Vim Script	Apache-2.0 LicenseRef-vim	32.03 MiB	455609	104470	82	neovim	neovim		neovim	neovim	neovim	neovim	1.8
-noto-fonts	Noto Fonts	Google Noto fonts	fonts	font	font	desktop	gui	https://fonts.google.com/noto			OFL-1.1-no-RFN	106.82 MiB			90	fonts:noto	noto-fonts		noto-fonts-ttf	fonts-noto	google-noto-fonts-all	noto-fonts	
-ripgrep	ripgrep	A search tool that combines the usability of ag with the raw speed of grep	dev	grep	dev search		cli	https://github.com/BurntSushi/ripgrep	https://github.com/BurntSushi/ripgrep	Rust	MIT OR Unlicense	4.18 MiB	56854	71144	86	ripgrep	ripgrep		ripgrep	ripgrep	ripgrep	ripgrep	15.1
-terminus-font	Terminus Font	Monospace bitmap font (for X11 and console)	fonts	font	font	base	other	http://terminus-font.sourceforge.net/			GPL2 custom:OFL	3.03 MiB			73	fonts:terminus	terminus-font		terminus-font	xfonts-terminus	terminus-fonts	terminus-font	
-zsh	zsh	Z SHell	shells	shell	shell	base	cli	https://www.zsh.org/			custom	7.00 MiB			85	zsh	zsh		zsh	zsh	zsh	zsh	
-zsh-autosuggestions	zsh-autosuggestions	Fish-like autosuggestions for zsh	shells	shell	config, shell	base	other	https://github.com/zsh-users/zsh-autosuggestions	https://github.com/zsh-users/zsh-autosuggestions	Shell	MIT	0.04 MiB	1520	36272	71	zsh-autosuggestions	zsh-autosuggestions		zsh-autosuggestions	zsh-autosuggestions	zsh-autosuggestions	zsh-autosuggestions	467.1
+bat	bat	Cat(1) clone with syntax highlighting and Git integration	dev	pager	dev	base	cli	https://github.com/sharkdp/bat	https://github.com/sharkdp/bat	Rust	Apache-2.0 OR MIT	7245660	21490	61872	80	bat-cat	bat		bat	bat	bat	bat	37.2
+delta	delta	Syntax-highlighting pager for git and diff output	dev	pager	dev	base	cli	https://dandavison.github.io/delta/	https://github.com/dandavison/delta	Rust	MIT	13358858	44923	33093	67	git-delta	git-delta		delta	git-delta	git-delta	delta	14.9
+git	git	Distributed version control system	vcs	version-control	dev, vcs	base	cli	https://git-scm.com/	https://github.com/git/git	C	GPL-2.0-only	35169239	352432	64839	98	git	git		git	git	git	git	2.8
+neovim	NeoVim	Fork of Vim aiming to improve user experience, plugins, and GUIs	editors	text-editor	editor	base	tui	https://neovim.io	https://github.com/neovim/neovim	Vim Script	Apache-2.0 LicenseRef-vim	33585889	455609	104470	82	neovim	neovim		neovim	neovim	neovim	neovim	1.8
+noto-fonts	Noto Fonts	Google Noto fonts	fonts	font	font	desktop	gui	https://fonts.google.com/noto			OFL-1.1-no-RFN	112008888			90	fonts:noto	noto-fonts		noto-fonts-ttf	fonts-noto	google-noto-fonts-all	noto-fonts	
+ripgrep	ripgrep	A search tool that combines the usability of ag with the raw speed of grep	dev	grep	dev search		cli	https://github.com/BurntSushi/ripgrep	https://github.com/BurntSushi/ripgrep	Rust	MIT OR Unlicense	4383048	56854	71144	86	ripgrep	ripgrep		ripgrep	ripgrep	ripgrep	ripgrep	15.1
+terminus-font	Terminus Font	Monospace bitmap font (for X11 and console)	fonts	font	font	base	other	http://terminus-font.sourceforge.net/			GPL2 custom:OFL	3177185			73	fonts:terminus	terminus-font		terminus-font	xfonts-terminus	terminus-fonts	terminus-font	
+zsh	zsh	Z SHell	shells	shell	shell	base	cli	https://www.zsh.org/			custom	7340032			85	zsh	zsh		zsh	zsh	zsh	zsh	
+zsh-autosuggestions	zsh-autosuggestions	Fish-like autosuggestions for zsh	shells	shell	config, shell	base	other	https://github.com/zsh-users/zsh-autosuggestions	https://github.com/zsh-users/zsh-autosuggestions	Shell	MIT	41943	1520	36272	71	zsh-autosuggestions	zsh-autosuggestions		zsh-autosuggestions	zsh-autosuggestions	zsh-autosuggestions	zsh-autosuggestions	467.1
 --- stderr

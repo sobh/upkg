@@ -1,15 +1,15 @@
 // Package catalog reads upkg's catalog: one file per package, named after
-// its id, with one "field: value" line per detail, and the groups, lists of
-// catalog ids.
+// its id, in TOML (id.toml), and the groups, lists of catalog ids.
 package catalog
 
 import (
-	"bufio"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/sobh/upkg/internal/output"
@@ -40,8 +40,8 @@ type Locations struct {
 }
 
 // Shared returns the shared catalog's directory: UPKG_CATALOG, else a
-// checkout's packages/, else the synced catalog, else the one that came
-// with upkg.
+// checkout's packages/, else the synced catalog when it has package files,
+// not only an older version's, else the one that came with upkg.
 func (l Locations) Shared() string {
 	if l.Override != "" {
 		return l.Override
@@ -50,7 +50,7 @@ func (l Locations) Shared() string {
 		return filepath.Join(l.ExeDir, "packages")
 	}
 	synced := filepath.Join(l.Cache, "catalog")
-	if entries, err := os.ReadDir(synced); err == nil && len(entries) > 0 {
+	if len(PackageFiles(synced)) > 0 {
 		return synced
 	}
 	return l.Shipped()
@@ -98,7 +98,7 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 // Files returns the catalog's package files: the user's, then the shared
-// ones the user's do not replace, each in name order.
+// ones the user's do not replace, each in id order.
 func (l Locations) Files() ([]string, error) {
 	shared := l.Shared()
 	if !isDir(shared) {
@@ -107,12 +107,12 @@ func (l Locations) Files() ([]string, error) {
 	personal := l.Personal()
 	own := map[string]bool{}
 	var files []string
-	for _, file := range listFiles(personal) {
+	for _, file := range PackageFiles(personal) {
 		files = append(files, file)
-		own[filepath.Base(file)] = true
+		own[ID(file)] = true
 	}
-	for _, file := range listFiles(shared) {
-		if !own[filepath.Base(file)] {
+	for _, file := range PackageFiles(shared) {
+		if !own[ID(file)] {
 			files = append(files, file)
 		}
 	}
@@ -139,7 +139,7 @@ func Table(files []string) (output.Table, error) {
 		if err != nil {
 			return output.Table{}, err
 		}
-		row := []string{filepath.Base(file)}
+		row := []string{ID(file)}
 		for _, field := range Fields {
 			row = append(row, values[field])
 		}
@@ -148,91 +148,49 @@ func Table(files []string) (output.Table, error) {
 	return t, nil
 }
 
-// Parse reads a package file's fields: "field: value" lines, the value's
-// tabs as spaces; lines starting with "+" continue the last field, after a
-// space; lines starting with # and blank lines are skipped.
-func Parse(file string) (map[string]string, error) {
-	f, err := os.Open(file)
+// Bytes returns a size, such as "4284.55 KiB", "5388KB", "12 MB", or a
+// count of bytes, in bytes; "" for no size, or one it cannot read.
+func Bytes(size string) string {
+	size = strings.TrimSpace(size)
+	end := 0
+	for end < len(size) && (size[end] >= '0' && size[end] <= '9' || size[end] == '.') {
+		end++
+	}
+	number, err := strconv.ParseFloat(size[:end], 64)
 	if err != nil {
-		return nil, err
+		return ""
 	}
-	defer f.Close()
-	values := map[string]string{}
-	last := ""
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := strings.TrimSuffix(scanner.Text(), "\r")
-		if strings.HasPrefix(line, "#") || strings.TrimSpace(line) == "" {
-			continue
-		}
-		if strings.HasPrefix(line, "+") {
-			if last != "" {
-				text := strings.TrimPrefix(strings.TrimPrefix(line, "+"), " ")
-				values[last] += " " + strings.ReplaceAll(text, "\t", " ")
-			}
-			continue
-		}
-		key, text, _ := strings.Cut(line, ":")
-		values[key] = strings.ReplaceAll(strings.TrimLeft(text, " \t"), "\t", " ")
-		last = key
+	switch unit := strings.ToUpper(strings.TrimSpace(size[end:])); {
+	case strings.HasPrefix(unit, "K"):
+		number *= 1 << 10
+	case strings.HasPrefix(unit, "M"):
+		number *= 1 << 20
+	case strings.HasPrefix(unit, "G"):
+		number *= 1 << 30
+	case unit != "" && unit != "B":
+		return ""
 	}
-	return values, scanner.Err()
+	return strconv.FormatInt(int64(math.Round(number)), 10)
 }
 
-var (
-	idPattern    = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]*$`)
-	fieldPattern = regexp.MustCompile(`^[a-z]+:`)
-)
+var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]*$`)
 
 // Check returns the problems of package files, as catalog check prints
-// them: bad ids, lines that are not "field: value", unknown or repeated
-// fields, and tabs.
+// them: bad ids, TOML syntax errors, unknown fields, values of the wrong
+// kind, and tabs or line breaks.
 func Check(files []string) []string {
-	known := map[string]bool{}
-	for _, field := range Fields {
-		known[field] = true
-	}
 	var problems []string
 	for _, file := range files {
-		if !idPattern.MatchString(filepath.Base(file)) {
+		if !idPattern.MatchString(ID(file)) {
 			problems = append(problems, fmt.Sprintf("%s: bad id: lowercase letters, digits, +.- only", file))
 		}
-		f, err := os.Open(file)
+		_, found, err := decodeTOML(file)
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s: %v", file, err))
-			continue
 		}
-		seen := map[string]bool{}
-		scanner := bufio.NewScanner(f)
-		for number := 1; scanner.Scan(); number++ {
-			line := scanner.Text()
-			if strings.HasPrefix(line, "#") || strings.TrimSpace(line) == "" {
-				continue
-			}
-			// Continuations too: a tab in one would split the value.
-			if strings.Contains(line, "\t") {
-				problems = append(problems, fmt.Sprintf("%s:%d: a tab in the value", file, number))
-			}
-			if strings.HasPrefix(line, "+") {
-				continue
-			}
-			if !fieldPattern.MatchString(line) {
-				problems = append(problems, fmt.Sprintf("%s:%d: not \"field: value\": %s", file, number, line))
-				continue
-			}
-			key, _, _ := strings.Cut(line, ":")
-			if !known[key] {
-				problems = append(problems, fmt.Sprintf("%s:%d: unknown field \"%s\"", file, number, key))
-			}
-			if seen[key] {
-				problems = append(problems, fmt.Sprintf("%s:%d: repeated field \"%s\"", file, number, key))
-			}
-			seen[key] = true
+		for _, problem := range found {
+			problems = append(problems, fmt.Sprintf("%s: %s", file, problem))
 		}
-		if err := scanner.Err(); err != nil {
-			problems = append(problems, fmt.Sprintf("%s: %v", file, err))
-		}
-		f.Close()
 	}
 	return problems
 }

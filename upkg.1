@@ -327,9 +327,8 @@ and
 are left out of the help and the completions.
 .Bl -tag -width Ds
 .It Cm catalog check
-Check the package files for bad ids, unknown or repeated fields, and lines
-that are not
-.Ql field: value .
+Check the package files for bad ids, TOML errors, unknown fields, and values
+of the wrong type.
 .It Cm catalog fill Oo Fl f Oc Oo Fl j Ar jobs Oc Op Ar directory
 Fill the details of a directory of package files, by default the catalog
 that came with
@@ -457,7 +456,10 @@ So do
 and
 .Cm catalog show ,
 with every field.
-A system that lacks a field leaves it empty; sizes are in MiB.
+A system that lacks a field leaves it empty; sizes are in MiB, but the
+catalog's
+.Cm size
+is in bytes, and in MiB only in human output.
 .Pp
 The format is
 .Cm human
@@ -559,31 +561,26 @@ name, with Debian's
 for Arch's
 .Ql python- .
 .Sh CATALOG
-The catalog is a directory with one file per package, named after the
-package's id: lowercase letters, digits, and
+The catalog is a directory with one TOML file per package, named after the
+package's id and
+.Ql .toml :
+the id is lowercase letters, digits, and
 .Ql +.- .
-Each line of a file is a
-.Ql field: value
-pair, in the
-.Sy recutils
-and
-.Sy deb822
-style;
 .Ql #
-starts a comment line, a line starting with
-.Ql "+ "
-continues the field above it, and a field without a value is left out.
+starts a comment, and a field without a value is left out.
 .Bd -literal -offset indent
-# packages/delta
-name: delta
-description: Syntax-highlighting pager for git and diff output
-category: dev
-tags: dev pager
-url: https://dandavison.github.io/delta/
-repo: https://github.com/dandavison/delta
-arch: git-delta
-void: delta
-openbsd: delta
+# packages/delta.toml
+name = "delta"
+description = "Syntax-highlighting pager for git and diff output"
+category = "dev"
+tags = ["dev", "pager"]
+url = "https://dandavison.github.io/delta/"
+repo = "https://github.com/dandavison/delta"
+size = 13358858
+stars = 33093
+arch = "git-delta"
+void = "delta"
+openbsd = "delta"
 .Ed
 .Pp
 The fields
@@ -594,14 +591,24 @@ The fields
 .Cm fedora ,
 and
 .Cm openbsd
-hold the package's name on that system; a value may hold several names
-separated by spaces.
+hold the package's name on that system, or an array of names.
 The other fields are details, in this order:
 .Cm name , description , category , short , tags , groups , ui , url ,
-.Cm repo , language , license , size , loc ,
+.Cm repo , language , license , size , loc , stars , rank ,
 and
 .Cm repology ,
 the package's Repology project.
+.Cm tags
+and
+.Cm groups
+are arrays of strings;
+.Cm size ,
+in bytes,
+.Cm loc ,
+.Cm stars ,
+and
+.Cm rank
+are integers; the others are strings.
 .Pp
 Files in
 .Pa ~/.config/upkg/packages/

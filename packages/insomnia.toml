@@ -1,0 +1,16 @@
+name = "Insomnia"
+description = "HTTP and GraphQL client for developers"
+category = "web"
+short = "http-client"
+tags = ["http", "rest", "api"]
+groups = ["extra"]
+ui = "gui"
+url = "https://insomnia.rest"
+repo = "https://github.com/Kong/insomnia"
+language = "TypeScript"
+license = "Apache-2.0"
+loc = 327886
+stars = 40220
+rank = 51
+repology = "insomnia-rest-client"
+aur = "insomnia"

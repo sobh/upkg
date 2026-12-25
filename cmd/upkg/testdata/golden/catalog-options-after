@@ -15,7 +15,7 @@ exit 0
     "repo": "https://github.com/sharkdp/bat",
     "language": "Rust",
     "license": "Apache-2.0 OR MIT",
-    "size": "6.91 MiB",
+    "size": "7245660",
     "loc": "21490",
     "stars": "61872",
     "rank": "80",

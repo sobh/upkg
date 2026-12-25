@@ -127,7 +127,8 @@ package manager's output:
 So do upkg's own: `names` (name), `group` (group, packages), `group packages`
 (id, package), `catalog find` (id, description), `catalog ids` (id, and with
 `-d` description), and `catalog show` (every field). A system that lacks a field
-leaves it empty, such as Debian's search versions; sizes are in MiB. In `info`,
+leaves it empty, such as Debian's search versions. Sizes are in MiB, but the
+catalog's `size` is in bytes, and in MiB only in human output. In `info`,
 `repository` is the system's package repository, such as Arch's `extra`, and
 `source` the project's code repository, from the catalog.
 
@@ -267,42 +268,44 @@ sway   # Wayland
 
 ## 📚 Catalog
 
-The catalog is the [`packages/`](packages/) directory: one file per package,
-named after its id, with one `field: value` line per detail, in the
-[recutils](https://www.gnu.org/software/recutils/) and deb822 style. `#` starts
-a comment, a line starting with `+` continues the field above it, and a field
-without a value is left out.
+The catalog is the [`packages/`](packages/) directory: one
+[TOML](https://toml.io) file per package, named after its id, such as
+`delta.toml`. `#` starts a comment, and a field without a value is left out.
 
-```text
-# packages/delta
-name: delta
-description: Syntax-highlighting pager for git and diff output
-category: dev
-tags: dev pager
-url: https://dandavison.github.io/delta/
-repo: https://github.com/dandavison/delta
-arch: git-delta
-void: delta
-openbsd: delta
+```toml
+# packages/delta.toml
+name = "delta"
+description = "Syntax-highlighting pager for git and diff output"
+category = "dev"
+tags = ["dev", "pager"]
+url = "https://dandavison.github.io/delta/"
+repo = "https://github.com/dandavison/delta"
+size = 13358858
+stars = 33093
+arch = "git-delta"
+void = "delta"
+openbsd = "delta"
 ```
 
-| Field                                                | Holds                                                                           |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `arch`, `aur`, `void`, `debian`, `fedora`, `openbsd` | The package's name there; several separated by spaces                           |
-| `name`, `description`                                | Display name and a one-line description                                         |
-| `category`, `short`, `tags`, `ui`                    | Grouping: e.g. `dev`, `pager`, `dev, cli`, `cli`                                |
-| `groups`                                             | Groups the package suits, such as `base` or `desktop`                           |
-| `url`, `repo`                                        | Homepage and source repository                                                  |
-| `language`, `license`, `size`, `loc`, `stars`        | Primary language, license, installed size, lines of code, stars on the git host |
-| `rank`                                               | Popularity across systems, from 0 to 100: see below                             |
-| `repology`                                           | The package's [Repology](#-repology) project                                    |
+| Field                                                | Holds                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------ |
+| `arch`, `aur`, `void`, `debian`, `fedora`, `openbsd` | The package's name there, or an array of names                           |
+| `name`, `description`                                | Display name and a one-line description                                  |
+| `category`, `short`, `ui`                            | Grouping: e.g. `dev`, `pager`, `cli`                                     |
+| `tags`, `groups`                                     | Arrays: e.g. `["dev", "cli"]`, and groups it suits, such as `["base"]`   |
+| `url`, `repo`                                        | Homepage and source repository                                           |
+| `language`, `license`                                | Primary language and license                                             |
+| `size`, `loc`, `stars`                               | Integers: installed size in bytes, lines of code, stars on the git host  |
+| `rank`                                               | An integer: popularity across systems, from 0 to 100: see below          |
+| `repology`                                           | The package's [Repology](#-repology) project                             |
 
-The file name is the id you type: lowercase letters, digits, and `+.-`. Your own
-files in `~/.config/upkg/packages/` add to the shared catalog, and replace its
-files with the same name:
+The other fields are strings. The file name is the id you type: lowercase
+letters, digits, and `+.-`, then `.toml`. Your own files in
+`~/.config/upkg/packages/` add to the shared catalog, and replace its files with
+the same name:
 
 ```sh
-printf 'arch: foo-bin\nvoid: foo\n' > ~/.config/upkg/packages/foo
+printf 'arch = "foo-bin"\nvoid = "foo"\n' > ~/.config/upkg/packages/foo.toml
 upkg add foo
 ```
 
@@ -311,7 +314,7 @@ upkg add foo
 | `upkg catalog show [ID…]`         | Prints packages as aligned columns; all of them by default                |
 | `upkg catalog find TERM…`         | Prints the ids whose id, name, description, category, or tags match       |
 | `upkg catalog ids [PREFIX]`       | Prints every id, or those starting with PREFIX                            |
-| `upkg catalog check`              | Checks for bad ids, unknown or repeated fields, malformed lines           |
+| `upkg catalog check`              | Checks for bad ids, TOML errors, unknown fields, and values of wrong type |
 | `upkg catalog fill [DIRECTORY]`   | Fills the details from this system; see below                             |
 | `upkg catalog rank [DIRECTORY]`   | Ranks the packages by their installs across systems; see below            |
 | `upkg catalog sync [-f] [-l]`     | Downloads the latest catalog and refreshes it from this system; see below |

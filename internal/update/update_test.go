@@ -54,14 +54,20 @@ func TestClean(t *testing.T) {
 	}
 }
 
+// Values keep their kinds; one that spans lines is left for a person to set.
 func TestSetField(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "bat")
-	os.WriteFile(file, []byte("# a note\nname: bat\ndescription: old\n+ more\narch: bat\n"), 0o600)
-	SetField(file, "description", "new")
-	SetField(file, "url", "https://x") // before arch, after description
-	SetField(file, "openbsd", "bat")   // at the end
+	file := filepath.Join(t.TempDir(), "bat.toml")
+	os.WriteFile(file, []byte("# a note\nname = \"bat\"\ndescription = \"old\"\narch = \"bat\"\n"), 0o600)
+	for _, set := range [][2]string{
+		{"description", "new \"one\""}, {"stars", "61872"}, {"url", "https://x"}, {"openbsd", "bat bat-extras"},
+	} {
+		if err := SetField(file, set[0], set[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
 	data, _ := os.ReadFile(file)
-	want := "# a note\nname: bat\ndescription: new\n+ more\nurl: https://x\narch: bat\nopenbsd: bat\n"
+	want := "# a note\nname = \"bat\"\ndescription = \"new \\\"one\\\"\"\nurl = \"https://x\"\n" +
+		"stars = 61872\narch = \"bat\"\nopenbsd = [\"bat\", \"bat-extras\"]\n"
 	if string(data) != want {
 		t.Errorf("file =\n%s\nwant\n%s", data, want)
 	}
@@ -72,9 +78,15 @@ func TestSetField(t *testing.T) {
 	if entries, _ := os.ReadDir(filepath.Dir(file)); len(entries) != 1 {
 		t.Errorf("files left: %v", entries)
 	}
-	// A file that cannot be read stays as it was.
-	if SetField(filepath.Join(filepath.Dir(file), "missing"), "url", "x") == nil {
+	if SetField(filepath.Join(filepath.Dir(file), "missing.toml"), "url", "x") == nil {
 		t.Error("SetField of a missing file succeeded")
+	}
+	if SetField(file, "stars", "61.9k") == nil {
+		t.Error("stars took 61.9k")
+	}
+	os.WriteFile(file, []byte("name = \"bat\"\narch = [\n  \"bat\",\n]\n"), 0o600)
+	if err := SetField(file, "arch", "bat"); err == nil || !strings.Contains(err.Error(), "spans lines") {
+		t.Errorf("err = %v", err)
 	}
 }
 

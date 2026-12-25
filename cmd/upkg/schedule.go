@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/sobh/upkg/internal/cache"
+	"github.com/sobh/upkg/internal/catalog"
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/system"
 )
@@ -144,11 +145,10 @@ func (a *app) scheduleStatus(method string) int {
 		data, _ := os.ReadFile(stamp)
 		source = strings.TrimSpace(string(data))
 	}
-	files, _ := filepath.Glob(filepath.Join(root, "catalog", "*"))
 	t := output.Table{
 		Fields: []string{"name", "directory", "method", "schedule", "log", "last_sync", "source", "packages"},
 		Rows: [][]string{{"catalog", filepath.Join(root, "catalog"), method, state, log, last, source,
-			strconv.Itoa(len(regularFiles(files)))}},
+			strconv.Itoa(len(catalog.PackageFiles(filepath.Join(root, "catalog"))))}},
 	}
 	return a.done(a.render(t, true, a.opts.columns))
 }

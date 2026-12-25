@@ -1,0 +1,17 @@
+name = "sx"
+description = "Simple POSIX script to start an xserver instance"
+category = "x11"
+short = "x11-initialization"
+tags = ["x11", "utils"]
+groups = ["desktop"]
+ui = "cli"
+url = "https://github.com/Earnestly/sx"
+repo = "https://github.com/Earnestly/sx"
+language = "Roff"
+license = "MIT"
+loc = 61
+stars = 259
+rank = 48
+repology = "sx-startx"
+aur = "sx-startx"
+void = "sx"

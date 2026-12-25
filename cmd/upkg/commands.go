@@ -559,8 +559,8 @@ crontab, logging to the journal or syslog; or print its state, by default.`,
 		clean)...)
 	cat.AddCommand(in(maintenanceGroup,
 		a.command("check", "Check the package files", details{
-			long: `Check the package files for bad ids, unknown or repeated fields, and
-malformed lines.`}, nil, a.catalogCheck),
+			long: `Check the package files for bad ids, TOML errors, unknown fields, and
+values of the wrong type.`}, nil, a.catalogCheck),
 		fill,
 		a.command("rank [DIRECTORY]", "Rank the package files by popularity", details{
 			long: `Rank the package files from 0 to 100 by their installs on Arch and Debian;

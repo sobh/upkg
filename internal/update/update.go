@@ -12,10 +12,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"sync"
 
+	"github.com/BurntSushi/toml"
 	"github.com/sobh/upkg/internal/catalog"
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/repology"
@@ -86,18 +86,10 @@ func (u *Updater) Run(directory string) ([]Change, error) {
 	if u.Verbose {
 		u.Info("Updating '%s' from %s...", directory, u.System)
 	}
-	entries, err := os.ReadDir(directory)
-	if err != nil {
+	if _, err := os.ReadDir(directory); err != nil {
 		return nil, fmt.Errorf("Cannot read the package files in '%s'.", directory)
 	}
-	var files []string
-	for _, e := range entries {
-		if e.Type().IsRegular() {
-			files = append(files, filepath.Join(directory, e.Name()))
-		}
-	}
-	sort.Strings(files)
-	table, err := catalog.Table(files)
+	table, err := catalog.Table(catalog.PackageFiles(directory))
 	if err != nil {
 		return nil, fmt.Errorf("Cannot read the package files in '%s'.", directory)
 	}
@@ -110,7 +102,7 @@ func (u *Updater) Run(directory string) ([]Change, error) {
 		return changes, nil
 	}
 	for _, c := range changes {
-		if err := SetField(filepath.Join(directory, c.ID), c.Field, c.Value); err != nil {
+		if err := SetField(catalog.File(directory, c.ID), c.Field, c.Value); err != nil {
 			return changes, err
 		}
 	}
@@ -232,7 +224,7 @@ func (u *Updater) fetch(t output.Table, row []string) []string {
 	if u.Verbose {
 		u.Info("Fetched: %s", id)
 	}
-	values := []string{d.Description, newURL, newRepo, language, d.License, MiB(d.Size), loc, stars}
+	values := []string{d.Description, newURL, newRepo, language, d.License, catalog.Bytes(d.Size), loc, stars}
 	for i, v := range values {
 		values[i] = Clean(v)
 	}
@@ -337,35 +329,6 @@ func Clean(value string) string {
 	return regexp.MustCompile(`  +`).ReplaceAllString(value, " ")
 }
 
-// MiB returns a size, such as "4284.55 KiB", "5388KB", or "12 MB", in MiB,
-// or "" for none.
-func MiB(size string) string {
-	size = strings.TrimSpace(size)
-	if size == "" {
-		return ""
-	}
-	end := 0
-	for end < len(size) && (size[end] >= '0' && size[end] <= '9' || size[end] == '.') {
-		end++
-	}
-	var number float64
-	fmt.Sscanf(size[:end], "%g", &number)
-	unit := strings.ToUpper(strings.TrimSpace(size[end:]))
-	switch {
-	case strings.HasPrefix(unit, "K"):
-		number /= 1024
-	case strings.HasPrefix(unit, "G"):
-		number *= 1024
-	case strings.HasPrefix(unit, "M"):
-	default:
-		number /= 1048576
-	}
-	if number == 0 {
-		return ""
-	}
-	return fmt.Sprintf("%.2f MiB", number)
-}
-
 var (
 	forgeRepo = regexp.MustCompile(`^https?://(www\.)?(github\.com|codeberg\.org)/([^/]+)/([^/]+)`)
 	srhtRepo  = regexp.MustCompile(`^https?://(git\.sr\.ht)/(~[^/]+)/([^/]+)`)
@@ -437,10 +400,15 @@ func recipeRepo(urls []string, pkg, name string) string {
 // SetField sets a field in a package file: in place of its line, else
 // before the first field that follows it in catalog.Fields, else at the
 // end. The other lines, comments included, stay; the file keeps its mode.
+// The field's value must fit on its line.
 func SetField(file, field, value string) error {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return err
+	}
+	entry, err := catalog.Line(field, value)
+	if err != nil {
+		return fmt.Errorf("%s: %w", file, err)
 	}
 	rank := map[string]int{}
 	for i, name := range catalog.Fields {
@@ -453,16 +421,17 @@ func SetField(file, field, value string) error {
 	}
 	found, before := -1, -1
 	for i, line := range lines {
-		if strings.HasPrefix(line, field+":") {
+		m := keyPattern.FindStringSubmatch(line)
+		if m != nil && m[1] == field {
 			found = i
 		}
-		key, _, ok := strings.Cut(line, ":")
-		if ok && found < 0 && before < 0 && regexp.MustCompile(`^[a-z]+$`).MatchString(key) &&
-			rank[key] > rank[field] {
+		if m != nil && found < 0 && before < 0 && rank[m[1]] > rank[field] {
 			before = i
 		}
 	}
-	entry := field + ": " + value
+	if found >= 0 && !oneLine(lines[found]) {
+		return fmt.Errorf("%s: \"%s\" spans lines; set it by hand", file, field)
+	}
 	var out []string
 	for i, line := range lines {
 		if i == found {
@@ -478,6 +447,16 @@ func SetField(file, field, value string) error {
 		out = append(out, entry)
 	}
 	return replaceFile(file, []byte(strings.Join(out, "\n")+"\n"))
+}
+
+// keyPattern matches a "field = value" line, and its field.
+var keyPattern = regexp.MustCompile(`^([a-z]+)\s*=`)
+
+// oneLine reports whether a "field = value" line holds all its value: not
+// an array left open, nor a multi-line string.
+func oneLine(line string) bool {
+	var v map[string]any
+	return toml.Unmarshal([]byte(line), &v) == nil
 }
 
 // replaceFile writes a file's new content to a copy beside it, with its
