@@ -73,7 +73,7 @@ func run(args, environ []string) int {
 	u, _ := ui.Setup("text", settings, environ, ui.RealTerminal)
 	a := &app{settings: settings, sources: sources, problems: problems, environ: environ, env: environMap(environ),
 		ui: u, runner: system.New(true)}
-	a.system = system.Detect(settings.Get("UPKG_SYSTEM"), exec.LookPath)
+	a.system = system.Detect(settings.Get("system"), exec.LookPath)
 	root := a.commandTree()
 	root.SetArgs(args)
 	return a.exitCode(root.Execute())

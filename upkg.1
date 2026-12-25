@@ -292,11 +292,14 @@ all of them, and print what is left.
 .Ss Settings
 .Bl -tag -width Ds
 .It Cm config Op Ar setting ...
-Print every setting, the value upkg uses, and where it comes from: the
-environment, a config file, or the default.
+Print every setting, its environment variable, the value upkg uses, and
+where it comes from: the environment, a config file, or the default.
 With
 .Ar setting Ns s,
-print their values alone, a line each; a setting may be named without
+print their values alone, a line each; a setting is named by its key, such
+as
+.Ic columns.ls ,
+or its environment variable, with or without
 .Ql UPKG_
 and in any case.
 See
@@ -349,14 +352,15 @@ error, so that standard output holds the rows alone.
 .Xr upkg-config 5
 sets the human output's columns, colors, labels, and table style.
 .Sh ENVIRONMENT
-Every setting of
+The settings of
 .Xr upkg-config 5
-can be set in the environment, which wins over the config files.
+that are not tables can be set in the environment, which wins over the
+config files.
 .Sh FILES
 .Bl -tag -width Ds -compact
-.It Pa /etc/upkg/config
+.It Pa /etc/upkg/config.toml
 The system's settings.
-.It Pa ~/.config/upkg/config
+.It Pa ~/.config/upkg/config.toml
 The user's settings.
 .It Pa ~/.config/upkg/hosts/ , Pa ~/.config/upkg/lists/
 The hosts' files and the lists they include.

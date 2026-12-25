@@ -1,23 +1,20 @@
 $ upkg config
 exit 0
 --- stdout
-UPKG_SYSTEM	arch	environment
-UPKG_HOST	hera	environment
-UPKG_LISTS	TMP/lists	environment
-UPKG_AUR_HELPER	yay	default
-UPKG_CACHE	TMP/cache	environment
-UPKG_OUTPUT	auto	default
-UPKG_TABLE	plain	environment
-UPKG_COLORS		default
-UPKG_LABELS		default
-UPKG_FOOTER	4	default
-UPKG_LINKS	auto	default
-UPKG_LS_COLUMNS	name version repository size rank description	default
-UPKG_SEARCH_COLUMNS	name version installed repository size rank description	default
-UPKG_SEARCH_ORDER	last	default
-UPKG_REPOLOGY	off	environment
-UPKG_REPOLOGY_REPO	arch	default
-UPKG_DEBIAN_REPOLOGY	debian_13	default
-UPKG_FEDORA_REPOLOGY	fedora_45	default
-NO_COLOR		default
+system	UPKG_SYSTEM	arch	environment
+host	UPKG_HOST	hera	environment
+lists	UPKG_LISTS	TMP/lists	environment
+aur_helper	UPKG_AUR_HELPER	yay	default
+cache	UPKG_CACHE	TMP/cache	environment
+output	UPKG_OUTPUT	auto	default
+table	UPKG_TABLE	plain	environment
+footer	UPKG_FOOTER	4	default
+links	UPKG_LINKS	auto	default
+search_order	UPKG_SEARCH_ORDER	last	default
+columns.ls	UPKG_LS_COLUMNS	name,version,repository,size,rank,description	default
+columns.find	UPKG_FIND_COLUMNS	name,version,installed,repository,size,rank,description	default
+repology.enabled	UPKG_REPOLOGY	false	environment
+repology.repo	UPKG_REPOLOGY_REPO	arch	default
+repology.debian	UPKG_DEBIAN_REPOLOGY	debian_13	default
+repology.fedora	UPKG_FEDORA_REPOLOGY	fedora_45	default
 --- stderr

@@ -57,7 +57,7 @@ func removeObsolete(root string) {
 
 // cacheRoot returns the cache's directory, and whether UPKG_CACHE set it.
 func (a *app) cacheRoot() (string, bool) {
-	root, set := a.settings.Lookup("UPKG_CACHE")
+	root, set := a.settings.Lookup("cache")
 	return a.cacheDir(), set && root != ""
 }
 
@@ -124,7 +124,7 @@ func readable(dir string) {
 }
 
 // cacheDir returns the cache's directory: UPKG_CACHE, else the system's.
-func (a *app) cacheDir() string { return a.settings.Or("UPKG_CACHE", defaultCache) }
+func (a *app) cacheDir() string { return a.settings.Or("cache", defaultCache) }
 
 // indexSync refreshes the popularity tables, as the cache's owner: Arch's
 // and Debian's weekly, the AUR's daily, all of them with force; then it

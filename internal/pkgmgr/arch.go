@@ -62,7 +62,7 @@ func (b *arch) InstallAUR(r *system.Runner, names []string, o InstallOptions) er
 // Helper returns the AUR helper: UPKG_AUR_HELPER, else the first installed
 // of yay and paru, else "".
 func (b *arch) Helper() string {
-	if helper := b.env.Settings["UPKG_AUR_HELPER"]; helper != "" {
+	if helper := b.env.Settings["aur_helper"]; helper != "" {
 		return helper
 	}
 	for _, helper := range []string{"yay", "paru"} {

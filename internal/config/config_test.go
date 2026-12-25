@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -15,81 +16,138 @@ func write(t *testing.T, dir, name, text string) string {
 	return path
 }
 
+// The environment wins, then the user's file, then the system's, key by
+// key, a table's entries each.
 func TestPrecedence(t *testing.T) {
 	dir := t.TempDir()
-	user := write(t, dir, "user", "UPKG_OUTPUT=json\nUPKG_TABLE=plain\n")
-	system := write(t, dir, "system", "UPKG_OUTPUT=text\nUPKG_TABLE=box\nUPKG_LINKS=off\n")
+	user := write(t, dir, "user", "output = \"json\"\ntable = \"plain\"\n[labels]\nrepository = \"REPOSITORY\"\n")
+	system := write(t, dir, "system", "output = \"text\"\ntable = \"box\"\nlinks = \"off\"\n"+
+		"[labels]\nrepository = \"R\"\ninstalled = \"I\"\n")
 	settings, sources, problems := Load([]string{"UPKG_OUTPUT=human"}, user, system)
 	if len(problems) != 0 {
 		t.Fatalf("problems: %v", problems)
 	}
 	for key, want := range map[string][2]string{
-		"UPKG_OUTPUT": {"human", Environment}, // the environment wins
-		"UPKG_TABLE":  {"plain", user},        // the user's file over the system's
-		"UPKG_LINKS":  {"off", system},        // the system's file alone
+		"output":            {"human", Environment}, // the environment wins
+		"table":             {"plain", user},        // the user's file over the system's
+		"links":             {"off", system},        // the system's file alone
+		"labels.repository": {"REPOSITORY", user},
+		"labels.installed":  {"I", system}, // a table merged entry by entry
 	} {
 		if got := settings.Get(key); got != want[0] || sources[key] != want[1] {
 			t.Errorf("%s = %q from %q, want %q from %q", key, got, sources[key], want[0], want[1])
 		}
 	}
-	if _, set := sources["UPKG_CACHE"]; set {
-		t.Error("UPKG_CACHE has a source, though nothing sets it")
+	if _, set := sources["cache"]; set {
+		t.Error("cache has a source, though nothing sets it")
+	}
+	if labels := settings.Table("labels"); len(labels) != 2 || labels["installed"] != "I" {
+		t.Errorf("labels = %v", labels)
 	}
 }
 
-func TestParse(t *testing.T) {
+// TOML's types become text: numbers, booleans, lists joined by commas;
+// nested tables under a table become dotted keys.
+func TestTypes(t *testing.T) {
 	dir := t.TempDir()
-	file := write(t, dir, "config", `# a comment
-
-  UPKG_COLORS = "name=1;36"
-UPKG_TABLE='plain'
-UPKG_LINKS=
-BAD=1
-nokey
+	file := write(t, dir, "config.toml", `footer = 9
+[columns]
+ls = ["name", "size"]
+[repology]
+enabled = false
+[style.fields]
+name = "1;36"
+action.drift = "33"
 `)
 	settings, _, problems := Load(nil, file)
-	if got := settings.Get("UPKG_TABLE"); got != "plain" {
-		t.Errorf("UPKG_TABLE = %q, want unquoted plain", got)
+	if len(problems) != 0 {
+		t.Fatalf("problems: %v", problems)
 	}
-	if value, ok := settings.Lookup("UPKG_LINKS"); !ok || value != "" {
-		t.Errorf("UPKG_LINKS = %q, %v; want set and empty", value, ok)
+	for key, want := range map[string]string{
+		"footer": "9", "columns.ls": "name,size", "repology.enabled": "false",
+		"style.fields.name": "1;36", "style.fields.action.drift": "33",
+	} {
+		if got := settings.Get(key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
 	}
-	// "UPKG_COLORS " with a space before = is not a known key.
-	if len(problems) != 3 {
-		t.Fatalf("got %d problems, want 3: %v", len(problems), problems)
-	}
-	if problems[1].Line != 6 || problems[1].Text != "unknown setting: BAD" {
-		t.Errorf("problem = %v", problems[1])
-	}
-}
-
-func TestEnvironmentEmptyWins(t *testing.T) {
-	dir := t.TempDir()
-	file := write(t, dir, "config", "UPKG_COLORS=name=1\n")
-	settings, _, _ := Load([]string{"UPKG_COLORS="}, file)
-	if value, ok := settings.Lookup("UPKG_COLORS"); !ok || value != "" {
-		t.Errorf("UPKG_COLORS = %q, %v; want the environment's empty value", value, ok)
+	if settings.Enabled("repology.enabled") {
+		t.Error("repology is enabled")
 	}
 }
 
-// Within a file the last line of a key wins, as in a shell.
-func TestLastLineWins(t *testing.T) {
+// Wrong types and unknown keys are problems with their lines; the rest of
+// the file still counts.
+func TestProblems(t *testing.T) {
 	dir := t.TempDir()
-	file := write(t, dir, "config", "UPKG_TABLE=plain\nUPKG_TABLE=box\n")
-	if settings, _, _ := Load(nil, file); settings.Get("UPKG_TABLE") != "box" {
-		t.Errorf("UPKG_TABLE = %q, want the last line's box", settings.Get("UPKG_TABLE"))
+	file := write(t, dir, "config.toml", `# settings
+footer = "many"
+bogus = 1
+table = "plain"
+
+[columns]
+ls = "name"
+find = ["name", 2]
+
+[style]
+theme = "dark"
+`)
+	settings, _, problems := Load(nil, file)
+	var got []string
+	for _, p := range problems {
+		got = append(got, strings.TrimPrefix(p.Error(), file))
 	}
-	other := write(t, dir, "system", "UPKG_TABLE=plain\n")
-	if settings, _, _ := Load(nil, file, other); settings.Get("UPKG_TABLE") != "box" {
-		t.Errorf("UPKG_TABLE = %q, want the first file's box", settings.Get("UPKG_TABLE"))
+	want := []string{
+		":3: unknown setting: bogus",
+		":8: columns.find: not a list of strings: [name 2]",
+		":7: columns.ls: not a list of strings: name",
+		":2: footer: not a number: many",
+		":11: unknown setting: style.theme",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("problems:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if settings.Get("table") != "plain" {
+		t.Errorf("table = %q", settings.Get("table"))
+	}
+	machine := write(t, dir, "machine.toml", "system = \"arch\"\nhost = \"t430\"\n")
+	if settings, _, problems := Load(nil, machine); len(problems) != 2 || settings.Get("host") != "" ||
+		problems[0].Error() != machine+":2: host is this machine's: set UPKG_HOST in the environment" {
+		t.Errorf("the machine's settings: %v", problems)
+	}
+	bad := write(t, dir, "bad.toml", "table = \"a\"\ntable = \"b\"\n")
+	if _, _, problems := Load(nil, bad); len(problems) != 1 || problems[0].Line != 2 {
+		t.Errorf("a key twice: %v", problems)
+	}
+}
+
+// The environment: an empty value is set and hides the files; booleans
+// take on and off; lists take commas or spaces.
+func TestEnvironment(t *testing.T) {
+	dir := t.TempDir()
+	file := write(t, dir, "config.toml", "table = \"plain\"\n")
+	settings, _, problems := Load([]string{"UPKG_TABLE=", "UPKG_REPOLOGY=off",
+		"UPKG_LS_COLUMNS=name, size version"}, file)
+	if len(problems) != 0 {
+		t.Fatalf("problems: %v", problems)
+	}
+	if value, ok := settings.Lookup("table"); !ok || value != "" {
+		t.Errorf("table = %q, %v; want the environment's empty value", value, ok)
+	}
+	if settings.Get("repology.enabled") != "false" || settings.Get("columns.ls") != "name,size,version" {
+		t.Errorf("settings = %v", settings)
+	}
+	if _, _, problems := Load([]string{"UPKG_REPOLOGY=maybe"}); len(problems) != 1 ||
+		problems[0].Error() != "environment: UPKG_REPOLOGY: not on or off: maybe" {
+		t.Errorf("problems = %v", problems)
 	}
 }
 
 func TestUserFile(t *testing.T) {
-	if got := UserFile([]string{"XDG_CONFIG_HOME=/x", "HOME=/h"}); got != "/x/upkg/config" {
+	if got := UserFile([]string{"XDG_CONFIG_HOME=/x", "HOME=/h"}); got != "/x/upkg/config.toml" {
 		t.Errorf("got %q", got)
 	}
-	if got := UserFile([]string{"HOME=/h"}); got != "/h/.config/upkg/config" {
+	if got := UserFile([]string{"HOME=/h"}); got != "/h/.config/upkg/config.toml" {
 		t.Errorf("got %q", got)
 	}
 }

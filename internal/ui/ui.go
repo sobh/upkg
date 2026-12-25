@@ -24,8 +24,8 @@ const (
 )
 
 // defaultColors are each field's SGR code in human output, and zebra the
-// shaded rows'; UPKG_COLORS adds to them or changes them, and header sets
-// the headers'.
+// shaded rows'; [style.fields] adds to them or changes them, and header
+// sets the headers'.
 const defaultColors = "zebra=48;5;236:name=1;35:package=1;35:version=36:" +
 	"repository=34:size=36:path=36:" +
 	"license=33:url=4;34:source=4:" +
@@ -44,10 +44,10 @@ const defaultColors = "zebra=48;5;236:name=1;35:package=1;35:version=36:" +
 
 // Defaults are the values of the settings Setup reads, when not set.
 var Defaults = map[string]string{
-	"UPKG_OUTPUT": Auto, "UPKG_SEARCH_ORDER": "last", "UPKG_TABLE": "box", "UPKG_FOOTER": "4", "UPKG_LINKS": "auto",
+	"output": Auto, "search_order": "last", "table": "box", "footer": "4", "links": "auto",
 }
 
-// defaultLabels are the human headers' labels; UPKG_LABELS adds to them.
+// defaultLabels are the human headers' labels; [labels] adds to them.
 const defaultLabels = "repository=REPO:installed=INS"
 
 // UI is how upkg prints.
@@ -87,7 +87,7 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 	u := &UI{Out: os.Stdout, Err: os.Stderr}
 	u.Format = formatOption
 	if u.Format == "" {
-		u.Format = s.Get("UPKG_OUTPUT")
+		u.Format = s.Get("output")
 	}
 	if u.Format == "" || u.Format == Auto {
 		u.Format = Text
@@ -100,19 +100,19 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 	default:
 		return nil, &Problem{fmt.Sprintf("Unknown output format: %s (auto, human, text, or json)", u.Format), 1}
 	}
-	u.SearchOrder = s.Or("UPKG_SEARCH_ORDER", Defaults["UPKG_SEARCH_ORDER"])
+	u.SearchOrder = s.Or("search_order", Defaults["search_order"])
 	if u.SearchOrder != "first" && u.SearchOrder != "last" {
-		return nil, &Problem{fmt.Sprintf("Unknown search order: %s (first or last)", s.Get("UPKG_SEARCH_ORDER")), 1}
+		return nil, &Problem{fmt.Sprintf("Unknown search order: %s (first or last)", s.Get("search_order")), 1}
 	}
-	table := s.Or("UPKG_TABLE", Defaults["UPKG_TABLE"])
+	table := s.Or("table", Defaults["table"])
 	if table != "box" && table != "plain" {
 		return nil, &Problem{fmt.Sprintf("Unknown table style: %s (box or plain)", table), 1}
 	}
 
 	// The header is repeated at the bottom of a table over this many rows.
-	footer, err := strconv.Atoi(s.Or("UPKG_FOOTER", Defaults["UPKG_FOOTER"]))
+	footer, err := strconv.Atoi(s.Or("footer", Defaults["footer"]))
 	if err != nil || footer < 0 {
-		return nil, &Problem{fmt.Sprintf("Bad UPKG_FOOTER: %s (a number of rows)", s.Get("UPKG_FOOTER")), 1}
+		return nil, &Problem{fmt.Sprintf("Bad footer: %s (a number of rows)", s.Get("footer")), 1}
 	}
 
 	// The terminal's width: COLUMNS when exported, else asked.
@@ -124,23 +124,23 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 		Box:     table == "box",
 		Unicode: utf8Locale(env),
 		Width:   width,
-		Labels:  pairs(defaultLabels + ":" + s.Get("UPKG_LABELS")),
+		Labels:  overlay(pairs(defaultLabels), s.Table("labels")),
 		Footer:  footer,
 	}
 	human := stdoutTerminal && u.Format == Human
 	// Links in terminals that show them; the Linux console would print them.
 	if human {
-		switch s.Or("UPKG_LINKS", Defaults["UPKG_LINKS"]) + "/" + env["TERM"] {
+		switch s.Or("links", Defaults["links"]) + "/" + env["TERM"] {
 		case "auto/linux", "auto/dumb", "auto/":
 		default:
-			u.Style.Links = s.Get("UPKG_LINKS") != "off"
+			u.Style.Links = s.Get("links") != "off"
 		}
 	}
-	if _, noColor := s.Lookup("NO_COLOR"); noColor && s.Get("NO_COLOR") != "" {
+	if env["NO_COLOR"] != "" {
 		return u, nil
 	}
 	if human {
-		colors := pairs(defaultColors + ":" + s.Get("UPKG_COLORS"))
+		colors := overlay(pairs(defaultColors), s.Table("style.fields"))
 		// header and zebra are the headers' and the shaded rows' codes, not
 		// fields'; an empty zebra shades none.
 		head, set := colors["header"]
@@ -203,6 +203,14 @@ func (u *UI) DryRunStyle() (dim, command, reset string) {
 		return "", "", ""
 	}
 	return u.dim, u.command, u.reset
+}
+
+// overlay sets entries over defaults, and returns them.
+func overlay(defaults, entries map[string]string) map[string]string {
+	for key, value := range entries {
+		defaults[key] = value
+	}
+	return defaults
 }
 
 // pairs reads field=value pairs separated by colons; later ones win.

@@ -1,0 +1,24 @@
+$ upkg config
+exit 0
+--- stdout
+system	UPKG_SYSTEM	arch	environment
+host	UPKG_HOST	hera	environment
+lists	UPKG_LISTS	TMP/lists	environment
+aur_helper	UPKG_AUR_HELPER	yay	default
+cache	UPKG_CACHE	TMP/cache	environment
+output	UPKG_OUTPUT	auto	default
+table	UPKG_TABLE	box	environment
+footer	UPKG_FOOTER	9	TMP/config/upkg/config.toml
+links	UPKG_LINKS	auto	default
+search_order	UPKG_SEARCH_ORDER	last	default
+columns.ls	UPKG_LS_COLUMNS	name,size	TMP/config/upkg/config.toml
+columns.find	UPKG_FIND_COLUMNS	name,version,installed,repository,size,rank,description	default
+repology.enabled	UPKG_REPOLOGY	false	environment
+repology.repo	UPKG_REPOLOGY_REPO	arch	default
+repology.debian	UPKG_DEBIAN_REPOLOGY	debian_13	default
+repology.fedora	UPKG_FEDORA_REPOLOGY	fedora_45	default
+labels.repository		REPOSITORY	TMP/config/upkg/config.toml
+style.fields.action.drift		33	TMP/config/upkg/config.toml
+style.fields.name		1;36	TMP/config/upkg/config.toml
+--- stderr
+upkg: error: TMP/config/upkg/config.toml:4: unknown setting: bogus

@@ -1,7 +1,8 @@
-$ upkg config table UPKG_HOST no_color
+$ upkg config table UPKG_HOST columns.find repology_repo
 exit 0
 --- stdout
 box
 hera
-
+name,version,installed,repository,size,rank,description
+arch
 --- stderr

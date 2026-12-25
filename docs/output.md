@@ -41,8 +41,9 @@ code repository.
 Human output shows a few columns: `find` name, version, installed, repository,
 size, rank, and description; `ls` the same without installed. `-c COLUMNS`
 (`--columns`) picks others, in its order, separated by commas, for any command
-and format; `UPKG_SEARCH_COLUMNS` and `UPKG_LS_COLUMNS` set the human defaults.
-Text and json keep every field without `-c`.
+and format; `columns.find` and `columns.ls` in
+[config.toml](configuration.md#-configtoml) set the human defaults. Text and
+json keep every field without `-c`.
 
 ## 📈 Popularity
 
@@ -85,11 +86,14 @@ totals' Net Upgrade Size, is red as it grows (`grows`) and green as it shrinks
 (`shrinks`). apply's actions: green installs, cyan marks, yellow drift, red
 removals and unknown names, magenta ambiguous ones, dimmed what stays.
 
-`UPKG_COLORS` changes or adds colors as `field=SGR` pairs, or `field.value=SGR`
-for one value, separated by `:`:
+`[style.fields]` in [config.toml](configuration.md#-configtoml) changes or adds
+colors, an SGR code by field, or by `field.value` for one value:
 
-```sh
-UPKG_COLORS='name=1;36:version=33:action.drift=33'
+```toml
+[style.fields]
+name         = "1;36"
+version      = "33"
+action.drift = "33"
 ```
 
 The defaults:
@@ -106,13 +110,12 @@ setting=1  from.environment=1;33  from.default=2  zebra=48;5;236
 ```
 
 `header` sets the headers' code, by default `1;34`, and `1;4;34` in a plain
-table; `zebra` shades every other row, and `zebra=` shades none.
+table; `zebra` shades every other row, and `zebra = ""` shades none.
 
-Headers name `repository` `REPO` and `installed` `INS`; `UPKG_LABELS` changes or
-adds labels as `field=LABEL` pairs, such as `UPKG_LABELS=repository=REPOSITORY`.
-`UPKG_TABLE=plain` drops the borders; `UPKG_FOOTER` repeats a table's header at
-its bottom when it has more rows than that (default 4); `NO_COLOR` turns colors
-off.
+Headers name `repository` `REPO` and `installed` `INS`; `[labels]` changes or
+adds labels, such as `repository = "REPOSITORY"`. `table = "plain"` drops the
+borders; `footer` repeats a table's header at its bottom when it has more rows
+than that (default 4); `NO_COLOR` turns colors off.
 
 Tables fit the terminal: the description wraps between words down to 20
 characters, then the widest column gives way. Votes show in thousands or

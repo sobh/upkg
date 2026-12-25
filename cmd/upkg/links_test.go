@@ -43,7 +43,7 @@ func TestAddLinks(t *testing.T) {
 	for _, relevantLast := range []bool{true, false} {
 		os.Remove(asked)
 		a := &app{
-			settings:     config.Settings{"UPKG_CACHE": cache, "UPKG_INDEX": t.TempDir()},
+			settings:     config.Settings{"cache": cache},
 			env:          map[string]string{"HOME": t.TempDir()},
 			ui:           &ui.UI{Format: ui.Human, Style: output.Style{Links: true}, Out: os.Stdout, Err: os.Stderr},
 			system:       "void",
@@ -79,7 +79,7 @@ func TestAddLinksMostRelevant(t *testing.T) {
 	for relevantLast, ends := range map[bool][2]string{true: {"pkg300", "pkg101"}, false: {"pkg001", "pkg200"}} {
 		os.Remove(asked)
 		a := &app{
-			settings:     config.Settings{"UPKG_CACHE": cache, "UPKG_INDEX": t.TempDir()},
+			settings:     config.Settings{"cache": cache},
 			env:          map[string]string{"HOME": t.TempDir()},
 			ui:           &ui.UI{Format: ui.Human, Style: output.Style{Links: true}, Out: os.Stdout, Err: os.Stderr},
 			system:       "void",

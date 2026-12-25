@@ -2,5 +2,5 @@ $ upkg config bogus
 exit 1
 --- stdout
 --- stderr
-upkg: error: Unknown setting: bogus; the settings: UPKG_SYSTEM, UPKG_HOST, UPKG_LISTS, UPKG_AUR_HELPER, UPKG_CACHE, UPKG_OUTPUT, UPKG_TABLE, UPKG_COLORS, UPKG_LABELS, UPKG_FOOTER, UPKG_LINKS, UPKG_LS_COLUMNS, UPKG_SEARCH_COLUMNS, UPKG_SEARCH_ORDER, UPKG_REPOLOGY, UPKG_REPOLOGY_REPO, UPKG_DEBIAN_REPOLOGY, UPKG_FEDORA_REPOLOGY, NO_COLOR
+upkg: error: Unknown setting: bogus; the settings: system, host, lists, aur_helper, cache, output, table, footer, links, search_order, columns.ls, columns.find, repology.enabled, repology.repo, repology.debian, repology.fedora, labels.KEY, style.fields.KEY
 Usage: upkg config [SETTING...]

@@ -31,7 +31,7 @@ type applyOptions struct {
 // listsDir returns the directory of the host files, the lists, and
 // packages.map: UPKG_LISTS, else upkg's config directory.
 func (a *app) listsDir() string {
-	if dir := a.settings.Get("UPKG_LISTS"); dir != "" {
+	if dir := a.settings.Get("lists"); dir != "" {
 		return dir
 	}
 	return filepath.Join(a.configDir(), "upkg")
@@ -40,7 +40,7 @@ func (a *app) listsDir() string {
 // hostName returns this host's name in the lists: UPKG_HOST, else the
 // system's host name without its domain.
 func (a *app) hostName() string {
-	if host := a.settings.Get("UPKG_HOST"); host != "" {
+	if host := a.settings.Get("host"); host != "" {
 		return host
 	}
 	return systemHostName()
@@ -565,10 +565,10 @@ func (a *app) resolveField(e *pkgmap.Entry, field string) (pkgmap.Value, *proble
 	if field == a.system && a.backend().Has(e.ID) && e.Repology == "" {
 		return pkgmap.Value{Names: []string{e.ID}}, nil
 	}
-	if e.Repology == "" && a.settings.Get("UPKG_REPOLOGY") != "off" {
+	if e.Repology == "" && a.settings.Enabled("repology.enabled") {
 		e.Repology = a.findProject(e)
 	}
-	if e.Repology != "" && a.settings.Get("UPKG_REPOLOGY") != "off" {
+	if e.Repology != "" && a.settings.Enabled("repology.enabled") {
 		packages := a.repology().Project(e.Repology)
 		if len(packages) > 0 {
 			archName := firstName(e.Get("arch"))
@@ -617,7 +617,7 @@ func (a *app) newEntry(item lists.Item) (*pkgmap.Entry, *problem) {
 		return e, nil
 	}
 	project := ""
-	if a.settings.Get("UPKG_REPOLOGY") != "off" {
+	if a.settings.Enabled("repology.enabled") {
 		a.ui.Info("Looking up %s on Repology...", item.Name)
 		r := a.repology()
 		for _, column := range uniqueStrings([]string{a.system, "arch", "aur"}) {
@@ -698,7 +698,7 @@ func (a *app) refreshMap(m *pkgmap.Map) {
 		if e.Pinned {
 			continue
 		}
-		if e.Repology == "" && a.settings.Get("UPKG_REPOLOGY") != "off" {
+		if e.Repology == "" && a.settings.Enabled("repology.enabled") {
 			e.Repology = a.findProject(e)
 		}
 		if e.Repology == "" {

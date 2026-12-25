@@ -5,12 +5,13 @@ Usage:
   upkg config [SETTING...]
 
 Print every setting, the value upkg uses, and where it comes from: the
-environment, ~/.config/upkg/config (under XDG_CONFIG_HOME when set),
-/etc/upkg/config, or upkg's default, in that order of precedence. With
-settings named, print their values alone, a line each; a setting may be named
-without UPKG_ and in any case, such as table for UPKG_TABLE.
+environment, ~/.config/upkg/config.toml (under XDG_CONFIG_HOME when set),
+/etc/upkg/config.toml, or upkg's default, in that order of precedence. With
+settings named, print their values alone, a line each: a setting is named by
+its key, such as columns.ls, or its environment variable, with or without
+UPKG_ and in any case, such as ls_columns.
 
 Examples:
   upkg config
-  upkg config table lists
+  upkg config table columns.ls
 --- stderr

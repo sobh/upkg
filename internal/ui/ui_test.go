@@ -31,7 +31,7 @@ func TestFormat(t *testing.T) {
 	} {
 		s := config.Settings{}
 		if c.setting != "" {
-			s["UPKG_OUTPUT"] = c.setting
+			s["output"] = c.setting
 		}
 		u, err := Setup(c.option, s, nil, terminal(c.tty, false, 80))
 		if err != nil || u.Format != c.want {
@@ -42,7 +42,7 @@ func TestFormat(t *testing.T) {
 
 func TestProblems(t *testing.T) {
 	for _, s := range []config.Settings{
-		{"UPKG_OUTPUT": "yaml"}, {"UPKG_TABLE": "round"}, {"UPKG_SEARCH_ORDER": "middle"},
+		{"output": "yaml"}, {"table": "round"}, {"search_order": "middle"},
 	} {
 		_, err := Setup("", s, nil, terminal(true, false, 80))
 		var problem *Problem
@@ -53,7 +53,7 @@ func TestProblems(t *testing.T) {
 }
 
 func TestStyle(t *testing.T) {
-	s := config.Settings{"UPKG_COLORS": "name=1;36:zebra=", "UPKG_LABELS": "installed=INSTALLED"}
+	s := config.Settings{"style.fields.name": "1;36", "style.fields.zebra": "", "labels.installed": "INSTALLED"}
 	u, err := Setup("", s, []string{"LANG=en_US.UTF-8", "TERM=alacritty", "COLUMNS=90"}, terminal(true, true, 120))
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestStyle(t *testing.T) {
 	if _, set := st.Colors["zebra"]; set {
 		t.Error("zebra is a field's color")
 	}
-	u, _ = Setup("", config.Settings{"UPKG_COLORS": "header=1;35", "UPKG_TABLE": "plain"}, nil, terminal(true, true, 80))
+	u, _ = Setup("", config.Settings{"style.fields.header": "1;35", "table": "plain"}, nil, terminal(true, true, 80))
 	if u.Style.Head != "1;35" || u.Style.Zebra != "48;5;236" {
 		t.Errorf("header %q, zebra %q", u.Style.Head, u.Style.Zebra)
 	}
@@ -83,18 +83,18 @@ func TestStyle(t *testing.T) {
 // auto is human on a terminal, else text, as when unset.
 func TestAuto(t *testing.T) {
 	for onTerminal, want := range map[bool]string{true: Human, false: Text} {
-		u, err := Setup("", config.Settings{"UPKG_OUTPUT": Auto}, nil, terminal(onTerminal, false, 80))
+		u, err := Setup("", config.Settings{"output": Auto}, nil, terminal(onTerminal, false, 80))
 		if err != nil || u.Format != want {
 			t.Errorf("terminal %v: %v, %v; want %s", onTerminal, u, err, want)
 		}
 	}
-	if u, _ := Setup(Auto, config.Settings{"UPKG_OUTPUT": JSON}, nil, terminal(false, false, 80)); u.Format != Text {
-		t.Errorf("-o auto over UPKG_OUTPUT=json: %s", u.Format)
+	if u, _ := Setup(Auto, config.Settings{"output": JSON}, nil, terminal(false, false, 80)); u.Format != Text {
+		t.Errorf("-o auto over output = json: %s", u.Format)
 	}
 }
 
 func TestNoColorAndConsole(t *testing.T) {
-	u, _ := Setup("", config.Settings{"NO_COLOR": "1"}, []string{"TERM=linux"}, terminal(true, true, 80))
+	u, _ := Setup("", config.Settings{}, []string{"TERM=linux", "NO_COLOR=1"}, terminal(true, true, 80))
 	if u.Style.Colors != nil || u.Style.Links {
 		t.Errorf("style = %+v", u.Style)
 	}

@@ -1,0 +1,14 @@
+# A user's config.toml, for the config goldens.
+table  = "plain"
+footer = 9
+bogus  = true
+
+[columns]
+ls = ["name", "size"]
+
+[labels]
+repository = "REPOSITORY"
+
+[style.fields]
+name         = "1;36"
+action.drift = "33"

@@ -24,15 +24,15 @@ func upkgIn(t *testing.T, env []string, args ...string) (string, error) {
 func TestConfigFile(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "upkg"), 0o755)
-	os.WriteFile(filepath.Join(dir, "upkg", "config"),
-		[]byte("# a comment\nUPKG_HOST=\"from-config\"\n"), 0o644)
-	env := []string{"XDG_CONFIG_HOME=" + dir, "UPKG_SYSTEM=debian", "UPKG_CACHE=" + filepath.Join(dir, "cache")}
-	out, err := upkgIn(t, env, "-o", "text", "-c", "host", "index")
-	if err != nil || out != "from-config\n" {
+	os.WriteFile(filepath.Join(dir, "upkg", "config.toml"),
+		[]byte("# a comment\ntable = \"plain\"\n"), 0o644)
+	env := []string{"XDG_CONFIG_HOME=" + dir, "UPKG_SYSTEM=debian"}
+	out, err := upkgIn(t, env, "config", "table")
+	if err != nil || out != "plain\n" {
 		t.Errorf("from the config file: %q, %v", out, err)
 	}
-	out, err = upkgIn(t, append(env, "UPKG_HOST=from-env"), "-o", "text", "-c", "host", "index")
-	if err != nil || out != "from-env\n" {
+	out, err = upkgIn(t, append(env, "UPKG_TABLE=box"), "config", "table")
+	if err != nil || out != "box\n" {
 		t.Errorf("from the environment: %q, %v", out, err)
 	}
 }

@@ -4,4 +4,4 @@ exit 1
 many
 hera
 --- stderr
-upkg: error: Bad UPKG_FOOTER: many (a number of rows)
+upkg: error: Bad footer: many (a number of rows)

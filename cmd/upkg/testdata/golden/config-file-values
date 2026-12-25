@@ -1,0 +1,8 @@
+$ upkg config ls_columns labels.repository style.fields.action.drift
+exit 0
+--- stdout
+name,size
+REPOSITORY
+33
+--- stderr
+upkg: error: TMP/config/upkg/config.toml:4: unknown setting: bogus

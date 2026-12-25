@@ -146,7 +146,7 @@ func (a *app) unknownName(name, column string) string {
 	if column == "aur" {
 		asIs = ""
 	}
-	if a.settings.Get("UPKG_REPOLOGY") == "off" {
+	if !a.settings.Enabled("repology.enabled") {
 		return asIs
 	}
 	r := a.repology()
@@ -223,7 +223,7 @@ func (a *app) unknownName(name, column string) string {
 func (a *app) repology() *repology.Client {
 	if a.repologyClient == nil {
 		root := a.cacheDir()
-		_, override := a.settings.Lookup("UPKG_CACHE")
+		_, override := a.settings.Lookup("cache")
 		if !cache.Writable(root, filepath.Join(root, "repology"), override) {
 			home := a.env["XDG_CACHE_HOME"]
 			if home == "" {
@@ -240,9 +240,9 @@ func (a *app) repology() *repology.Client {
 
 // repologyRepo returns Repology's repository of a column.
 func (a *app) repologyRepo(column string) string {
-	return repology.Repo(column, a.system, a.settings.Get("UPKG_REPOLOGY_REPO"),
-		a.settings.Or("UPKG_DEBIAN_REPOLOGY", debianRepology),
-		a.settings.Or("UPKG_FEDORA_REPOLOGY", fedoraRepology))
+	return repology.Repo(column, a.system, a.settings.Get("repology.repo"),
+		a.settings.Or("repology.debian", debianRepology),
+		a.settings.Or("repology.fedora", fedoraRepology))
 }
 
 // Repology's repositories for the debian and fedora names, unless set.
@@ -774,7 +774,7 @@ func (a *app) list(args []string, o listOptions) int {
 			o.explicit && row[explicit] != "yes"
 	})
 	a.sortBy(rows, o.sort)
-	columns := a.columnsFor(a.settings.Get("UPKG_LS_COLUMNS"), lsColumns)
+	columns := a.columnsFor(a.settings.Get("columns.ls"), lsColumns)
 	return a.show(output.Table{Fields: listFields, Rows: rows}, false, columns, err)
 }
 
@@ -997,7 +997,7 @@ func (a *app) search(terms []string, installedOnly bool) int {
 			}
 		}
 	}
-	columns := a.columnsFor(a.settings.Get("UPKG_SEARCH_COLUMNS"), searchColumns)
+	columns := a.columnsFor(a.settings.Get("columns.find"), searchColumns)
 	return a.show(output.Table{Fields: searchFields, Rows: rows}, false, columns, err)
 }
 
@@ -1264,6 +1264,6 @@ func (a *app) installIDs(ids []string, o pkgmgr.InstallOptions) int {
 
 // ls's and find's human columns, unless set.
 const (
-	lsColumns     = "name version repository size rank description"
-	searchColumns = "name version installed repository size rank description"
+	lsColumns     = "name,version,repository,size,rank,description"
+	searchColumns = "name,version,installed,repository,size,rank,description"
 )
