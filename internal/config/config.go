@@ -24,39 +24,55 @@ const (
 	Int
 	Bool
 	List  // an array of strings; in the environment, separated by commas
-	Table // a table of strings, its keys free, such as labels
+	Table // a table of strings, its keys free, such as style.labels
 )
 
 // Key is a setting: its name in config.toml, dotted under its table, its
-// environment variable, "" for none, and its kind. EnvOnly settings are
-// the machine's, which a config file shared across machines must not set,
-// or for a run, such as lists for tests and previews.
+// environment variable, "" for none, its kind, and what it sets, which
+// config defaults and current write above it. EnvOnly settings are the
+// machine's, which a config file shared across machines must not set, or
+// for a run, such as lists for tests and previews.
 type Key struct {
 	Name, Env string
 	Kind      Kind
 	EnvOnly   bool
+	Doc       string
 }
 
 // Keys are the settings, in the order config prints them.
 var Keys = []Key{
-	{Name: "system", Env: "UPKG_SYSTEM", Kind: String, EnvOnly: true},
-	{Name: "host", Env: "UPKG_HOST", Kind: String, EnvOnly: true},
-	{Name: "lists", Env: "UPKG_LISTS", Kind: String, EnvOnly: true},
-	{Name: "aur_helper", Env: "UPKG_AUR_HELPER", Kind: String},
-	{Name: "cache", Env: "UPKG_CACHE", Kind: String},
-	{Name: "output", Env: "UPKG_OUTPUT", Kind: String},
-	{Name: "table", Env: "UPKG_TABLE", Kind: String},
-	{Name: "footer", Env: "UPKG_FOOTER", Kind: Int},
-	{Name: "links", Env: "UPKG_LINKS", Kind: String},
-	{Name: "search_order", Env: "UPKG_SEARCH_ORDER", Kind: String},
-	{Name: "columns.ls", Env: "UPKG_LS_COLUMNS", Kind: List},
-	{Name: "columns.find", Env: "UPKG_FIND_COLUMNS", Kind: List},
-	{Name: "repology.enabled", Env: "UPKG_REPOLOGY", Kind: Bool},
-	{Name: "repology.repo", Env: "UPKG_REPOLOGY_REPO", Kind: String, EnvOnly: true},
-	{Name: "repology.debian", Env: "UPKG_DEBIAN_REPOLOGY", Kind: String},
-	{Name: "repology.fedora", Env: "UPKG_FEDORA_REPOLOGY", Kind: String},
-	{Name: "labels", Env: "", Kind: Table},
-	{Name: "style.fields", Env: "", Kind: Table},
+	{Name: "system", Env: "UPKG_SYSTEM", Kind: String, EnvOnly: true,
+		Doc: "Act for another system: arch, void, debian, fedora, or openbsd."},
+	{Name: "host", Env: "UPKG_HOST", Kind: String, EnvOnly: true,
+		Doc: "This host's name in hosts/."},
+	{Name: "lists", Env: "UPKG_LISTS", Kind: String, EnvOnly: true,
+		Doc: "The directory of hosts/, lists/, and packages.map."},
+	{Name: "aur_helper", Env: "UPKG_AUR_HELPER", Kind: String,
+		Doc: "The AUR helper on Arch: yay or paru; by default the first installed."},
+	{Name: "cache", Env: "UPKG_CACHE", Kind: String,
+		Doc: "The cache, which holds the package index."},
+	{Name: "output", Env: "UPKG_OUTPUT", Kind: String,
+		Doc: "The output format: human, text, json, or auto (human on a terminal, else text)."},
+	{Name: "table", Env: "UPKG_TABLE", Kind: String,
+		Doc: "The tables' style: box or plain."},
+	{Name: "footer", Env: "UPKG_FOOTER", Kind: Int,
+		Doc: "Repeat the header at the bottom of tables with more rows than this."},
+	{Name: "links", Env: "UPKG_LINKS", Kind: String,
+		Doc: "Terminal hyperlinks: auto (none on the Linux console) or off."},
+	{Name: "search_order", Env: "UPKG_SEARCH_ORDER", Kind: String,
+		Doc: "Where find puts the best matches: first or last, just above the prompt."},
+	{Name: "columns.ls", Env: "UPKG_LS_COLUMNS", Kind: List,
+		Doc: "ls's human columns."},
+	{Name: "columns.find", Env: "UPKG_FIND_COLUMNS", Kind: List,
+		Doc: "find's human columns."},
+	{Name: "repology.enabled", Env: "UPKG_REPOLOGY", Kind: Bool,
+		Doc: "Whether upkg asks Repology for names neither packages.map nor this system knows."},
+	{Name: "repology.repo", Env: "UPKG_REPOLOGY_REPO", Kind: String, EnvOnly: true,
+		Doc: "Repology's repository for this system, such as debian_13."},
+	{Name: "style.labels", Kind: Table,
+		Doc: "The human headers' labels, by field."},
+	{Name: "style.fields", Kind: Table,
+		Doc: "The human output's SGR codes, by field, or field.value; header is the headers', zebra the shaded rows'."},
 }
 
 // Lookup returns the setting a name is, or the table a dotted name is in.

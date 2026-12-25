@@ -53,7 +53,7 @@ func TestProblems(t *testing.T) {
 }
 
 func TestStyle(t *testing.T) {
-	s := config.Settings{"style.fields.name": "1;36", "style.fields.zebra": "", "labels.installed": "INSTALLED"}
+	s := config.Settings{"style.fields.name": "1;36", "style.fields.zebra": "", "style.labels.installed": "INSTALLED"}
 	u, err := Setup("", s, []string{"LANG=en_US.UTF-8", "TERM=alacritty", "COLUMNS=90"}, terminal(true, true, 120))
 	if err != nil {
 		t.Fatal(err)

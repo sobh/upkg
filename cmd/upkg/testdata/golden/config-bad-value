@@ -1,4 +1,4 @@
-$ upkg config footer host
+$ upkg config get footer host
 exit 1
 --- stdout
 many

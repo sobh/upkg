@@ -2,16 +2,22 @@ $ upkg config -h
 exit 0
 --- stdout
 Usage:
-  upkg config [SETTING...]
+  upkg config [COMMAND]
 
-Print every setting, the value upkg uses, and where it comes from: the
-environment, ~/.config/upkg/config.toml (under XDG_CONFIG_HOME when set),
-/etc/upkg/config.toml, or upkg's default, in that order of precedence. With
-settings named, print their values alone, a line each: a setting is named by
-its key, such as columns.ls, or its environment variable, with or without
-UPKG_ and in any case, such as ls_columns.
+Print every setting, its environment variable, the value upkg uses, and
+where it comes from: the environment, ~/.config/upkg/config.toml (under
+XDG_CONFIG_HOME when set), /etc/upkg/config.toml, or upkg's default, in that
+order of precedence.
+
+Commands:
+  get       Print settings' values, a line each
+  defaults  Print every setting at its default, as a config.toml
+  current   Print the settings upkg uses now, as a config.toml
+  edit      Edit your config.toml, then check it
 
 Examples:
   upkg config
-  upkg config table columns.ls
+  upkg config get table
+  upkg config defaults
+  upkg config edit
 --- stderr

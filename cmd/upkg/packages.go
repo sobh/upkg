@@ -210,7 +210,7 @@ func (a *app) unknownName(name, column string) string {
 		}
 		return repology.Pick(packages, "aur", project, "")
 	}
-	if picked := repology.Pick(packages, a.repologyRepo(column), project, archName); picked != "" {
+	if picked := repology.Pick(packages, a.repologyRepoIn(column, packages), project, archName); picked != "" {
 		return picked
 	}
 	a.ui.Info("Repology has no %s package of %s; trying the name as it is.", column, name)
@@ -240,16 +240,19 @@ func (a *app) repology() *repology.Client {
 
 // repologyRepo returns Repology's repository of a column.
 func (a *app) repologyRepo(column string) string {
-	return repology.Repo(column, a.system, a.settings.Get("repology.repo"),
-		a.settings.Or("repology.debian", debianRepology),
-		a.settings.Or("repology.fedora", fedoraRepology))
+	return repology.Repo(column, a.system, a.settings.Get("repology.repo"))
 }
 
-// Repology's repositories for the debian and fedora names, unless set.
-const (
-	debianRepology = "debian_13"
-	fedoraRepology = "fedora_45"
-)
+// repologyRepoIn returns the repository of a column to pick a project's
+// packages from: another system's newest release the project is in, this
+// system's own.
+func (a *app) repologyRepoIn(column string, packages []repology.Package) string {
+	repo := a.repologyRepo(column)
+	if column != a.system {
+		repo = repology.Newest(packages, repo)
+	}
+	return repo
+}
 
 // systemNames returns the names of packages on this system, and on Arch
 // the AUR's too, once each.

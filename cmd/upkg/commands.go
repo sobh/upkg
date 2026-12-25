@@ -247,7 +247,7 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 			var problem *ui.Problem
 			errors.As(err, &problem)
 			fmt.Fprintf(os.Stderr, "upkg: error: %s\n", problem.Message)
-			if cmd.Name() != "config" {
+			if !isConfig(cmd) {
 				return exitError(problem.Code)
 			}
 			// config still prints the settings, to find the bad one, plainly.
@@ -257,8 +257,11 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 			}
 		}
 		a.ui = u
-		for _, problem := range a.problems {
-			u.Error("%v", problem)
+		// edit checks the file itself, after editing it.
+		if cmd.Name() != "edit" || !isConfig(cmd) {
+			for _, problem := range a.problems {
+				u.Error("%v", problem)
+			}
 		}
 		a.runner = system.New(a.opts.dryRun)
 		// Text and json are the rows alone: the commands, and what they
@@ -273,7 +276,7 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 		a.ready = true
 	}
 	// help and config work on any system, to say why one is not.
-	if !cmd.HasParent() || cmd.Name() == "help" || cmd.Name() == "config" {
+	if !cmd.HasParent() || cmd.Name() == "help" || isConfig(cmd) {
 		return nil
 	}
 	if a.system == "" {
@@ -285,6 +288,11 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 		return exitError(exitUnsupported)
 	}
 	return nil
+}
+
+// isConfig reports config and its commands.
+func isConfig(cmd *cobra.Command) bool {
+	return cmd.Name() == "config" || cmd.HasParent() && cmd.Parent().Name() == "config"
 }
 
 // Command groups, in the help.
@@ -368,7 +376,7 @@ func (a *app) commandTree() *cobra.Command {
 	root.AddCommand(in(packageGroup, a.packageCommands()...)...)
 	root.AddCommand(hidden(a.namesCommand())...)
 	root.AddCommand(in(catalogGroup, a.indexTree())...)
-	root.AddCommand(in(settingsGroup, a.configCommand())...)
+	root.AddCommand(in(settingsGroup, a.configTree())...)
 	root.InitDefaultHelpFlag()
 	root.Flags().Lookup("help").Usage = "Print this help, or with a command, its own"
 	return root

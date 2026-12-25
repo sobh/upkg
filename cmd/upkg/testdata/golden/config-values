@@ -1,4 +1,4 @@
-$ upkg config table UPKG_HOST columns.find repology_repo
+$ upkg config get table UPKG_HOST columns.find repology_repo
 exit 0
 --- stdout
 box

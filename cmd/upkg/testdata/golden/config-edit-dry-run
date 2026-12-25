@@ -1,0 +1,5 @@
+$ upkg -n config edit
+exit 0
+--- stdout
+--- stderr
+Dry run: nano TMP/config/upkg/config.toml

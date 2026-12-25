@@ -9,6 +9,7 @@
 set -A complete_upkg_1 -- add rm mark up find info ls files owner clean prune \
 	apply index config help
 
-set -A complete_upkg_2 -- sync schedule clean $(upkg -o text names -i 2>/dev/null)
+set -A complete_upkg_2 -- sync schedule clean get defaults current edit \
+	$(upkg -o text names -i 2>/dev/null)
 
 set -A complete_upkg_3 -- $(upkg -o text names -i 2>/dev/null)

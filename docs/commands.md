@@ -172,7 +172,9 @@ already, which the package manager skips.
 ## 🔧 config
 
 `upkg config` prints every setting, its value, and where it comes from;
-`upkg config table` prints one value. See [configuration](configuration.md).
+`config get`, `config defaults`, `config current`, and `config edit` print
+values, write out a `config.toml`, and edit yours. See
+[configuration](configuration.md#-upkg-config).
 
 ## ✂️ Short names and help
 

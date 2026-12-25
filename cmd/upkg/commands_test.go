@@ -27,11 +27,11 @@ func TestConfigFile(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "upkg", "config.toml"),
 		[]byte("# a comment\ntable = \"plain\"\n"), 0o644)
 	env := []string{"XDG_CONFIG_HOME=" + dir, "UPKG_SYSTEM=debian"}
-	out, err := upkgIn(t, env, "config", "table")
+	out, err := upkgIn(t, env, "config", "get", "table")
 	if err != nil || out != "plain\n" {
 		t.Errorf("from the config file: %q, %v", out, err)
 	}
-	out, err = upkgIn(t, append(env, "UPKG_TABLE=box"), "config", "table")
+	out, err = upkgIn(t, append(env, "UPKG_TABLE=box"), "config", "get", "table")
 	if err != nil || out != "box\n" {
 		t.Errorf("from the environment: %q, %v", out, err)
 	}

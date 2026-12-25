@@ -1,0 +1,5 @@
+$ upkg config edit
+exit 1
+--- stdout
+--- stderr
+upkg: error: TMP/config/upkg/config.toml:4: unknown setting: bogus

@@ -93,11 +93,11 @@ func TestWeak(t *testing.T) {
 func TestRepo(t *testing.T) {
 	for _, c := range []struct{ column, system, override, want string }{
 		{"arch", "arch", "", "arch"}, {"aur", "arch", "", "aur"},
-		{"debian", "arch", "", "debian_13"}, {"fedora", "arch", "", "fedora_45"},
+		{"debian", "arch", "", "debian_unstable"}, {"fedora", "arch", "", "fedora_rawhide"},
 		{"debian", "debian", "ubuntu_24_04", "ubuntu_24_04"},
 		{"void", "arch", "", "void_x86_64"},
 	} {
-		if got := Repo(c.column, c.system, c.override, "debian_13", "fedora_45"); got != c.want {
+		if got := Repo(c.column, c.system, c.override); got != c.want {
 			t.Errorf("Repo(%s on %s) = %q, want %q", c.column, c.system, got, c.want)
 		}
 	}
@@ -121,5 +121,22 @@ func TestRedirectAnswer(t *testing.T) {
 			t.Errorf("redirectAnswer(%d, %q) = %q, %v; want %q, %v",
 				c.status, c.location, project, known, c.project, c.known)
 		}
+	}
+}
+
+// Another system's rolling repository is its newest release a project is
+// in; without one, the rolling repository; others stay.
+func TestNewest(t *testing.T) {
+	packages := []Package{{Repo: "debian_12"}, {Repo: "debian_14"}, {Repo: "debian_13"},
+		{Repo: "debian_unstable"}, {Repo: "fedora_9"}, {Repo: "ubuntu_26_04"}}
+	for repo, want := range map[string]string{
+		"debian_unstable": "debian_14", "fedora_rawhide": "fedora_9", "arch": "arch", "debian_13": "debian_13",
+	} {
+		if got := Newest(packages, repo); got != want {
+			t.Errorf("Newest(%s) = %s, want %s", repo, got, want)
+		}
+	}
+	if got := Newest(packages[3:4], "debian_unstable"); got != "debian_unstable" {
+		t.Errorf("no release: %s", got)
 	}
 }

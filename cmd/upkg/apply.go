@@ -572,7 +572,7 @@ func (a *app) resolveField(e *pkgmap.Entry, field string) (pkgmap.Value, *proble
 		packages := a.repology().Project(e.Repology)
 		if len(packages) > 0 {
 			archName := firstName(e.Get("arch"))
-			name, candidates, sure := repology.Choose(packages, a.repologyRepo(field), e.Repology, archName)
+			name, candidates, sure := repology.Choose(packages, a.repologyRepoIn(field, packages), e.Repology, archName)
 			if !sure {
 				return pkgmap.Value{}, &problem{kind: "ambiguous", candidates: candidates}
 			}
@@ -651,7 +651,7 @@ func (a *app) newEntry(item lists.Item) (*pkgmap.Entry, *problem) {
 		archName = name
 	}
 	for _, system := range pkgmap.Systems {
-		name, _, sure := repology.Choose(packages, a.repologyRepo(system), project, archName)
+		name, _, sure := repology.Choose(packages, a.repologyRepoIn(system, packages), project, archName)
 		if !sure {
 			continue // settled when a host of that system needs it
 		}

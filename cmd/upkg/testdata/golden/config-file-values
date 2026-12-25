@@ -1,4 +1,4 @@
-$ upkg config ls_columns labels.repository style.fields.action.drift
+$ upkg config get ls_columns style.labels.repository style.fields.action.drift
 exit 0
 --- stdout
 name,size

@@ -54,6 +54,14 @@ a file,
 or with
 .Ql ", empty"
 after the source, an empty value.
+.Ic upkg config defaults
+prints a
+.Pa config.toml
+of every setting at its default, commented out, to start from;
+.Ic upkg config current
+the settings upkg uses now; and
+.Ic upkg config edit
+opens the user's file in the editor, then checks it.
 .Ss Format
 The files are TOML.
 Values have its types: strings in quotes, numbers,
@@ -191,14 +199,13 @@ never asks Repology; by default
 Repology's repository for this system, such as
 .Cm debian_13 ;
 by default from
-.Pa /etc/os-release .
-.It Ic repology.debian , Ev UPKG_DEBIAN_REPOLOGY
-Repology's repository for the Debian names, on other systems; by default
-.Cm debian_13 .
-.It Ic repology.fedora , Ev UPKG_FEDORA_REPOLOGY
-Repology's repository for the Fedora names, on other systems; by default
-.Cm fedora_45 .
-.It Ic labels . Ns Ar field
+.Pa /etc/os-release ,
+else
+.Cm debian_unstable
+or
+.Cm fedora_rawhide .
+Other systems' names come from the newest release each project is in.
+.It Ic style.labels . Ns Ar field
 The label of a field's header, which adds to or changes the built-in ones:
 .Cm repository
 is
@@ -276,7 +283,7 @@ table  = "plain"
 [columns]
 ls = ["name", "version", "size"]
 
-[labels]
+[style.labels]
 repository = "REPOSITORY"
 
 [style.fields]

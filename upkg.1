@@ -291,19 +291,38 @@ all of them, and print what is left.
 .El
 .Ss Settings
 .Bl -tag -width Ds
-.It Cm config Op Ar setting ...
+.It Cm config
 Print every setting, its environment variable, the value upkg uses, and
 where it comes from: the environment, a config file, or the default.
-With
-.Ar setting Ns s,
-print their values alone, a line each; a setting is named by its key, such
-as
+See
+.Xr upkg-config 5 .
+.It Cm config get Ar setting ...
+Print the settings' values alone, a line each; a setting is named by its
+key, such as
 .Ic columns.ls ,
 or its environment variable, with or without
 .Ql UPKG_
 and in any case.
-See
-.Xr upkg-config 5 .
+.It Cm config defaults
+Print every setting at its default, as a
+.Pa config.toml
+whose lines are commented out.
+.It Cm config current
+Print the settings upkg uses now, as a
+.Pa config.toml :
+what is set, with where it comes from, and the rest commented out at its
+defaults.
+.It Cm config edit
+Open the user's
+.Pa config.toml
+in
+.Ev VISUAL ,
+else
+.Ev EDITOR ,
+else
+.Xr vi 1 ,
+making it from the defaults when there is none; then check it, and name its
+problems.
 .El
 .Sh OUTPUT
 The query commands print the same fields on every system:

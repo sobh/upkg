@@ -6,7 +6,7 @@ bogus  = true
 [columns]
 ls = ["name", "size"]
 
-[labels]
+[style.labels]
 repository = "REPOSITORY"
 
 [style.fields]

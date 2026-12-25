@@ -324,9 +324,11 @@ func weak(name, archName string) bool {
 }
 
 // Repo returns Repology's repository of a column: arch, aur, and openbsd
-// as they are; void_ARCH; debian_N, fedora_N, or ubuntu_N_N from
-// /etc/os-release on that system, else the defaults.
-func Repo(column, system, override, debianDefault, fedoraDefault string) string {
+// as they are; void_ARCH; on Debian and Fedora themselves, debian_N,
+// fedora_N, or ubuntu_N_N from /etc/os-release; else their rolling
+// repositories, debian_unstable and fedora_rawhide, which Newest turns
+// into the newest release a project is in.
+func Repo(column, system, override string) string {
 	if column == system && override != "" {
 		return override
 	}
@@ -345,12 +347,33 @@ func Repo(column, system, override, debianDefault, fedoraDefault string) string 
 				return release
 			}
 		}
-		if column == "debian" {
-			return debianDefault
-		}
-		return fedoraDefault
+		return rolling[column]
 	}
 	return column
+}
+
+// rolling are Debian's and Fedora's rolling repositories.
+var rolling = map[string]string{"debian": "debian_unstable", "fedora": "fedora_rawhide"}
+
+// release matches a numbered release's repository, such as debian_14.
+var release = regexp.MustCompile(`^(debian|fedora)_([0-9]+)$`)
+
+// Newest returns, for a rolling repository, the newest numbered release of
+// its system that packages are in, such as debian_14 for debian_unstable:
+// Repology has every release, and each lags the rolling one less than
+// the stable one does; else, and for any other repository, repo.
+func Newest(packages []Package, repo string) string {
+	best, newest := repo, -1
+	for _, p := range packages {
+		m := release.FindStringSubmatch(p.Repo)
+		if m == nil || rolling[m[1]] != repo {
+			continue
+		}
+		if n, _ := strconv.Atoi(m[2]); n > newest {
+			best, newest = p.Repo, n
+		}
+	}
+	return best
 }
 
 // osRelease returns this system's Repology repository from

@@ -47,7 +47,7 @@ var Defaults = map[string]string{
 	"output": Auto, "search_order": "last", "table": "box", "footer": "4", "links": "auto",
 }
 
-// defaultLabels are the human headers' labels; [labels] adds to them.
+// defaultLabels are the human headers' labels; [style.labels] adds to them.
 const defaultLabels = "repository=REPO:installed=INS"
 
 // UI is how upkg prints.
@@ -124,7 +124,7 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 		Box:     table == "box",
 		Unicode: utf8Locale(env),
 		Width:   width,
-		Labels:  overlay(pairs(defaultLabels), s.Table("labels")),
+		Labels:  overlay(pairs(defaultLabels), s.Table("style.labels")),
 		Footer:  footer,
 	}
 	human := stdoutTerminal && u.Format == Human
@@ -203,6 +203,26 @@ func (u *UI) DryRunStyle() (dim, command, reset string) {
 		return "", "", ""
 	}
 	return u.dim, u.command, u.reset
+}
+
+// DefaultLabels returns the built-in labels, in order.
+func DefaultLabels() [][2]string { return orderedPairs(defaultLabels) }
+
+// DefaultColors returns the built-in colors, in order, with the headers'
+// in a box.
+func DefaultColors() [][2]string {
+	return append(orderedPairs(defaultColors), [2]string{"header", "1;34"})
+}
+
+// orderedPairs reads field=value pairs separated by colons, in order.
+func orderedPairs(spec string) [][2]string {
+	var list [][2]string
+	for _, pair := range strings.Split(spec, ":") {
+		if key, value, found := strings.Cut(pair, "="); found && key != "" {
+			list = append(list, [2]string{key, value})
+		}
+	}
+	return list
 }
 
 // overlay sets entries over defaults, and returns them.

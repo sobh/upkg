@@ -1,0 +1,5 @@
+$ upkg config edit
+exit 0
+--- stdout
+--- stderr
+upkg: Made TMP/edit-config/upkg/config.toml from the defaults.

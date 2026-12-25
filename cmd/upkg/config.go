@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -15,42 +18,75 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// configCommand is upkg config.
-func (a *app) configCommand() *cobra.Command {
-	return a.command("config [SETTING...]", "Print the settings, their values, and where they come from", details{
-		long: `Print every setting, the value upkg uses, and where it comes from: the
-environment, ~/.config/upkg/config.toml (under XDG_CONFIG_HOME when set),
-/etc/upkg/config.toml, or upkg's default, in that order of precedence. With
-settings named, print their values alone, a line each: a setting is named by
-its key, such as columns.ls, or its environment variable, with or without
-UPKG_ and in any case, such as ls_columns.`,
+// configTree is upkg config and its commands.
+func (a *app) configTree() *cobra.Command {
+	cfg := a.parent("config [COMMAND]", "Print the settings, or get, write out, or edit them", details{
+		long: `Print every setting, its environment variable, the value upkg uses, and
+where it comes from: the environment, ~/.config/upkg/config.toml (under
+XDG_CONFIG_HOME when set), /etc/upkg/config.toml, or upkg's default, in that
+order of precedence.`,
 		example: `  upkg config
-  upkg config table columns.ls`}, a.completeSettings, a.showConfig)
+  upkg config get table
+  upkg config defaults
+  upkg config edit`}, func() int { return a.showConfig() })
+	cfg.AddGroup(catCommands)
+	get := a.command("get SETTING...", "Print settings' values, a line each", details{
+		long: `Print the values of settings, a line each, for scripts. A setting is named
+by its key, such as columns.ls, or its environment variable, with or without
+UPKG_ and in any case, such as ls_columns.`,
+		example: `  upkg config get table
+  upkg config get columns.ls style.labels.repository`}, a.completeSettings, a.getConfig)
+	defaults := a.command("defaults", "Print every setting at its default, as a config.toml", details{
+		long: `Print every setting at its default, as a config.toml whose lines are commented
+out, each with what it sets: a file to start from, or to compare with
+config current.`,
+		example: `  upkg config defaults > ~/.config/upkg/config.toml
+  diff <(upkg config defaults) <(upkg config current)`}, nil,
+		func(args []string) int { return a.writeConfig(args, false) })
+	current := a.command("current", "Print the settings upkg uses now, as a config.toml", details{
+		long: `Print the settings upkg uses now, as a config.toml: what is set, from the
+environment and the config files, with where it comes from, and the rest at
+its defaults, commented out. The environment's own settings, such as
+UPKG_HOST, are named at the top, never set.`,
+		example: `  upkg config current > config.toml`}, nil,
+		func(args []string) int { return a.writeConfig(args, true) })
+	edit := a.command("edit", "Edit your config.toml, then check it", details{
+		long: `Open ~/.config/upkg/config.toml in VISUAL, else EDITOR, else vi, making it
+from config defaults when there is none; then check it, and name its
+problems.`,
+		example: `  upkg config edit
+  EDITOR=nano upkg config edit`}, nil, a.editConfig)
+	cfg.AddCommand(in(catCommands, get, defaults, current, edit)...)
+	return cfg
 }
 
 // configFields are config's columns: env is the setting's environment
 // variable, and from is where the value comes from.
 var configFields = []string{"setting", "env", "value", "from"}
 
-// showConfig prints every setting, and each entry of a table that is set:
-// its value, and where the value comes from; with settings named, their
-// values alone, a line each.
-func (a *app) showConfig(args []string) int {
-	if len(args) > 0 {
-		var names []string
-		for _, arg := range args {
-			name := a.settingName(arg)
-			if name == "" {
-				return a.usage("Unknown setting: %s; the settings: %s", arg, strings.Join(settingNames(), ", "))
-			}
-			names = append(names, name)
-		}
-		for _, name := range names {
-			value, _ := a.setting(name)
-			a.ui.Out.Write([]byte(value + "\n"))
-		}
-		return a.badSetting
+// getConfig prints settings' values, a line each.
+func (a *app) getConfig(args []string) int {
+	if len(args) == 0 {
+		return a.usage("Name a setting; the settings: %s", strings.Join(settingNames(), ", "))
 	}
+	var names []string
+	for _, arg := range args {
+		name := a.settingName(arg)
+		if name == "" {
+			return a.usage("Unknown setting: %s; the settings: %s", arg, strings.Join(settingNames(), ", "))
+		}
+		names = append(names, name)
+	}
+	for _, name := range names {
+		value, _ := a.setting(name)
+		a.ui.Out.Write([]byte(value + "\n"))
+	}
+	return a.badSetting
+}
+
+// showConfig prints every setting, and each entry of a table that is set:
+// its value, and where the value comes from.
+func (a *app) showConfig() int {
 	var rows [][]string
 	for _, k := range config.Keys {
 		if k.Kind != config.Table {
@@ -89,7 +125,7 @@ func settingNames() []string {
 }
 
 // settingName returns the setting a word names: its key, a table's entry
-// such as labels.repository, or its environment variable, in any case and
+// such as style.labels.repository, or its environment variable, in any case and
 // with or without UPKG_; "" for none.
 func (a *app) settingName(word string) string {
 	if k, ok := config.Lookup(word); ok && (k.Kind != config.Table || word != k.Name) {
@@ -162,16 +198,199 @@ func (a *app) settingDefault(name string) string {
 		return "true"
 	case "repology.repo":
 		if slices.Contains(system.Systems, a.system) {
-			return repology.Repo(a.system, a.system, "",
-				a.settings.Or("repology.debian", debianRepology),
-				a.settings.Or("repology.fedora", fedoraRepology))
+			return repology.Repo(a.system, a.system, "")
 		}
-	case "repology.debian":
-		return debianRepology
-	case "repology.fedora":
-		return fedoraRepology
 	case "cache":
 		return defaultCache
 	}
 	return ui.Defaults[name]
+}
+
+// writeConfig prints a config.toml of every setting a file may hold, each
+// under what it sets: with current, what is set, from where, and the rest
+// commented out at its default; else all of them so.
+func (a *app) writeConfig(args []string, current bool) int {
+	if len(args) > 0 {
+		return a.usage("%s takes no arguments.", a.name())
+	}
+	text := a.configTOML(current)
+	if _, err := a.ui.Out.Write([]byte(text)); err != nil {
+		return a.done(err)
+	}
+	return a.badSetting
+}
+
+// configTOML returns config defaults' or config current's text.
+func (a *app) configTOML(current bool) string {
+	var b strings.Builder
+	if current {
+		b.WriteString("# upkg's settings as they are now: what is set, and where from, and the rest\n" +
+			"# at its defaults, commented out. See upkg-config(5).\n")
+	} else {
+		b.WriteString("# upkg's settings at their defaults: uncomment a line to change it.\n" +
+			"# See upkg-config(5).\n")
+	}
+	var only, set []string
+	for _, k := range config.Keys {
+		if !k.EnvOnly {
+			continue
+		}
+		only = append(only, k.Name)
+		if value, ok := a.settings.Lookup(k.Name); ok && current {
+			set = append(set, k.Env+"="+value)
+		}
+	}
+	b.WriteString("#\n" + comment(strings.Join(only[:len(only)-1], ", ")+", and "+only[len(only)-1]+
+		" are set in the environment only, never in a file."))
+	if len(set) > 0 {
+		b.WriteString(comment("The environment sets: " + strings.Join(set, " ")))
+	}
+	table := ""
+	for _, k := range config.Keys {
+		if k.EnvOnly {
+			continue
+		}
+		if k.Kind == config.Table {
+			fmt.Fprintf(&b, "\n[%s]\n%s", k.Name, comment(k.Doc))
+			table = k.Name
+			for _, entry := range a.tableEntries(k.Name) {
+				b.WriteString(a.configLine(k.Name+"."+entry[0], entry[0], config.String, entry[1], current))
+			}
+			continue
+		}
+		name, gap := k.Name, "\n"
+		if dot := strings.LastIndex(k.Name, "."); dot > 0 {
+			if prefix := k.Name[:dot]; prefix != table {
+				fmt.Fprintf(&b, "\n[%s]\n", prefix)
+				table, gap = prefix, ""
+			}
+			name = k.Name[dot+1:]
+		}
+		b.WriteString(gap + comment(k.Doc))
+		b.WriteString(a.configLine(k.Name, name, k.Kind, a.settingDefault(k.Name), current))
+	}
+	return b.String()
+}
+
+// comment returns text as TOML comment lines, wrapped at 80 columns.
+func comment(text string) string {
+	var b strings.Builder
+	line := "#"
+	for _, word := range strings.Fields(text) {
+		if len(line)+1+len(word) > 80 {
+			b.WriteString(line + "\n")
+			line = "#"
+		}
+		line += " " + word
+	}
+	return b.String() + line + "\n"
+}
+
+// tableEntries returns a table's entries to write: the built-in ones, then
+// those the settings add, each with its default.
+func (a *app) tableEntries(table string) [][2]string {
+	var entries [][2]string
+	switch table {
+	case "style.labels":
+		entries = ui.DefaultLabels()
+	case "style.fields":
+		entries = ui.DefaultColors()
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		seen[e[0]] = true
+	}
+	var added []string
+	for key := range a.settings.Table(table) {
+		if !seen[key] {
+			added = append(added, key)
+		}
+	}
+	sort.Strings(added)
+	for _, key := range added {
+		entries = append(entries, [2]string{key, ""})
+	}
+	return entries
+}
+
+// configLine returns a setting's line, key = value: with current and the
+// setting set, its value and where from; else its default, commented out.
+func (a *app) configLine(full, key string, kind config.Kind, fallback string, current bool) string {
+	if current {
+		if value, ok := a.settings.Lookup(full); ok && value != "" {
+			source := a.sources[full]
+			if home := a.env["HOME"]; home != "" && strings.HasPrefix(source, home+"/") {
+				source = "~" + source[len(home):]
+			}
+			return fmt.Sprintf("%s = %s  # %s\n", key, tomlValue(kind, value), source)
+		}
+	}
+	return fmt.Sprintf("# %s = %s\n", key, tomlValue(kind, fallback))
+}
+
+// tomlValue writes a setting's value as TOML: a number or a boolean as it
+// is, a list as an array of strings, else a string.
+func tomlValue(kind config.Kind, value string) string {
+	switch kind {
+	case config.Int, config.Bool:
+		if value != "" {
+			return value
+		}
+	case config.List:
+		var items []string
+		for _, item := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' }) {
+			items = append(items, tomlString(item))
+		}
+		return "[" + strings.Join(items, ", ") + "]"
+	}
+	return tomlString(value)
+}
+
+// tomlString quotes a TOML basic string.
+func tomlString(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\t", `\t`).Replace(s) + `"`
+}
+
+// editConfig opens the user's config.toml in the editor, making it from the
+// defaults when there is none, then checks it.
+func (a *app) editConfig(args []string) int {
+	if len(args) > 0 {
+		return a.usage("%s takes no arguments.", a.name())
+	}
+	file := config.UserFile(a.environ)
+	editor := strings.Fields(a.env["VISUAL"])
+	if len(editor) == 0 {
+		editor = strings.Fields(a.env["EDITOR"])
+	}
+	if len(editor) == 0 {
+		editor = []string{"vi"}
+	}
+	command := append(editor, file)
+	if a.opts.dryRun {
+		a.runner.Run(command...)
+		return exitOK
+	}
+	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			return a.done(err)
+		}
+		if err := os.WriteFile(file, []byte(a.configTOML(false)), 0o644); err != nil {
+			return a.done(err)
+		}
+		a.ui.Info("Made %s from the defaults.", file)
+	}
+	cmd := exec.Command(command[0], command[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		a.ui.Error("%s failed: %v", command[0], err)
+		return exitFailed
+	}
+	_, _, problems := config.Load(nil, file)
+	for _, problem := range problems {
+		a.ui.Error("%v", problem)
+	}
+	if len(problems) > 0 {
+		return exitUsage
+	}
+	return exitOK
 }

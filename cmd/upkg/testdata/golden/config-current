@@ -1,0 +1,89 @@
+$ upkg config current
+exit 0
+--- stdout
+# upkg's settings as they are now: what is set, and where from, and the rest
+# at its defaults, commented out. See upkg-config(5).
+#
+# system, host, lists, and repology.repo are set in the environment only, never
+# in a file.
+# The environment sets: UPKG_SYSTEM=arch UPKG_HOST=hera
+# UPKG_LISTS=TMP/lists
+
+# The AUR helper on Arch: yay or paru; by default the first installed.
+# aur_helper = "yay"
+
+# The cache, which holds the package index.
+cache = "TMP/cache"  # environment
+
+# The output format: human, text, json, or auto (human on a terminal, else
+# text).
+# output = "auto"
+
+# The tables' style: box or plain.
+table = "box"  # environment
+
+# Repeat the header at the bottom of tables with more rows than this.
+footer = 9  # TMP/config/upkg/config.toml
+
+# Terminal hyperlinks: auto (none on the Linux console) or off.
+# links = "auto"
+
+# Where find puts the best matches: first or last, just above the prompt.
+# search_order = "last"
+
+[columns]
+# ls's human columns.
+ls = ["name", "size"]  # TMP/config/upkg/config.toml
+
+# find's human columns.
+# find = ["name", "version", "installed", "repository", "size", "rank", "description"]
+
+[repology]
+# Whether upkg asks Repology for names neither packages.map nor this system
+# knows.
+enabled = false  # environment
+
+[style.labels]
+# The human headers' labels, by field.
+repository = "REPOSITORY"  # TMP/config/upkg/config.toml
+# installed = "INS"
+
+[style.fields]
+# The human output's SGR codes, by field, or field.value; header is the
+# headers', zebra the shaded rows'.
+# zebra = "48;5;236"
+name = "1;36"  # TMP/config/upkg/config.toml
+# package = "1;35"
+# version = "36"
+# repository = "34"
+# size = "36"
+# path = "36"
+# license = "33"
+# url = "4;34"
+# source = "4"
+# depends = "2"
+# aur_votes = "33"
+# aur_popularity = "32"
+# arch_installs = "32"
+# debian_installs = "32"
+# rank = "1;32"
+# action.install = "1;32"
+# action.install-dep = "32"
+# action.mark = "1;36"
+# action.mark-dep = "36"
+action.drift = "33"  # TMP/config/upkg/config.toml
+# action.remove = "1;31"
+# action.keep = "2"
+# action.absent = "2"
+# action.ambiguous = "1;35"
+# action.unknown = "1;31"
+# installed = "32"
+# Totals = "1;35"
+# grows = "31"
+# shrinks = "32"
+# setting = "1"
+# from.environment = "1;33"
+# from.default = "2"
+# header = "1;34"
+--- stderr
+upkg: error: TMP/config/upkg/config.toml:4: unknown setting: bogus

@@ -112,8 +112,8 @@ setting=1  from.environment=1;33  from.default=2  zebra=48;5;236
 `header` sets the headers' code, by default `1;34`, and `1;4;34` in a plain
 table; `zebra` shades every other row, and `zebra = ""` shades none.
 
-Headers name `repository` `REPO` and `installed` `INS`; `[labels]` changes or
-adds labels, such as `repository = "REPOSITORY"`. `table = "plain"` drops the
+Headers name `repository` `REPO` and `installed` `INS`; `[style.labels]` changes
+or adds labels, such as `repository = "REPOSITORY"`. `table = "plain"` drops the
 borders; `footer` repeats a table's header at its bottom when it has more rows
 than that (default 4); `NO_COLOR` turns colors off.
 

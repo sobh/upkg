@@ -1,4 +1,4 @@
-$ upkg config system aur_helper
+$ upkg config get system aur_helper
 exit 0
 --- stdout
 bogus

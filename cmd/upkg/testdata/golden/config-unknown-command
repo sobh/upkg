@@ -1,0 +1,6 @@
+$ upkg config bogus
+exit 1
+--- stdout
+--- stderr
+upkg: error: Unknown command: bogus
+Usage: upkg config [COMMAND]

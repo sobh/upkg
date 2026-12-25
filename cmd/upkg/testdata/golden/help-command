@@ -27,7 +27,7 @@ The index:
   index   Show the package index, or sync, schedule, or clean it
 
 Settings:
-  config  Print the settings, their values, and where they come from
+  config  Print the settings, or get, write out, or edit them
 
 Options:
   -n, --dry-run           Print the commands that change the system,

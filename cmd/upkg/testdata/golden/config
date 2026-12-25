@@ -15,6 +15,4 @@ columns.ls	UPKG_LS_COLUMNS	name,version,repository,size,rank,description	default
 columns.find	UPKG_FIND_COLUMNS	name,version,installed,repository,size,rank,description	default
 repology.enabled	UPKG_REPOLOGY	false	environment
 repology.repo	UPKG_REPOLOGY_REPO	arch	default
-repology.debian	UPKG_DEBIAN_REPOLOGY	debian_13	default
-repology.fedora	UPKG_FEDORA_REPOLOGY	fedora_45	default
 --- stderr

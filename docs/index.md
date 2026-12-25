@@ -80,8 +80,11 @@ upkg keeps Repology's terms: no more than one request a second, an identifying
 `User-Agent`, and answers cached for a week, keeping only the names of the
 systems upkg supports. Where it cannot write the system's cache, it keeps them
 in `~/.cache/upkg`. This system's repository comes from `/etc/os-release`, such
-as `debian_13` or `ubuntu_24_04`; `UPKG_REPOLOGY_REPO` picks another, and
-`UPKG_REPOLOGY=off` never asks.
+as `debian_13` or `ubuntu_24_04`, else Debian's `debian_unstable` or Fedora's
+`fedora_rawhide`; `UPKG_REPOLOGY_REPO` picks another. Another system's names,
+for `packages.map`, come from the newest release each project is in, such as
+`debian_14` or `fedora_45`, else the rolling repository, so no release needs
+naming. `repology.enabled = false`, or `UPKG_REPOLOGY=off`, never asks.
 
 > [!NOTE]
 > Lookups send the package names you ask for to repology.org.

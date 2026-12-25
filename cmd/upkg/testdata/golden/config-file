@@ -15,9 +15,7 @@ columns.ls	UPKG_LS_COLUMNS	name,size	TMP/config/upkg/config.toml
 columns.find	UPKG_FIND_COLUMNS	name,version,installed,repository,size,rank,description	default
 repology.enabled	UPKG_REPOLOGY	false	environment
 repology.repo	UPKG_REPOLOGY_REPO	arch	default
-repology.debian	UPKG_DEBIAN_REPOLOGY	debian_13	default
-repology.fedora	UPKG_FEDORA_REPOLOGY	fedora_45	default
-labels.repository		REPOSITORY	TMP/config/upkg/config.toml
+style.labels.repository		REPOSITORY	TMP/config/upkg/config.toml
 style.fields.action.drift		33	TMP/config/upkg/config.toml
 style.fields.name		1;36	TMP/config/upkg/config.toml
 --- stderr

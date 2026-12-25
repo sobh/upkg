@@ -20,19 +20,19 @@ func write(t *testing.T, dir, name, text string) string {
 // key, a table's entries each.
 func TestPrecedence(t *testing.T) {
 	dir := t.TempDir()
-	user := write(t, dir, "user", "output = \"json\"\ntable = \"plain\"\n[labels]\nrepository = \"REPOSITORY\"\n")
+	user := write(t, dir, "user", "output = \"json\"\ntable = \"plain\"\n[style.labels]\nrepository = \"REPOSITORY\"\n")
 	system := write(t, dir, "system", "output = \"text\"\ntable = \"box\"\nlinks = \"off\"\n"+
-		"[labels]\nrepository = \"R\"\ninstalled = \"I\"\n")
+		"[style.labels]\nrepository = \"R\"\ninstalled = \"I\"\n")
 	settings, sources, problems := Load([]string{"UPKG_OUTPUT=human"}, user, system)
 	if len(problems) != 0 {
 		t.Fatalf("problems: %v", problems)
 	}
 	for key, want := range map[string][2]string{
-		"output":            {"human", Environment}, // the environment wins
-		"table":             {"plain", user},        // the user's file over the system's
-		"links":             {"off", system},        // the system's file alone
-		"labels.repository": {"REPOSITORY", user},
-		"labels.installed":  {"I", system}, // a table merged entry by entry
+		"output":                  {"human", Environment}, // the environment wins
+		"table":                   {"plain", user},        // the user's file over the system's
+		"links":                   {"off", system},        // the system's file alone
+		"style.labels.repository": {"REPOSITORY", user},
+		"style.labels.installed":  {"I", system}, // a table merged entry by entry
 	} {
 		if got := settings.Get(key); got != want[0] || sources[key] != want[1] {
 			t.Errorf("%s = %q from %q, want %q from %q", key, got, sources[key], want[0], want[1])
@@ -41,7 +41,7 @@ func TestPrecedence(t *testing.T) {
 	if _, set := sources["cache"]; set {
 		t.Error("cache has a source, though nothing sets it")
 	}
-	if labels := settings.Table("labels"); len(labels) != 2 || labels["installed"] != "I" {
+	if labels := settings.Table("style.labels"); len(labels) != 2 || labels["installed"] != "I" {
 		t.Errorf("labels = %v", labels)
 	}
 }

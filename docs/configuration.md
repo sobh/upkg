@@ -44,7 +44,7 @@ table = "plain"
 [repology]
 enabled = false
 
-[labels]
+[style.labels]
 repository = "REPOSITORY"
 installed  = "INSTALLED"
 ```
@@ -53,7 +53,7 @@ installed  = "INSTALLED"
 # ~/.config/upkg/config.toml
 table = "box"
 
-[labels]
+[style.labels]
 repository = "REPO"
 ```
 
@@ -85,10 +85,8 @@ find = ["name", "version", "installed", "repository", "size", "rank", "descripti
 
 [repology]
 enabled = true
-debian  = "debian_13"
-fedora  = "fedora_45"
 
-[labels]                         # header labels, by field
+[style.labels]                   # header labels, by field
 repository = "REPO"
 installed  = "INS"
 
@@ -108,8 +106,8 @@ zebra        = "48;5;236"        # the shaded rows; "" for none
 - A key twice in one file is an error, as TOML has it.
 - upkg reads the files and never runs them, so they are safe to keep in public
   dotfiles.
-- `[labels]` and `[style.fields]` add to the built-in labels and colors; see
-  [output](output.md#-human-output).
+- `[style.labels]` and `[style.fields]` add to the built-in labels and colors;
+  see [output](output.md#-human-output).
 
 ## 🔧 Settings
 
@@ -129,9 +127,7 @@ zebra        = "48;5;236"        # the shaded rows; "" for none
 | `columns.find`       | `UPKG_FIND_COLUMNS`       | list    | see [output](output.md)        | `find`'s human columns                                                                 |
 | `repology.enabled`   | `UPKG_REPOLOGY`           | boolean | `true`                         | Whether upkg asks [Repology](index.md#-repology)                                       |
 | `repology.repo`      | `UPKG_REPOLOGY_REPO` only | string  | from `/etc/os-release`         | Repology's repository for this system, such as `debian_13`                             |
-| `repology.debian`    | `UPKG_DEBIAN_REPOLOGY`    | string  | `debian_13`                    | Repology's repository for the `debian` names                                           |
-| `repology.fedora`    | `UPKG_FEDORA_REPOLOGY`    | string  | `fedora_45`                    | Repology's repository for the `fedora` names                                           |
-| `labels.FIELD`       |                           | string  | `REPO`, `INS`                  | A header's label                                                                       |
+| `style.labels.FIELD` |                           | string  | `REPO`, `INS`                  | A header's label                                                                       |
 | `style.fields.FIELD` |                           | string  | see [output](output.md)        | A field's SGR code, or `FIELD.VALUE`'s                                                 |
 
 In the environment, a list is separated by commas or spaces, and a boolean is
@@ -151,7 +147,7 @@ the files only. `NO_COLOR`, set and not empty, turns colors off.
 ## 🔎 upkg config
 
 `upkg config` prints every setting, its environment variable, the value upkg
-uses, and where it comes from, with each entry of `[labels]` and
+uses, and where it comes from, with each entry of `[style.labels]` and
 `[style.fields]` that is set:
 
 | `FROM`                       | Means                                              |
@@ -169,11 +165,30 @@ host              UPKG_HOST          t430                    default
 lists             UPKG_LISTS         /home/me/.config/upkg   default
 table             UPKG_TABLE         plain                   environment
 …
-labels.repository                    REPOSITORY              ~/.config/upkg/config.toml
+style.labels.repository              REPOSITORY              ~/.config/upkg/config.toml
 ```
 
-`upkg config SETTING…` prints the values alone, a line each, for scripts. A
-setting is named by its key, such as `columns.ls` or `labels.repository`, or by
-its environment variable, with or without `UPKG_` and in any case, such as
-`ls_columns`. It works on any system, and with a bad value too, which it names
-on stderr before printing, exiting with 1.
+It works on any system, and with a bad value too, which it names on stderr
+before printing, exiting with 1. Its commands:
+
+| Command                    | Does                                                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `upkg config get SETTING…` | Print the values alone, a line each, for scripts                                                                             |
+| `upkg config defaults`     | Print every setting at its default, as a `config.toml` commented out                                                         |
+| `upkg config current`      | Print the settings upkg uses now, as a `config.toml`: what is set, from where, and the rest commented out at its defaults    |
+| `upkg config edit`         | Open your `config.toml` in `$VISUAL`, else `$EDITOR`, else `vi`, making it from `defaults` when there is none; then check it |
+
+`get` names a setting by its key, such as `columns.ls` or
+`style.labels.repository`, or by its environment variable, with or without
+`UPKG_` and in any case, such as `ls_columns`.
+
+`defaults` and `current` write each setting under a comment saying what it sets,
+in the same order, so they compare line by line; neither sets the
+environment-only settings, and `current` names those the environment sets at the
+top:
+
+```sh
+upkg config defaults > ~/.config/upkg/config.toml   # a file to start from
+upkg config current > config.toml                   # the layers in one file
+diff <(upkg config defaults) <(upkg config current) # what you changed
+```

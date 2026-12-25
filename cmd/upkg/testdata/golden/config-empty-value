@@ -1,4 +1,4 @@
-$ upkg config table
+$ upkg config get table
 exit 0
 --- stdout
 box
