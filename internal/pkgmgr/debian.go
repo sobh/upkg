@@ -93,9 +93,30 @@ func (b *debian) Info(names []string) (Records, error) {
 	return records, err
 }
 
-func (b *debian) Version(names []string) (Records, error) {
-	out, err := query(append([]string{"dpkg-query", "-W", "-f", "${Package}\t${Version}\n"}, names...)...)
-	return tabbed(out), err
+// Inventory reads dpkg-query, whose sizes are in KiB, and apt-mark
+// showmanual for the packages installed by name; the repository is left
+// empty, as search leaves it.
+func (b *debian) Inventory(names []string) (Records, error) {
+	out, err := query("dpkg-query", "-W", "-f",
+		"${db:Status-Status}\t${Package}\t${Version}\t${Installed-Size}\t${binary:Summary}\n")
+	manual, _ := quiet("apt-mark", "showmanual")
+	explicit := setOf(lines(manual))
+	var records Records
+	for _, f := range tabbed(out) {
+		if len(f) < 5 || f[0] != "installed" {
+			continue
+		}
+		size := ""
+		if kib, convErr := strconv.ParseInt(f[3], 10, 64); convErr == nil {
+			size = strconv.FormatInt(kib*1024, 10)
+		}
+		records = append(records, []string{f[1], f[2], "", size, explicitly(explicit, f[1]), f[4]})
+	}
+	picked, pickErr := pick(records, names)
+	if err == nil {
+		err = pickErr
+	}
+	return picked, err
 }
 
 func (b *debian) Files(names []string) (Records, error) {

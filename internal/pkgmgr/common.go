@@ -70,6 +70,48 @@ func notInstalled(pkg string) {
 	fmt.Fprintf(os.Stderr, "upkg: error: %s is not installed.\n", pkg)
 }
 
+// pick returns the records of the names, reporting each that is not
+// installed; with no names, every record.
+func pick(records Records, names []string) (Records, error) {
+	if len(names) == 0 {
+		return records, nil
+	}
+	byName := map[string]Records{}
+	for _, record := range records {
+		byName[record[0]] = append(byName[record[0]], record)
+	}
+	var picked Records
+	var failed error
+	for _, name := range names {
+		found, ok := byName[name]
+		if !ok {
+			notInstalled(name)
+			failed = Status(1)
+			continue
+		}
+		picked = append(picked, found...)
+		delete(byName, name)
+	}
+	return picked, failed
+}
+
+// explicitly returns "yes" when a package is in a set, else "no".
+func explicitly(set map[string]bool, name string) string {
+	if set[name] {
+		return "yes"
+	}
+	return "no"
+}
+
+// setOf returns a set of names.
+func setOf(names []string) map[string]bool {
+	set := map[string]bool{}
+	for _, name := range names {
+		set[name] = true
+	}
+	return set
+}
+
 // fieldsWith returns each line's field at a position.
 func fieldsWith(out string, position int) []string {
 	var names []string

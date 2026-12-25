@@ -36,8 +36,10 @@ type Backend interface {
 	// Info returns name, version, repository, size, license, url,
 	// depends, description.
 	Info(names []string) (Records, error)
-	// Version returns name and version of installed packages.
-	Version(names []string) (Records, error)
+	// Inventory returns name, version, repository, size in bytes,
+	// explicit ("yes" when installed by name, "no" as a dependency), and
+	// description of the installed packages, or of those named.
+	Inventory(names []string) (Records, error)
 	// Files returns package and path of installed packages' files.
 	Files(names []string) (Records, error)
 	// Owner returns path, package, and version of the package owning a

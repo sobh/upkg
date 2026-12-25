@@ -358,7 +358,8 @@ func (a *app) commandTree() *cobra.Command {
 }
 
 func (a *app) packageCommands() []*cobra.Command {
-	var reinstall, installedOnly, upgradable bool
+	var reinstall, installedOnly bool
+	var lo listOptions
 	install := alias(a.command("add [-f] PACKAGE...", "Install packages", details{
 		long: `Install packages, and on Arch, from the AUR with yay or paru those only the
 AUR has. -f reinstalls them, and builds AUR packages again, -git ones from
@@ -387,15 +388,23 @@ first.`,
 		func(args []string) int { return a.searchCommand(args, installedOnly) }), "search")
 	find.Flags().BoolVarP(&installedOnly, "installed", "i", false, "Installed packages only")
 
-	list := alias(a.command("ls [-u] [PACKAGE...]", "List installed packages and their versions", details{
-		long: `List the installed packages, or those named, with their versions, and why
+	list := alias(a.command("ls [-eu] [-s FIELD] [PACKAGE...]", "List installed packages", details{
+		long: `List the installed packages, or those named, as find lists its results:
+with their versions, repositories, sizes, ranks, and descriptions, and why
 each is outdated: an update, a flag on Arch or the AUR, or a newer version
-upstream. -u lists only those with an update.`,
+upstream. They are in name order, or with -s by a field: numbers the largest
+first, and in human output, as find, the largest last. -e lists only the
+packages installed by name, not as dependencies; -u only those with an
+update.`,
 		example: `  upkg ls
+  upkg ls -e -s size
   upkg ls -u
   upkg ls bash zsh`}, a.completePackages(true),
-		func(args []string) int { return a.list(args, upgradable) }), "list", "versions")
-	list.Flags().BoolVarP(&upgradable, "upgradable", "u", false, "Only the packages with an update")
+		func(args []string) int { return a.list(args, lo) }), "list", "versions")
+	list.Flags().BoolVarP(&lo.explicit, "explicit", "e", false, "Only the packages installed by name")
+	list.Flags().BoolVarP(&lo.upgradable, "upgradable", "u", false, "Only the packages with an update")
+	list.Flags().StringVarP(&lo.sort, "sort", "s", "name", "Sort by `FIELD`, such as size or rank")
+	list.RegisterFlagCompletionFunc("sort", values(listFields...))
 
 	var c pkgmgr.CleanOptions
 	clean := alias(a.command("clean [-a] [-k N] [-r]", "Remove downloaded packages from the package cache", details{

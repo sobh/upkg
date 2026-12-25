@@ -105,3 +105,39 @@ func TestSuggest(t *testing.T) {
 		}
 	}
 }
+
+// ls sorts by name, or by a field: numbers the largest first, and the
+// empty last; text by its value; ties by name.
+func TestSortRows(t *testing.T) {
+	rows := func() [][]string {
+		return [][]string{
+			{"zsh", "7276134", "79.79%"}, {"bat", "", "5%"}, {"acl", "356515", "79.79%"}, {"git", "35169239", ""},
+		}
+	}
+	names := func(rows [][]string) string {
+		var out []string
+		for _, row := range rows {
+			out = append(out, row[0])
+		}
+		return strings.Join(out, " ")
+	}
+	for _, test := range []struct {
+		key     int
+		want    string
+		numeric bool
+	}{
+		{0, "acl bat git zsh", false},
+		{1, "git zsh acl bat", true},
+		{2, "acl zsh bat git", true},
+	} {
+		r := rows()
+		if numeric := sortRows(r, test.key); names(r) != test.want || numeric != test.numeric {
+			t.Errorf("key %d: %s (numeric %v), want %s (%v)", test.key, names(r), numeric, test.want, test.numeric)
+		}
+	}
+	// A field with text sorts as text.
+	r := [][]string{{"b", "extra"}, {"a", "core"}, {"c", "1"}}
+	if sortRows(r, 1) || names(r) != "c a b" {
+		t.Errorf("text: %s", names(r))
+	}
+}

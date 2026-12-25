@@ -84,14 +84,25 @@ func (b *openbsd) Info(names []string) (Records, error) {
 	return records, failed
 }
 
-func (b *openbsd) Version(names []string) (Records, error) {
-	out, err := query(append([]string{"pkg_info", "-I"}, names...)...)
+// Inventory reads pkg_info, "name-version comment" a line, and pkg_info
+// -mq for the packages installed by name; pkg_info has no size for them
+// all, and the repository is left empty, as search leaves it.
+func (b *openbsd) Inventory(names []string) (Records, error) {
+	out, err := query("pkg_info")
+	manual, _ := quiet("pkg_info", "-mq")
+	explicit := setOf(lines(manual))
 	var records Records
-	for _, pkgver := range fieldsWith(out, 0) {
+	for _, line := range lines(out) {
+		pkgver, comment, _ := strings.Cut(line, " ")
 		name, version := splitPkgver(pkgver)
-		records = append(records, []string{name, version})
+		records = append(records, []string{name, version, "", "", explicitly(explicit, pkgver),
+			strings.TrimSpace(comment)})
 	}
-	return records, err
+	picked, pickErr := pick(records, names)
+	if err == nil {
+		err = pickErr
+	}
+	return picked, err
 }
 
 func (b *openbsd) Files(names []string) (Records, error) {

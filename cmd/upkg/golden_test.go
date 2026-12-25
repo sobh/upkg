@@ -69,6 +69,7 @@ var goldenCases = []goldenCase{
 	c("catalog-search-without-term", "", "catalog", "find"),
 	c("catalog-ids", "", "catalog", "ids"),
 	c("catalog-tags", "", "catalog", "tags"),
+	c("ls-sort-unknown", "", "ls", "-s", "nope"),
 	c("catalog-tags-arguments", "", "catalog", "tags", "dev"),
 	c("catalog-ids-descriptions", "", "catalog", "ids", "-d", "de"),
 	c("catalog-ids-json", "", "-o", "json", "catalog", "ids", "z"),

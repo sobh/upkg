@@ -259,9 +259,109 @@ func parsePacmanInfo(out string) Records {
 
 func isLetter(c byte) bool { return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' }
 
-func (b *arch) Version(names []string) (Records, error) {
-	out, err := query(append([]string{"pacman", "-Q"}, names...)...)
-	return columns(out, 2), err
+// pacmanDB is pacman's database directory.
+var pacmanDB = "/var/lib/pacman"
+
+// Inventory reads pacman's local database, each package's desc file, whose
+// %REASON% is 1 for a dependency. The repository is the first that has the
+// package, from the snapshot, else pacman -Sl; else aur when the AUR's dump
+// has it, else local.
+func (b *arch) Inventory(names []string) (Records, error) {
+	dir := filepath.Join(pacmanDB, "local")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var records Records
+	for _, entry := range entries {
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name(), "desc"))
+		if err != nil {
+			continue
+		}
+		desc := descFields(data)
+		explicit := "yes"
+		if desc["REASON"] == "1" {
+			explicit = "no"
+		}
+		records = append(records, []string{desc["NAME"], desc["VERSION"], "", desc["SIZE"], explicit, desc["DESC"]})
+	}
+	records, err = pick(records, names)
+	repositories := b.repositories(records)
+	for _, record := range records {
+		record[2] = repositories[record[0]]
+	}
+	return records, err
+}
+
+// descFields returns the first value of each %KEY% of a desc file.
+func descFields(data []byte) map[string]string {
+	fields := map[string]string{}
+	key := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		switch {
+		case strings.HasPrefix(line, "%") && strings.HasSuffix(line, "%") && len(line) > 2:
+			key = line[1 : len(line)-1]
+		case key != "" && line != "":
+			fields[key] = line
+			key = ""
+		}
+	}
+	return fields
+}
+
+// repositories returns the repository of each record's package: the first
+// sync database's, else aur or local.
+func (b *arch) repositories(records Records) map[string]string {
+	names := make([]string, len(records))
+	for i, record := range records {
+		names[i] = record[0]
+	}
+	repositories := map[string]string{}
+	if data := b.snapshot(); data != nil {
+		for name, row := range firstRows(snapshotRows(data, names)) {
+			repositories[name] = row[2]
+		}
+	} else {
+		out, _ := quiet("pacman", "-Sl")
+		for _, line := range lines(out) {
+			if f := strings.Fields(line); len(f) >= 2 && repositories[f[1]] == "" {
+				repositories[f[1]] = f[0]
+			}
+		}
+	}
+	var foreign []string
+	for _, name := range names {
+		if repositories[name] == "" {
+			foreign = append(foreign, name)
+		}
+	}
+	inAUR := aurHas(b.aurDump(), foreign)
+	for _, name := range foreign {
+		repositories[name] = "local"
+		if inAUR[name] {
+			repositories[name] = "aur"
+		}
+	}
+	return repositories
+}
+
+// aurHas returns which of the names the AUR's dump lists.
+func aurHas(dump string, names []string) map[string]bool {
+	has := map[string]bool{}
+	if len(names) == 0 {
+		return has
+	}
+	data, err := os.ReadFile(dump)
+	if err != nil {
+		return has
+	}
+	wanted := setOf(names)
+	for _, line := range lines(string(data)) {
+		if name, _, ok := strings.Cut(line, "\t"); ok && wanted[name] {
+			has[name] = true
+		}
+	}
+	return has
 }
 
 func (b *arch) Files(names []string) (Records, error) {

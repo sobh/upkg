@@ -1,6 +1,9 @@
 package pkgmgr
 
 import (
+	"encoding/xml"
+	"io"
+	"os"
 	"regexp"
 	"strings"
 
@@ -91,23 +94,6 @@ func (b *void) Info(names []string) (Records, error) {
 	return records, failed
 }
 
-func (b *void) Version(names []string) (Records, error) {
-	var records Records
-	var failed error
-	for _, pkg := range names {
-		out, _ := quiet("xbps-query", "-p", "pkgver", pkg)
-		pkgver := strings.TrimSpace(out)
-		if pkgver == "" {
-			notInstalled(pkg)
-			failed = Status(1)
-			continue
-		}
-		name, version := splitPkgver(pkgver)
-		records = append(records, []string{name, version})
-	}
-	return records, failed
-}
-
 func (b *void) Files(names []string) (Records, error) {
 	var records Records
 	var failed error
@@ -156,15 +142,85 @@ func withoutVersion(pkgvers []string) []string {
 	return names
 }
 
-// InstalledVersions reads xbps-query -l: "ii name-version description".
-func (b *void) InstalledVersions() (Records, error) {
-	out, err := query("xbps-query", "-l")
-	var records Records
-	for _, pkgver := range fieldsWith(out, 1) {
-		name, version := splitPkgver(pkgver)
-		records = append(records, []string{name, version})
+// xbpsPkgdb is xbps's package database.
+var xbpsPkgdb = "/var/db/xbps/pkgdb-0.38.plist"
+
+// Inventory reads xbps's package database, whose automatic-install is
+// true for a dependency; the repository is left empty, as search leaves
+// it.
+func (b *void) Inventory(names []string) (Records, error) {
+	f, err := os.Open(xbpsPkgdb)
+	if err != nil {
+		return nil, err
 	}
-	return records, err
+	defer f.Close()
+	records, err := readPkgdb(f)
+	if err != nil {
+		return nil, err
+	}
+	return pick(records, names)
+}
+
+// readPkgdb reads the packages of an xbps pkgdb plist: a dict of package
+// names, each a dict of its properties, some of them dicts and arrays.
+func readPkgdb(r io.Reader) (Records, error) {
+	dec := xml.NewDecoder(r)
+	var records Records
+	depth := 0 // of dicts and arrays: 1 in the packages, 2 in one's properties
+	key := ""
+	var props map[string]string
+	var text strings.Builder
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return records, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			text.Reset()
+			switch t.Name.Local {
+			case "dict", "array":
+				depth++
+				if depth == 2 {
+					props = map[string]string{}
+				}
+			case "true", "false":
+				if depth == 2 && key != "" {
+					props[key], key = t.Name.Local, ""
+				}
+			}
+		case xml.CharData:
+			text.Write(t)
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "dict", "array":
+				if depth == 2 && props["pkgver"] != "" {
+					name, version := splitPkgver(props["pkgver"])
+					explicit := "yes"
+					if props["automatic-install"] == "true" {
+						explicit = "no"
+					}
+					records = append(records, []string{name, version, "", props["installed_size"],
+						explicit, props["short_desc"]})
+				}
+				depth--
+				if depth == 2 {
+					key = "" // a property's dict or array ended
+				}
+			case "key":
+				if depth == 2 {
+					key = text.String()
+				}
+			case "string", "integer":
+				if depth == 2 && key != "" {
+					props[key], key = text.String(), ""
+				}
+			}
+		}
+	}
 }
 
 func (b *void) Installed() []string {

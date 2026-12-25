@@ -14,7 +14,7 @@ Package commands:
   up       Sync the package lists and upgrade everything
   find     Search the package lists
   info     Describe packages
-  ls       List installed packages and their versions
+  ls       List installed packages
   files    List the files of installed packages
   owner    Print the packages that own files or commands
   clean    Remove downloaded packages from the package cache

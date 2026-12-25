@@ -2,7 +2,6 @@ package pkgmgr
 
 import (
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 
@@ -86,21 +85,6 @@ func (b *fedora) Info(names []string) (Records, error) {
 	return records, err
 }
 
-func (b *fedora) Version(names []string) (Records, error) {
-	out, err := query(append([]string{"rpm", "-q", "--qf", "%{NAME}\t%{VERSION}-%{RELEASE}\n"}, names...)...)
-	var records Records
-	for _, f := range tabbed(out) {
-		// rpm prints "package x is not installed" on stdout: it goes to
-		// stderr, as a message, not a record.
-		if len(f) == 2 {
-			records = append(records, f)
-		} else {
-			fmt.Fprintln(os.Stderr, strings.Join(f, "\t"))
-		}
-	}
-	return records, err
-}
-
 func (b *fedora) Files(names []string) (Records, error) {
 	return eachFiles(names, "rpm", "-ql")
 }
@@ -114,6 +98,26 @@ func (b *fedora) Owner(path string) (Records, error) {
 		}
 	}
 	return records, err
+}
+
+// Inventory reads rpm -qa, and dnf repoquery --userinstalled for the
+// packages installed by name; the repository is left empty, as search
+// leaves it.
+func (b *fedora) Inventory(names []string) (Records, error) {
+	out, err := query("rpm", "-qa", "--qf", "%{NAME}\t%{VERSION}-%{RELEASE}\t%{SIZE}\t%{SUMMARY}\n")
+	user, _ := quiet("dnf", "repoquery", "--userinstalled", "--qf", "%{name}\n")
+	explicit := setOf(lines(user))
+	var records Records
+	for _, f := range tabbed(out) {
+		if len(f) == 4 {
+			records = append(records, []string{f[0], f[1], "", f[2], explicitly(explicit, f[0]), f[3]})
+		}
+	}
+	picked, pickErr := pick(records, names)
+	if err == nil {
+		err = pickErr
+	}
+	return picked, err
 }
 
 func (b *fedora) Installed() []string {

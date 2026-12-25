@@ -84,13 +84,27 @@ does not know is passed on as it is.
 | `upkg info PACKAGE…`    | `pacman -Si`, the AUR | `xbps-query -R`    | `apt-cache show`              | `dnf info`              | `pkg_info`                |
 | `upkg files PACKAGE…`   | `pacman -Ql`          | `xbps-query -f`    | `dpkg -L`                     | `rpm -ql`               | `pkg_info -L`             |
 | `upkg owner FILE…`      | `pacman -Qo`          | `xbps-query -o`    | `dpkg -S`                     | `rpm -qf`               | `pkg_info -E`             |
-| `upkg ls [PACKAGE…]`    | `pacman -Q`           | `xbps-query -p`    | `dpkg-query -W`               | `rpm -q`                | `pkg_info -I`             |
+| `upkg ls [PACKAGE…]`    | the local database    | the pkgdb plist    | `dpkg-query -W`               | `rpm -qa`               | `pkg_info`                |
 | `upkg clean`            | `paccache -rk3`       | `xbps-remove -O`   | `apt-get autoclean`           | `dnf clean packages`    | `PKG_CACHE` files         |
 | `upkg autorm`           | `pacman -Rns` orphans | `xbps-remove -o`   | `apt-get autoremove`          | `dnf autoremove`        | `pkg_delete -a`           |
 
-`upkg ls` with no packages lists every installed one, with its version and why
-it is outdated; `-u` lists only those with an update. On Void it reads
-`xbps-query -l`.
+`upkg ls` lists every installed package, or those named, as `find` lists its
+results: with its version, repository, size, rank, and description, and why it
+is outdated. They are in name order; `-s FIELD` (`--sort`) sorts by another
+field, numbers the largest first, and in human output, as `find`, the largest
+last, just above the prompt. `-e` (`--explicit`) lists only the packages
+installed by name, not as dependencies, and `-u` only those with an update.
+
+```sh
+upkg ls -e -s size    # what you installed, the largest last
+upkg ls -s rank       # the most popular last
+```
+
+Arch reads pacman's local database, and the repository from the snapshot: a
+package in none is `aur` when the AUR has it, else `local`. Void reads xbps's
+pkgdb, Debian `dpkg-query` and `apt-mark showmanual`, Fedora `rpm -qa` and
+`dnf repoquery --userinstalled`, and OpenBSD `pkg_info` and `pkg_info -m`, which
+has no sizes. Only Arch has the repository.
 
 `upkg clean` removes outdated downloaded packages; `-a` removes all of them. On
 Arch it uses `paccache` from `pacman-contrib`, falling back to `pacman -Sc`, and
@@ -130,7 +144,7 @@ package manager's output:
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `find`     | name, version, repository, installed, description, then the popularity fields                                                                     |
 | `info`     | name, version, repository, size, license, url, depends, description, from the catalog source, language, loc, category, then the popularity fields |
-| `ls`       | name, version, outdated                                                                                                                           |
+| `ls`       | name, version, repository, size, explicit, description, then the popularity fields                                                                |
 | `files`    | package, path                                                                                                                                     |
 | `owner`    | path, package, version                                                                                                                            |
 
@@ -205,10 +219,11 @@ upkg -o json info ripgrep | jq -r '.[].url'
 ```
 
 Human listings show a few columns: `find` the name, version, installed,
-repository, rank, rank per loc, and description; `catalog show` the id, name,
-category, this system's package, rank, rank per loc, and description. `-c` picks
-others, in its order, separated by commas, for any command and format;
-`UPKG_SEARCH_COLUMNS` and `UPKG_SHOW_COLUMNS` set the human defaults, in the
+repository, rank, rank per loc, and description; `ls` the same, with the size in
+place of installed; `catalog show` the id, name, category, this system's
+package, rank, rank per loc, and description. `-c` picks others, in its order,
+separated by commas, for any command and format; `UPKG_SEARCH_COLUMNS`,
+`UPKG_LS_COLUMNS`, and `UPKG_SHOW_COLUMNS` set the human defaults, in the
 environment or a config file. Text and json keep every field without `-c`.
 Headers name `repository` `REPO`, `installed` `INS`, and `rank_per_loc` `RPL`;
 `UPKG_LABELS` changes or adds labels as `field=LABEL` pairs, such as

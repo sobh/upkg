@@ -30,9 +30,10 @@ var (
 	infoFields = append([]string{"name", "version", "repository", "size",
 		"license", "url", "depends", "description", "source", "language", "loc",
 		"category"}, popularityFields...)
-	versionFields = []string{"name", "version", "outdated"}
-	filesFields   = []string{"package", "path"}
-	ownerFields   = []string{"path", "package", "version"}
+	listFields = append([]string{"name", "version", "repository", "size", "explicit",
+		"description"}, popularityFields...)
+	filesFields = []string{"package", "path"}
+	ownerFields = []string{"path", "package", "version"}
 )
 
 // aurBackend is a backend that installs from, and knows, the AUR.
@@ -322,47 +323,77 @@ func (a *app) owner(args []string) int {
 	return a.show(output.Table{Fields: ownerFields, Rows: pad(records, len(ownerFields))}, false, a.opts.columns, failed)
 }
 
-// list prints the installed packages, or those named, with their versions
-// and why each is outdated; with upgradable, only those with an update.
-func (a *app) list(args []string, upgradable bool) int {
-	b := a.backend()
-	var records pkgmgr.Records
-	var err error
-	switch {
-	case len(args) > 0:
-		names := a.systemNames(args)
-		if len(names) == 0 {
+// listOptions are ls's: only the packages with an update, or installed
+// by name, and the field to sort by.
+type listOptions struct {
+	upgradable, explicit bool
+	sort                 string
+}
+
+// list prints the installed packages, or those named, as search prints
+// its results: by name, or by a field, numbers the largest first, and in
+// human output, as search does, the largest last.
+func (a *app) list(args []string, o listOptions) int {
+	key := slices.Index(listFields, o.sort)
+	if key < 0 {
+		return a.usage("No such field to sort by: %s; the fields: %s", o.sort, strings.Join(listFields, ", "))
+	}
+	var names []string
+	if len(args) > 0 {
+		if names = a.systemNames(args); len(names) == 0 {
 			a.ui.Error("No package named: %s", strings.Join(args, " "))
 			return exitUnsupported
 		}
-		records, err = b.Version(names)
-	default:
-		if all, ok := b.(interface {
-			InstalledVersions() (pkgmgr.Records, error)
-		}); ok {
-			records, err = all.InstalledVersions()
-		} else if installed := b.Installed(); len(installed) > 0 {
-			records, err = b.Version(installed)
+	}
+	records, err := a.backend().Inventory(names)
+	rows := a.addPopularity(records, 6, false)
+	a.addUpdates(listFields, rows, false, false)
+	outdated, explicit := slices.Index(listFields, "outdated"), slices.Index(listFields, "explicit")
+	rows = slices.DeleteFunc(rows, func(row []string) bool {
+		return o.upgradable && !slices.Contains(strings.Split(row[outdated], ","), "update") ||
+			o.explicit && row[explicit] != "yes"
+	})
+	numeric := sortRows(rows, key)
+	if numeric && a.ui.Format == ui.Human && a.ui.SearchOrder == "last" {
+		a.relevantLast = true
+		slices.Reverse(rows)
+	}
+	columns := a.columnsFor(a.settings.Get("UPKG_LS_COLUMNS"),
+		"name version repository size rank rank_per_loc description")
+	return a.show(output.Table{Fields: listFields, Rows: rows}, false, columns, err)
+}
+
+// sortRows sorts rows by a field: as numbers, the largest first and the
+// empty last, when every value is a number or empty, such as size or a
+// share like 79.79%, and reports so; else as text. Ties go by name.
+func sortRows(rows [][]string, key int) (numeric bool) {
+	number := func(value string) (float64, bool) {
+		n, err := strconv.ParseFloat(strings.TrimSuffix(value, "%"), 64)
+		return n, err == nil
+	}
+	numeric = key > 0
+	for _, row := range rows {
+		if _, ok := number(row[key]); !ok && row[key] != "" {
+			numeric = false
+			break
 		}
 	}
-	index := a.index(recordNames(records))
-	rows := make([][]string, 0, len(records))
-	for _, record := range records {
-		// The index's fields after the name: arch_installs, debian_installs,
-		// aur_votes, aur_popularity, stars, rank, outdated, then links.
-		rows = append(rows, []string{record[0], record[1], at(index[record[0]], indexOutdated)})
-	}
-	a.addUpdates(versionFields, rows, false, false)
-	if upgradable {
-		var kept [][]string
-		for _, row := range rows {
-			if slices.Contains(strings.Split(row[2], ","), "update") {
-				kept = append(kept, row)
+	sort.SliceStable(rows, func(i, j int) bool {
+		if numeric {
+			ni, oki := number(rows[i][key])
+			nj, okj := number(rows[j][key])
+			if oki != okj {
+				return oki
 			}
+			if ni != nj {
+				return ni > nj
+			}
+		} else if rows[i][key] != rows[j][key] {
+			return rows[i][key] < rows[j][key]
 		}
-		rows = kept
-	}
-	return a.show(output.Table{Fields: versionFields, Rows: rows}, false, a.opts.columns, err)
+		return rows[i][0] < rows[j][0]
+	})
+	return numeric
 }
 
 // autoremove removes dependencies nothing needs any more.

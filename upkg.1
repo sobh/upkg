@@ -204,14 +204,41 @@ List the files of installed packages.
 Print the installed packages that own the files, or the commands named
 .Ar file
 when it has no slash.
-.It Cm ls Oo Fl u Oc Op Ar package ...
-Print every installed package, or those named, with its version and why it
-is outdated; see
+.It Cm ls Oo Fl eu Oc Oo Fl s Ar field Oc Op Ar package ...
+Print every installed package, or those named, as
+.Cm find
+prints its results: with its version, repository, size, rank, and
+description, and why it is outdated; see
 .Sx POPULARITY .
+They are in name order; with
+.Fl s Ar field
+.Pq Fl \-sort ,
+by another field: numbers the largest first, and in human output, as
+.Cm find ,
+the largest last.
 With
+.Fl e
+.Pq Fl \-explicit ,
+only the packages installed by name, not as dependencies; with
 .Fl u
 .Pq Fl \-upgradable ,
 only those with an update.
+Arch reads pacman's local database, and the repository from the snapshot:
+a package in none is
+.Ql aur
+when the AUR has it, else
+.Ql local .
+Void reads xbps's pkgdb, Debian
+.Xr dpkg-query 1
+and
+.Ql apt-mark showmanual ,
+Fedora
+.Ql rpm -qa
+and
+.Ql dnf repoquery --userinstalled ,
+and OpenBSD
+.Xr pkg_info 1 ,
+which has no sizes.
 .It Cm clean Oo Fl a Oc Oo Fl k Ar versions Oc Op Fl r
 Remove downloaded packages from the package cache: the outdated ones, or
 with
@@ -469,7 +496,8 @@ name, version, repository, installed, description, and the popularity fields
 name, version, repository, size, license, url, depends, description, from
 the catalog source, language, loc, and category, and the popularity fields
 .It Cm ls
-name, version, outdated
+name, version, repository, size, explicit, description, and the popularity
+fields
 .It Cm files
 package, path
 .It Cm owner
@@ -507,12 +535,14 @@ then the widest column, wraps.
 Listings show a few columns:
 .Cm find
 the name, version, installed, repository, rank, rank per loc, and description,
-and
+.Cm ls
+the same with the size in place of installed, and
 .Cm catalog show
 the id, name, category, this system's package, rank, rank per loc, and
 description;
 .Fl c ,
 .Ev UPKG_SEARCH_COLUMNS ,
+.Ev UPKG_LS_COLUMNS ,
 and
 .Ev UPKG_SHOW_COLUMNS
 pick others.
@@ -797,9 +827,10 @@ output:
 the default, just above the prompt, or
 .Cm first .
 Text and json list them first.
-.It Ev UPKG_SEARCH_COLUMNS , UPKG_SHOW_COLUMNS
+.It Ev UPKG_SEARCH_COLUMNS , UPKG_LS_COLUMNS , UPKG_SHOW_COLUMNS
 The columns of
-.Cm find
+.Cm find ,
+.Cm ls ,
 and
 .Cm catalog show
 in
