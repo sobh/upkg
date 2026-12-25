@@ -559,9 +559,12 @@ or with
 .Pq Fl \-installed
 the installed ones, all or those starting with
 .Ar prefix .
-On Arch Linux, the installable ones include the AUR's.
-The installable names are cached for a day in
-.Pa /var/cache/upkg/names/ .
+On Arch Linux, the installable ones include the AUR's, and come from the
+snapshot and the AUR's dump that
+.Cm catalog sync
+keeps; elsewhere they are cached for a day in
+.Pa /var/cache/upkg/names/ ,
+and kept longer when the cache cannot be written.
 The ksh completion uses it for package arguments.
 .It Cm catalog ids Oo Fl d Oc Op Ar prefix
 Print every id, or those starting with
@@ -996,7 +999,7 @@ The synced catalog.
 .It Pa /var/cache/upkg/repology/
 Repology's answers, kept for a week.
 .It Pa /var/cache/upkg/names/
-The installable package names, kept for a day.
+The installable package names but on Arch, kept for a day.
 .It Pa /var/cache/upkg/sync/
 The sync's ETag and time stamp.
 .It Pa /usr/local/share/upkg/upkg.ksh

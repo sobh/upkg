@@ -682,7 +682,7 @@ func (a *app) completePackages(installed bool) cobra.CompletionFunc {
 		if a.backend() == nil {
 			return completions, cobra.ShellCompDirectiveNoFileComp
 		}
-		all := a.backend().Available
+		all := func() []string { return a.availableWith(prefix) }
 		if installed {
 			all = a.backend().Installed
 		}

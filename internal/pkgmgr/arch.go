@@ -429,14 +429,62 @@ func (b *arch) Installed() []string {
 	return uniqueSorted(lines(out))
 }
 
-// Available returns pacman's and the AUR's package names, from a list
-// kept for namesDays in the cache.
-func (b *arch) Available() []string {
-	return cachedNames(b.env.Cache, "arch", func() []string {
+// Available returns pacman's and the AUR's package names, from files kept
+// current, so that completing is quick: the snapshot, else pacman -Slq, and
+// the AUR's dump that catalog sync keeps, else the AUR's list.
+func (b *arch) Available() []string { return b.AvailableWith("") }
+
+// AvailableWith returns the names Available does that start with a prefix:
+// only their lines are split, which keeps completing a word quick.
+func (b *arch) AvailableWith(prefix string) []string {
+	var names []string
+	if data := b.snapshot(); data != nil {
+		names = firstFields(data, prefix)
+	} else {
 		out, _ := quiet("pacman", "-Slq")
-		names := lines(out)
-		return append(names, b.aurNames()...)
-	})
+		names = withPrefix(lines(out), prefix)
+	}
+	if data, err := os.ReadFile(b.aurDump()); err == nil && len(data) > 0 {
+		names = append(names, firstFields(data, prefix)...)
+	} else {
+		names = append(names, withPrefix(b.aurNames(), prefix)...)
+	}
+	return uniqueSorted(names)
+}
+
+// withPrefix returns the names that start with a prefix.
+func withPrefix(names []string, prefix string) []string {
+	var kept []string
+	for _, name := range names {
+		if strings.HasPrefix(name, prefix) {
+			kept = append(kept, name)
+		}
+	}
+	return kept
+}
+
+// firstFields returns each line's first tab-separated field, of the lines
+// that start with a prefix.
+func firstFields(data []byte, prefix string) []string {
+	start := []byte(prefix)
+	var fields []string
+	for len(data) > 0 {
+		line := data
+		if end := bytes.IndexByte(data, '\n'); end >= 0 {
+			line, data = data[:end], data[end+1:]
+		} else {
+			data = nil
+		}
+		if !bytes.HasPrefix(line, start) {
+			continue
+		}
+		if tab := bytes.IndexByte(line, '\t'); tab > 0 {
+			fields = append(fields, string(line[:tab]))
+		} else if len(line) > 0 {
+			fields = append(fields, string(line))
+		}
+	}
+	return fields
 }
 
 // aurNames returns every AUR package's name, from its list.
@@ -687,13 +735,16 @@ func columns(out string, n int) Records {
 // returned all the same.
 func cachedNames(root, system string, list func() []string) []string {
 	file := filepath.Join(root, "names", system)
-	if cache.Fresh(file, namesDays) {
-		if data, err := os.ReadFile(file); err == nil {
+	writable := cache.Writable(root, filepath.Dir(file), root != cache.Default)
+	// A list that cannot be made again here is kept, however old, rather
+	// than made at every completion.
+	if cache.Fresh(file, namesDays) || !writable {
+		if data, err := os.ReadFile(file); err == nil && len(data) > 0 {
 			return lines(string(data))
 		}
 	}
 	names := uniqueSorted(list())
-	if len(names) > 0 && cache.Writable(root, filepath.Dir(file), root != cache.Default) {
+	if len(names) > 0 && writable {
 		cache.Write(file, []byte(strings.Join(names, "\n")+"\n"))
 	}
 	return names

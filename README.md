@@ -544,11 +544,13 @@ word has a slash. The old names complete only when no command's name starts the
 word: `ins` completes to `install`, while `up` stays `up`. The same cobra
 commands parse and run upkg's command line, so the completions always match it.
 
-The package names come from the same lists as `upkg names [-i] PREFIX`. The
-installable ones are cached for a day in `/var/cache/upkg/names/`, so completing
-is quick on every system: from `pacman -Slq` and the AUR's package list,
+The package names come from the same lists as `upkg names [-i] PREFIX`. On Arch,
+the installable ones come from the snapshot and the AUR's dump that
+`catalog sync` keeps, so completing a word takes a few hundredths of a second.
+Elsewhere they are cached for a day in `/var/cache/upkg/names/`, from
 `xbps-query`, `apt-cache pkgnames`, `dnf repoquery`, or the OpenBSD mirror's
-`index.txt`. The installed ones are asked for each time.
+`index.txt`, and a list older than that is kept when you cannot write the cache.
+The installed ones are asked for each time.
 
 OpenBSD's ksh completes from fixed lists, read when its file is loaded: add
 `. /usr/local/share/upkg/upkg.ksh` to `~/.kshrc`. It completes commands,

@@ -877,11 +877,9 @@ func (a *app) names(args []string, installed bool) int {
 	if len(args) == 1 {
 		prefix = args[0]
 	}
-	var all []string
+	all := a.availableWith(prefix)
 	if installed {
 		all = a.backend().Installed()
-	} else {
-		all = a.backend().Available()
 	}
 	t := output.Table{Fields: []string{"name"}}
 	for _, name := range all {
@@ -890,6 +888,15 @@ func (a *app) names(args []string, installed bool) int {
 		}
 	}
 	return a.done(a.render(t, false, a.opts.columns))
+}
+
+// availableWith returns the installable names that start with a prefix:
+// from the backend, where it can pick them quicker than from all of them.
+func (a *app) availableWith(prefix string) []string {
+	if b, ok := a.backend().(interface{ AvailableWith(string) []string }); ok {
+		return b.AvailableWith(prefix)
+	}
+	return a.backend().Available()
 }
 
 // clean removes downloaded packages from the package cache.

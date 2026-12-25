@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // inventory joins records as "name version repository size explicit
@@ -165,5 +166,43 @@ func TestDescFields(t *testing.T) {
 	f := descFields([]byte("%NAME%\nbat\n\n%DEPENDS%\nglibc\ngcc-libs\n\n%REASON%\n1\n"))
 	if f["NAME"] != "bat" || f["DEPENDS"] != "glibc" || f["REASON"] != "1" {
 		t.Errorf("fields = %v", f)
+	}
+}
+
+// Arch completes from the AUR's dump and pacman -Slq, without a snapshot:
+// only the names with the prefix, sorted, each once.
+func TestArchAvailableWith(t *testing.T) {
+	cache := t.TempDir()
+	writeFile(t, filepath.Join(cache, "popularity", "aur.tsv"), "kitty-git\t5\t0.1\nyay\t1\t0.1\nkitty\t1\t0\n")
+	stubs(t, map[string]string{"pacman": `[ "$1" = -Slq ] && printf 'kitty\nkitty-terminfo\nbat\n'`})
+	b := For("arch", Env{Cache: cache}).(*arch)
+	if got := strings.Join(b.AvailableWith("kit"), " "); got != "kitty kitty-git kitty-terminfo" {
+		t.Errorf("kit: %s", got)
+	}
+	if got := len(b.Available()); got != 5 {
+		t.Errorf("all: %d names", got)
+	}
+}
+
+// A stale list that cannot be made again here is kept, rather than made at
+// every completion.
+func TestCachedNamesStale(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "names", "test")
+	writeFile(t, file, "old\n")
+	old := time.Now().Add(-48 * time.Hour)
+	os.Chtimes(file, old, old)
+	made := false
+	list := func() []string { made = true; return []string{"new"} }
+	// Writable: made again.
+	if got := cachedNames(root, "test", list); strings.Join(got, " ") != "new" || !made {
+		t.Errorf("writable: %v, made %v", got, made)
+	}
+	os.Chtimes(file, old, old)
+	os.Chmod(filepath.Join(root, "names"), 0o555)
+	t.Cleanup(func() { os.Chmod(filepath.Join(root, "names"), 0o755) })
+	made = false
+	if got := cachedNames(root, "test", list); strings.Join(got, " ") != "new" || made {
+		t.Errorf("not writable: %v, made %v", got, made)
 	}
 }
