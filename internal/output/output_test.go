@@ -347,3 +347,22 @@ func TestHeat(t *testing.T) {
 		t.Error("a heatmap without colors")
 	}
 }
+
+// header.FIELD is the header alone, in place of the label; without icons,
+// the label.
+func TestHeaderIcons(t *testing.T) {
+	table := Table{Fields: []string{"name", "installed"}, Rows: [][]string{{"bat", "yes"}}}
+	for icons, want := range map[*map[string]string]string{
+		{"header.installed": "✓"}: "│ ✓   │", {"header.installed": ""}: "│ INS │", nil: "│ INS │",
+	} {
+		var b strings.Builder
+		s := Style{Box: true, Unicode: true, Labels: map[string]string{"installed": "ins"}}
+		if icons != nil {
+			s.Icons = *icons
+		}
+		Human(&b, table, s)
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%v: no %q in:\n%s", icons, want, b.String())
+		}
+	}
+}

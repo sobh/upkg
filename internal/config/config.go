@@ -84,7 +84,7 @@ var Keys = []Key{
 	{Name: "style.icons.set", Env: "UPKG_ICONS", Kind: String,
 		Doc: "The icons beside the words: auto (nerd on terminals with Nerd Font symbols, else unicode), nerd, emoji, unicode, or off; none without UTF-8 or on the Linux console."},
 	{Name: "style.icons", Kind: Table,
-		Doc: "Single icons over the set's, by field.value, or field; \"\" for none."},
+		Doc: "Single icons over the set's, by field.value, or field; \"\" for none. header.FIELD is a column's header, alone, in place of its label."},
 	{Name: "style.labels", Kind: Table,
 		Doc: "The human headers' labels, by field."},
 	{Name: "style.fields", Kind: Styles,

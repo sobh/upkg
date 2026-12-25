@@ -23,7 +23,8 @@ type Style struct {
 	Labels  map[string]string // header labels by field
 	Links   bool              // OSC 8 hyperlinks
 	// Icons go before values, beside the words: by field.value, or by field;
-	// outdated before an out-of-date version. nil for none.
+	// outdated before an out-of-date version; header.FIELD is a header's,
+	// alone, in place of its label. nil for none.
 	Icons map[string]string
 	// Heat are the heatmaps' columns, each a ramp of SGR codes from its
 	// lowest value to its highest; a value's code is by its place among
@@ -203,7 +204,11 @@ func keyIndex(t Table) int {
 	return -1
 }
 
+// label returns a column's header: its icon alone, else its label.
 func (s Style) label(field string) string {
+	if icon := s.Icons["header."+field]; icon != "" {
+		return icon
+	}
 	if label, ok := s.Labels[field]; ok {
 		return strings.ToUpper(label)
 	}

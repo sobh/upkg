@@ -106,7 +106,9 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
   Foreground only, so zebra shading shows; a field the user styles keeps its
   style.
 - **Icons go beside words, never instead**: every cell reads without its icon,
-  and copying and grepping still work.
+  and copying and grepping still work. A header may be an icon alone
+  (`header.FIELD`, none by default): it labels, and is neither copied nor
+  grepped; where icons are capped, it is its label.
 
 ## ✍️ Conventions
 

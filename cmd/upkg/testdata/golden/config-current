@@ -71,6 +71,7 @@ enabled = false  # environment
 # set = "auto"
 
 # Single icons over the set's, by field.value, or field; "" for none.
+# header.FIELD is a column's header, alone, in place of its label.
 # action.install = "+"
 # action.install-dep = "+"
 # action.mark = "✓"

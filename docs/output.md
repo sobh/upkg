@@ -200,7 +200,7 @@ zebra  = { bg = "polar" }
 ### 🔣 Icons
 
 Icons go beside the words, never instead of them, so that every cell reads, and
-copies and greps, without its icon:
+copies and greps, without its icon; only a header can be an icon alone:
 
 | Set       | apply's actions          | Installed | Others                                        |
 | --------- | ------------------------ | --------- | --------------------------------------------- |
@@ -230,6 +230,16 @@ The icons' keys are apply's `action.*`, `installed.yes` and `.no`,
 `explicit.yes`, `outdated`, `Totals`, `repository.aur`, and `system.arch`,
 `.void`, `.debian`, `.fedora`, and `.openbsd`, the repository's icon on that
 system. `upkg config defaults` lists them with `unicode`'s.
+
+`header.FIELD` makes a column's header its icon alone, in place of its label; no
+set has any, so headers stay words until you pick columns. Where icons are off,
+the header is its label again, as `[style.labels]` icons would not be:
+
+```toml
+[style.icons]
+header.installed = "✓"           # ✓ over the column, INS on the console
+header.rank      = "★"
+```
 
 ### 🌡️ Heatmaps
 
