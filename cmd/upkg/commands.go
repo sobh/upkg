@@ -495,6 +495,7 @@ word has no slash.`,
   upkg owner /etc/hosts /usr/bin/vi`}, completeOwner, a.owner),
 		clean,
 		prune,
+		a.applyCommand(),
 	}
 }
 
@@ -521,6 +522,34 @@ too), or with -i the installed ones, all or those starting with PREFIX.`}, nil,
 		func(args []string) int { return a.names(args, installed) })
 	names.Flags().BoolVarP(&installed, "installed", "i", false, "Installed packages only")
 	return names
+}
+
+// applyCommand is apply, which makes this host's packages what its lists
+// declare.
+func (a *app) applyCommand() *cobra.Command {
+	var o applyOptions
+	cmd := a.command("apply [--prune] [--strict] [--refresh] [-s FIELD]",
+		"Make this host's packages what its lists declare", details{
+			long: `Make this host's packages what its lists declare: install what is missing,
+mark declared packages installed as dependencies explicit, and report what is
+installed explicitly but not declared, or with --prune remove it, with what
+only it needed. It shows the plan and asks once; a second run changes nothing.
+
+The host's file is hosts/HOST, else hosts/default, in UPKG_LISTS (by default
+~/.config/upkg): a package a line, @LIST to include lists/LIST, -PACKAGE to
+drop one. packages.map, beside them, says what each is called on every
+system; apply adds the lines it lacks, from Repology. A name that does not
+resolve here is listed, the rest applied, and the exit code is 3; --strict
+changes nothing then.`,
+			example: `  upkg apply -n
+  upkg apply
+  upkg apply --prune`}, nil,
+		func(args []string) int { return a.apply(args, o) })
+	cmd.Flags().BoolVar(&o.prune, "prune", false, "Remove what is installed but not declared")
+	cmd.Flags().BoolVar(&o.strict, "strict", false, "Change nothing when a name does not resolve")
+	cmd.Flags().BoolVar(&o.refresh, "refresh", false, "Re-resolve packages.map's lines from their projects")
+	a.sortFlag(cmd)
+	return cmd
 }
 
 func (a *app) groupTree() *cobra.Command {

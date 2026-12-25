@@ -75,6 +75,11 @@ var goldenCases = []goldenCase{
 	c("index-ids-descriptions", "", "index", "ids", "-d", "de"),
 	c("index-ids-json", "", "-o", "json", "index", "ids", "z"),
 	c("index-check", "", "index", "check"),
+	c("apply-arguments", "", "apply", "x"),
+	c("apply-no-host-file", "UPKG_LISTS=TMP/none UPKG_HOST=hera", "apply"),
+	c("apply-missing-list", "UPKG_LISTS=TESTDATA/lists UPKG_HOST=missing-list", "apply"),
+	c("apply-cycle", "UPKG_LISTS=TESTDATA/lists UPKG_HOST=cycle", "apply"),
+	c("apply-sort-unknown", "", "apply", "-s", "nope"),
 	c("unknown-index-command", "", "index", "bogus"),
 	// Catalog maintenance: the errors before any work.
 	c("unknown-schedule-action", "", "index", "schedule", "bogus"),
@@ -230,6 +235,7 @@ func TestGolden(t *testing.T) {
 			cmd := exec.Command(binary, tc.args...)
 			cmd.Env = append([]string{}, base...)
 			for _, assignment := range tc.env {
+				assignment = strings.ReplaceAll(assignment, "TESTDATA", testdata)
 				cmd.Env = append(cmd.Env, strings.ReplaceAll(assignment, "TMP", dir))
 			}
 			var stdout, stderr bytes.Buffer

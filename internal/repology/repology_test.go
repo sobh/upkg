@@ -51,6 +51,31 @@ func TestPick(t *testing.T) {
 	}
 }
 
+// Choose is sure of an exact name, of none, or of a lone candidate; else
+// it names the candidates.
+func TestChoose(t *testing.T) {
+	fonts := packages(t, `[
+		{"repo":"arch","srcname":"noto-fonts","binname":"noto-fonts"},
+		{"repo":"debian_13","srcname":"fonts-noto","binnames":["fonts-noto-core","fonts-noto-extra","fonts-noto-ui-core"]},
+		{"repo":"void_x86_64","srcname":"noto-fonts-ttf","binname":"noto-fonts-ttf"}
+	]`)
+	for _, c := range []struct {
+		repo, project, arch string
+		sure                bool
+		candidates          int
+	}{
+		{"arch", "fonts:noto", "noto-fonts", true, 1},
+		{"void_x86_64", "fonts:noto", "noto-fonts", true, 1},
+		{"debian_13", "fonts:noto", "noto-fonts", false, 3},
+		{"openbsd", "fonts:noto", "noto-fonts", true, 0},
+	} {
+		name, candidates, sure := Choose(fonts, c.repo, c.project, c.arch)
+		if sure != c.sure || len(candidates) != c.candidates {
+			t.Errorf("%s: %q %v sure %v", c.repo, name, candidates, sure)
+		}
+	}
+}
+
 func TestWeak(t *testing.T) {
 	for name, want := range map[string]bool{
 		"libfoo": true, "libfoo-bin": false, "gir1.2-foo": true, "foo+bar": true,

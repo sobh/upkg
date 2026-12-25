@@ -1,0 +1,5 @@
+$ upkg apply
+exit 2
+--- stdout
+--- stderr
+upkg: error: No list for this host: neither TMP/none/hosts/hera nor TMP/none/hosts/default.

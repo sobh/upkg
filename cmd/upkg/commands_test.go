@@ -226,3 +226,57 @@ esac
 		t.Errorf("installed already:\n%s", out)
 	}
 }
+
+// apply installs what this host's lists declare and is missing, marks the
+// declared dependencies explicit, reports drift, lists names that do not
+// resolve with exit code 3, and adds the names packages.map lacks; on
+// Debian, whose tools are stubs here, offline.
+func TestApply(t *testing.T) {
+	dir := t.TempDir()
+	lists := filepath.Join(dir, "upkg")
+	files := map[string]string{
+		"hosts/default": "@base\n-tmux\n",
+		"lists/base":    "git\nzsh\ntmux\ndelta\nnope\n",
+		"packages.map":  "# my names\ndelta repology=git-delta arch=git-delta debian=git-delta void=delta\n",
+	}
+	for name, text := range files {
+		os.MkdirAll(filepath.Dir(filepath.Join(lists, name)), 0o755)
+		os.WriteFile(filepath.Join(lists, name), []byte(text), 0o644)
+	}
+	stubs := filepath.Join(dir, "bin")
+	os.Mkdir(stubs, 0o755)
+	for name, script := range map[string]string{
+		// zsh installed as a dependency, git and htop by name.
+		"dpkg-query": `printf 'installed\tzsh\t5.9\t2500\tshell\ninstalled\tgit\t2.47\t40000\tvcs\ninstalled\thtop\t3.4\t300\ttop\n'`,
+		"apt-mark":   `echo git; echo htop`,
+		"apt-cache":  `case "$3" in git|zsh|tmux|git-delta) exit 0 ;; esac; exit 100`,
+		"apt-get":    `printf 'Inst git-delta (0.18 Debian:13/stable [amd64])\n'`,
+		"sudo":       `exit 1`,
+	} {
+		os.WriteFile(filepath.Join(stubs, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755)
+	}
+	cmd := exec.Command(buildUpkg(t), "-n", "-o", "text", "-c", "action,name", "apply")
+	cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
+		"UPKG_SYSTEM=debian", "UPKG_REPOLOGY=off", "UPKG_LISTS=" + lists, "UPKG_CACHE=" + filepath.Join(dir, "cache")}
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if code := cmd.ProcessState.ExitCode(); code != exitPartial {
+		t.Errorf("exit %d (%v); want %d\n%s", code, err, exitPartial, stderr.String())
+	}
+	want := "install\tgit-delta\nmark\tzsh\ndrift\thtop\nunknown\tnope\n"
+	if stdout.String() != want {
+		t.Errorf("plan:\n%s\nwant\n%s\nstderr:\n%s", stdout.String(), want, stderr.String())
+	}
+	for _, line := range []string{"Dry run: sudo apt-get -y install git-delta", "Dry run: sudo apt-mark manual zsh"} {
+		if !strings.Contains(stderr.String(), line) {
+			t.Errorf("missing %q in:\n%s", line, stderr.String())
+		}
+	}
+	// git and zsh gained lines; delta kept its own; the header stayed.
+	data, _ := os.ReadFile(filepath.Join(lists, "packages.map"))
+	wantMap := "# my names\ndelta repology=git-delta arch=git-delta void=delta debian=git-delta\ngit debian=git\nzsh debian=zsh\n"
+	if string(data) != wantMap {
+		t.Errorf("packages.map:\n%s\nwant\n%s", data, wantMap)
+	}
+}

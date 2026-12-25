@@ -1,0 +1,5 @@
+$ upkg apply
+exit 2
+--- stdout
+--- stderr
+upkg: error: hosts/missing-list:2: no list lists/nope

@@ -1,0 +1,6 @@
+$ upkg apply x
+exit 1
+--- stdout
+--- stderr
+upkg: error: apply takes no arguments: it applies this host's lists.
+Usage: upkg apply [--prune] [--strict] [--refresh] [-s FIELD]

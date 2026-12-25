@@ -21,6 +21,7 @@ Package commands:
   owner  List the packages that own files or commands
   clean  Remove downloaded packages from the package cache
   prune  Remove the packages nothing needs any more
+  apply  Make this host's packages what its lists declare
 
 Groups and the index:
   group  List groups, or install, show, or print their packages

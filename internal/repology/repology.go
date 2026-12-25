@@ -276,6 +276,29 @@ func Pick(packages []Package, repo, project, archName string) string {
 	return best
 }
 
+// Choose is Pick, with how sure it is: sure when the repository has none
+// of the project (name is ""), or the name is the Arch name or the
+// project's, or it is the only candidate; else candidates are the names
+// Pick chose among, for the user to settle.
+func Choose(packages []Package, repo, project, archName string) (name string, candidates []string, sure bool) {
+	seen := map[string]bool{}
+	for _, p := range packages {
+		if p.Repo != repo {
+			continue
+		}
+		for _, n := range p.names() {
+			if repo == "aur" && vcs.MatchString(n) || seen[n] || weak(n, archName) {
+				continue
+			}
+			seen[n] = true
+			candidates = append(candidates, n)
+		}
+	}
+	name = Pick(packages, repo, project, archName)
+	sure = name == "" || name == archName || name == project || len(candidates) <= 1
+	return name, candidates, sure
+}
+
 var (
 	vcs        = regexp.MustCompile(`-(git|svn|hg|bzr|cvs)$`)
 	gir        = regexp.MustCompile(`^gir[0-9]`)

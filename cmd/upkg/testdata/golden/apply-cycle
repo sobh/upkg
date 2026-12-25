@@ -1,0 +1,5 @@
+$ upkg apply
+exit 2
+--- stdout
+--- stderr
+upkg: error: lists/loop includes itself: hosts/cycle → lists/loop → lists/cycle-b → lists/loop

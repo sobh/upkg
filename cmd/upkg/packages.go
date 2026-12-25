@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sobh/upkg/internal/cache"
 	"github.com/sobh/upkg/internal/catalog"
 	"github.com/sobh/upkg/internal/index"
 	"github.com/sobh/upkg/internal/output"
@@ -203,11 +204,23 @@ func (a *app) unknownName(name, column string) string {
 	return name
 }
 
-// repology returns the Repology client, caching in upkg's cache.
+// repology returns the Repology client, caching in upkg's cache, else,
+// where this user cannot write it, in the user's own, so that what apply
+// looks up is not asked again on every run.
 func (a *app) repology() *repology.Client {
 	if a.repologyClient == nil {
+		root := a.cacheDir()
 		_, override := a.settings.Lookup("UPKG_CACHE")
-		a.repologyClient = repology.New(a.cacheDir(), override)
+		if !cache.Writable(root, filepath.Join(root, "repology"), override) {
+			home := a.env["XDG_CACHE_HOME"]
+			if home == "" {
+				home = filepath.Join(a.env["HOME"], ".cache")
+			}
+			if a.env["HOME"] != "" || a.env["XDG_CACHE_HOME"] != "" {
+				root, override = filepath.Join(home, "upkg"), true
+			}
+		}
+		a.repologyClient = repology.New(root, override)
 	}
 	return a.repologyClient
 }
