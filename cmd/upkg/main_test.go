@@ -141,3 +141,54 @@ func TestSortRows(t *testing.T) {
 		t.Errorf("text: %s", names(r))
 	}
 }
+
+// The summary is pacman's: what to download, what is installed, and the
+// net change; or what a removal frees; the packages built here, without a
+// size, are left out and counted.
+func TestSizesSummary(t *testing.T) {
+	for _, test := range []struct {
+		s    sizes
+		want string
+	}{
+		{sizes{download: 20 << 20, installed: 82 << 20}, "Download 20.00 MiB, installed 82.00 MiB."},
+		{sizes{installed: 82 << 20, replaced: 80 << 20}, "Installed 82.00 MiB, net +2.00 MiB."},
+		{sizes{installed: 1 << 20, replaced: 3 << 20}, "Installed 1.00 MiB, net -2.00 MiB."},
+		{sizes{installed: 7 << 20, removal: true}, "Frees 7.00 MiB."},
+		{sizes{installed: 1 << 10, unknown: 2}, "Installed 1.00 KiB (2 packages without a size, such as those built here)."},
+		{sizes{unknown: 1}, "No size known for the 1 package, such as those built here."},
+	} {
+		if got := test.s.summary(); got != test.want {
+			t.Errorf("%+v: %q, want %q", test.s, got, test.want)
+		}
+	}
+	var s sizes
+	if s.add([]string{"spleen-font", "2.2.0-1", "aur", ""}, "") || s.unknown != 1 {
+		t.Error("an AUR package without a size counted")
+	}
+	if !s.add([]string{"base", "3-4", "core", ""}, "") || s.unknown != 1 {
+		t.Error("a meta package's empty size is not 0")
+	}
+}
+
+// The totals' table: what there is to say, a row each.
+func TestSizesTable(t *testing.T) {
+	for _, test := range []struct {
+		s    sizes
+		n    int
+		want string
+	}{
+		{sizes{download: 20 << 20, installed: 82 << 20}, 4, "Totals=Totals Packages=4 Download=20.00 MiB Installed=82.00 MiB"},
+		{sizes{installed: 82 << 20, replaced: 80 << 20, unknown: 2}, 9, "Totals=Totals Packages=9 Installed=82.00 MiB Net Upgrade Size=+2.00 MiB No Size=2, built here"},
+		{sizes{installed: 7 << 20, removal: true}, 1, "Totals=Totals Packages=1 Frees=7.00 MiB"},
+		{sizes{unknown: 3}, 3, "Totals=Totals Packages=3 No Size=3, built here"},
+	} {
+		table := test.s.table(test.n)
+		var got []string
+		for i, field := range table.Fields {
+			got = append(got, field+"="+table.Rows[0][i])
+		}
+		if strings.Join(got, " ") != test.want {
+			t.Errorf("%+v: %s, want %s", test.s, strings.Join(got, " "), test.want)
+		}
+	}
+}

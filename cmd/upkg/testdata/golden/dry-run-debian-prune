@@ -1,5 +1,5 @@
 $ upkg -n prune
 exit 0
 --- stdout
-Dry run: sudo apt-get autoremove
 --- stderr
+Dry run: sudo apt-get autoremove

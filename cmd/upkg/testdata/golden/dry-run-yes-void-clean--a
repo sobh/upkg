@@ -1,6 +1,6 @@
 $ upkg -n -y clean -a
 exit 0
 --- stdout
+--- stderr
 Dry run: sudo xbps-remove -y -O
 Dry run: sudo sh -c 'rm -f /var/cache/xbps/*.xbps /var/cache/xbps/*.sig*'
---- stderr

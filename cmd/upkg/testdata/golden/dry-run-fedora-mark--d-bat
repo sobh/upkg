@@ -1,5 +1,5 @@
 $ upkg -n mark -d bat
 exit 0
 --- stdout
-Dry run: sudo dnf mark dependency bat
 --- stderr
+Dry run: sudo dnf mark dependency bat

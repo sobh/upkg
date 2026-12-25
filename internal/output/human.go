@@ -54,10 +54,20 @@ func (s Style) paint(field, value, text string) string {
 		return text
 	}
 	code := s.Colors[field]
-	if field == "installed" && value == "no" {
+	switch {
+	case field == "installed" && value == "no":
 		code = "2"
+	case code == "" && signed(value, '+'):
+		code = s.Colors["grows"]
+	case code == "" && signed(value, '-'):
+		code = s.Colors["shrinks"]
 	}
 	return s.sgr(code, text)
+}
+
+// signed reports whether a value is a change by sign, such as +2.00 MiB.
+func signed(value string, sign byte) bool {
+	return len(value) > 1 && value[0] == sign && value[1] >= '0' && value[1] <= '9'
 }
 
 func (s Style) link(url, text string) string {
@@ -340,14 +350,24 @@ func Details(w io.Writer, t Table, s Style) error {
 			}
 			return text
 		}
+		// Every other field is shaded, as every other row of a table.
+		shown := 0
+		shade := func(text string) string {
+			if shown%2 == 0 && s.Zebra != "" && s.Colors != nil {
+				return esc + "[" + s.Zebra + "m" + text + reset
+			}
+			return text
+		}
 		if !s.Box {
 			out.WriteString(styled + "\n")
 			for _, i := range columns[1:] {
 				if cell(row, i) == "" {
 					continue
 				}
-				shown := Readable(t.Fields[i], cell(row, i))
-				out.WriteString("  " + key(pad(t.Fields[i], nameWidth)) + "  " + value(i, shown) + "\n")
+				shown++
+				text := Readable(t.Fields[i], cell(row, i))
+				out.WriteString(shade("  "+key(pad(t.Fields[i], nameWidth))+"  "+value(i, text)+
+					strings.Repeat(" ", max(0, valueWidth-Width(text)))) + "\n")
 			}
 			continue
 		}
@@ -360,13 +380,14 @@ func Details(w io.Writer, t Table, s Style) error {
 			if cell(row, i) == "" {
 				continue
 			}
+			shown++
 			for k, piece := range Wrap(Readable(t.Fields[i], cell(row, i)), valueWidth) {
 				name := ""
 				if k == 0 {
 					name = t.Fields[i]
 				}
-				out.WriteString(b.vertical + " " + key(pad(name, nameWidth)) + " " + b.vertical + " " +
-					value(i, piece) + strings.Repeat(" ", max(0, valueWidth-Width(piece))) + " " + b.vertical + "\n")
+				out.WriteString(b.vertical + shade(" "+key(pad(name, nameWidth))+" "+b.vertical+" "+
+					value(i, piece)+strings.Repeat(" ", max(0, valueWidth-Width(piece)))+" ") + b.vertical + "\n")
 			}
 		}
 		out.WriteString(b.bottomLeft + strings.Repeat(b.horizontal, nameWidth+2) + b.bottomJoin +

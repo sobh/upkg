@@ -231,3 +231,40 @@ func TestDetailsAligned(t *testing.T) {
 		t.Errorf("out-of-date version not red:\n%s", out.String())
 	}
 }
+
+// Details shade every other field, as Human every other row.
+func TestDetailsZebra(t *testing.T) {
+	table := Table{Fields: []string{"name", "version", "repository", "size"},
+		Rows: [][]string{{"bat", "0.27.0-1", "extra", "7245660"}}}
+	for _, box := range []bool{true, false} {
+		var out bytes.Buffer
+		if err := Details(&out, table, Style{Box: box, Unicode: true, Colors: map[string]string{}, Zebra: "7"}); err != nil {
+			t.Fatal(err)
+		}
+		var shaded []string
+		for _, line := range strings.Split(out.String(), "\n") {
+			if strings.Contains(line, "\x1b[7m") {
+				shaded = append(shaded, strings.Fields(strings.NewReplacer("│", " ", "\x1b[7m", " ", "\x1b[0m", " ").Replace(line))[0])
+			}
+		}
+		if strings.Join(shaded, " ") != "repository" {
+			t.Errorf("box %v: shaded %v", box, shaded)
+		}
+	}
+}
+
+// A change by sign is colored as it grows or shrinks, unless its field has
+// a color of its own.
+func TestPaintSigned(t *testing.T) {
+	s := Style{Colors: map[string]string{"grows": "31", "shrinks": "32", "version": "36"}}
+	for _, test := range []struct{ field, value, want string }{
+		{"Net", "+2.00 MiB", "\x1b[31m+2.00 MiB" + resetFore},
+		{"Net", "-2.00 MiB", "\x1b[32m-2.00 MiB" + resetFore},
+		{"Net", "-x", "-x"},
+		{"version", "-1", "\x1b[36m-1" + resetFore},
+	} {
+		if got := s.paint(test.field, test.value, test.value); got != test.want {
+			t.Errorf("paint(%s, %s) = %q; want %q", test.field, test.value, got, test.want)
+		}
+	}
+}

@@ -253,6 +253,11 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 			u.Error("%v", problem)
 		}
 		a.runner = system.New(a.opts.dryRun)
+		// Text and json are the rows alone: the commands, and what they
+		// print, go to stderr.
+		if u.Format != ui.Human {
+			a.runner.Out = os.Stderr
+		}
 		if a.opts.yes {
 			a.runner.Rewrite = pkgmgr.Yes
 		}
@@ -361,15 +366,34 @@ func (a *app) packageCommands() []*cobra.Command {
 	var installedOnly, cascade bool
 	var io pkgmgr.InstallOptions
 	var lo listOptions
-	remove := alias(a.command("rm [-C] PACKAGE...", "Remove packages and the dependencies they alone needed", details{
-		long: `Remove packages, and the dependencies nothing else needs. With -C, remove the
-packages that depend on them too; without, when other packages depend on
-them, the package manager refuses, and upkg names those.` + packageNote,
+	upgrade := alias(a.command("up [-s FIELD] [repos|builds]", "Sync the package lists and upgrade everything", details{
+		long: `Sync the package lists and upgrade every package: those from the repositories,
+then those built here from recipes, on Arch the AUR's with yay or paru, -git
+ones from their latest commits. repos upgrades only the first, builds only
+the second. It first prints what it would upgrade, and asks; -s sorts that by
+a field, as ls does.`,
+		example: `  upkg up
+  upkg up repos
+  upkg -n up -s size`}, values("repos\tthe repositories' packages only",
+		"builds\tthe packages built here only, such as the AUR's"), a.upgrade), "upgrade")
+	prune := alias(a.command("prune [-s FIELD]", "Remove the packages nothing needs any more", details{
+		long: `Remove the packages installed as dependencies that nothing needs any more. It
+first prints what it would remove, and asks; -s sorts that by a field, as ls
+does.`,
+		example: `  upkg -n prune`}, nil, a.autoremove), "autoremove")
+	remove := alias(a.command("rm [-C] [-s FIELD] PACKAGE...", "Remove packages and the dependencies they alone needed", details{
+		long: `Remove packages, and the dependencies nothing else needs, after printing what
+it would remove and asking; -s sorts that by a field, as ls does. With -C,
+remove the packages that depend on them too; without, when other packages
+depend on them, the package manager refuses, and upkg names those.` + packageNote,
 		example: `  upkg rm bat
   upkg rm bat delta
   upkg -n rm -C odin`}, a.completePackages(true),
 		func(args []string) int { return a.remove(args, cascade) }), "remove")
 	remove.Flags().BoolVarP(&cascade, "cascade", "C", false, "Remove the packages that depend on them too")
+	for _, cmd := range []*cobra.Command{upgrade, prune, remove} {
+		a.sortFlag(cmd)
+	}
 	var asDeps, explicit bool
 	mark := a.command("mark -d|-e PACKAGE...", "Mark installed packages as dependencies or explicit", details{
 		long: `Mark installed packages: -d as dependencies, which prune removes once nothing
@@ -379,9 +403,10 @@ needs them; -e as explicit, installed by name.` + packageNote,
 		func(args []string) int { return a.mark(args, asDeps, explicit) })
 	mark.Flags().BoolVarP(&asDeps, "asdeps", "d", false, "As dependencies, for prune to remove once nothing needs them")
 	mark.Flags().BoolVarP(&explicit, "explicit", "e", false, "As explicit, installed by name")
-	install := alias(a.command("add [-df] PACKAGE...", "Install packages", details{
+	install := alias(a.command("add [-df] [-s FIELD] PACKAGE...", "Install packages", details{
 		long: `Install packages, and on Arch, from the AUR with yay or paru those only the
-AUR has. -f reinstalls them, and builds AUR packages again, -git ones from
+AUR has, after printing what it would install and asking; -s sorts that by a
+field, as ls does. -f reinstalls them, and builds AUR packages again, -git ones from
 their latest commit. -d installs them as dependencies, not by name, so that
 prune removes them once nothing needs them; those installed already keep
 how they were installed.` + packageNote,
@@ -389,6 +414,7 @@ how they were installed.` + packageNote,
   upkg add -f yay
   upkg add -d libnotify`}, a.completePackages(false),
 		func(args []string) int { return a.installCommand(args, io) }), "install")
+	a.sortFlag(install)
 	install.Flags().BoolVarP(&io.Reinstall, "force", "f", false,
 		"Reinstall them, and build AUR packages again")
 	install.Flags().BoolVarP(&io.AsDeps, "asdeps", "d", false,
@@ -452,11 +478,7 @@ packages.`,
 		install,
 		remove,
 		mark,
-		alias(a.command("up", "Sync the package lists and upgrade everything", details{
-			long: `Sync the package lists and upgrade every package; on Arch with yay or paru,
-the AUR's too, and -git packages from their latest commits.`,
-			example: `  upkg up
-  upkg -n up`}, nil, a.upgrade), "upgrade"),
+		upgrade,
 		find,
 		a.command("info PACKAGE...", "Describe packages", details{
 			long: `Describe packages from the package lists, and on Arch the AUR's, with the
@@ -472,10 +494,14 @@ word has no slash.`,
 			example: `  upkg owner ls
   upkg owner /etc/hosts /usr/bin/vi`}, completeOwner, a.owner),
 		clean,
-		alias(a.command("prune", "Remove the packages nothing needs any more", details{
-			long:    `Remove the packages installed as dependencies that nothing needs any more.`,
-			example: `  upkg -n prune`}, nil, a.autoremove), "autoremove"),
+		prune,
 	}
+}
+
+// sortFlag gives a command whose table ls's fields make -s, to sort it.
+func (a *app) sortFlag(cmd *cobra.Command) {
+	cmd.Flags().StringVarP(&a.previewSort, "sort", "s", "", "Sort what it prints by `FIELD`, such as size or rank")
+	cmd.RegisterFlagCompletionFunc("sort", values(listFields...))
 }
 
 // packageNote is how the commands that take packages read them.

@@ -31,7 +31,7 @@ const defaultColors = "name=1;35:id=1;35:package=1;35:group=1;35:version=36:" +
 	"arch_installs=32:debian_installs=32:stars=33:" +
 	"rank=1;32:rank_per_loc=32:" +
 	"arch=33:aur=33:void=33:debian=33:fedora=33:openbsd=33:" +
-	"installed=32"
+	"installed=32:Totals=1;35:grows=31:shrinks=32"
 
 // defaultLabels are the human headers' labels; UPKG_LABELS adds to them.
 const defaultLabels = "repository=REPO:installed=INS:rank_per_loc=RPL"

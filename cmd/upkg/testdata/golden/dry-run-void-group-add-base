@@ -1,5 +1,5 @@
 $ upkg -n group add base
 exit 0
 --- stdout
-Dry run: sudo xbps-install -S bat delta
 --- stderr
+Dry run: sudo xbps-install -S bat delta

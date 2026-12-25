@@ -2,11 +2,12 @@ $ upkg help add
 exit 0
 --- stdout
 Usage:
-  upkg add [-df] PACKAGE...
+  upkg add [-df] [-s FIELD] PACKAGE...
 Aliases: install
 
 Install packages, and on Arch, from the AUR with yay or paru those only the
-AUR has. -f reinstalls them, and builds AUR packages again, -git ones from
+AUR has, after printing what it would install and asking; -s sorts that by a
+field, as ls does. -f reinstalls them, and builds AUR packages again, -git ones from
 their latest commit. -d installs them as dependencies, not by name, so that
 prune removes them once nothing needs them; those installed already keep
 how they were installed.
@@ -17,9 +18,10 @@ Repology project, used under its package name on this system, such as
 fd-find on Debian; else any other name, passed on as it is.
 
 Options:
-  -d, --asdeps   Install them as dependencies, for prune to remove once
-                 nothing needs them
-  -f, --force    Reinstall them, and build AUR packages again
+  -d, --asdeps       Install them as dependencies, for prune to remove
+                     once nothing needs them
+  -f, --force        Reinstall them, and build AUR packages again
+  -s, --sort FIELD   Sort what it prints by FIELD, such as size or rank
 
 Examples:
   upkg add bat delta

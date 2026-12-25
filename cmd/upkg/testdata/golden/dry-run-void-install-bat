@@ -1,5 +1,5 @@
 $ upkg -n install bat
 exit 0
 --- stdout
-Dry run: sudo xbps-install -S bat
 --- stderr
+Dry run: sudo xbps-install -S bat

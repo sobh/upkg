@@ -1,0 +1,6 @@
+$ upkg up all
+exit 1
+--- stdout
+--- stderr
+upkg: error: up takes repos, builds, or nothing, not all.
+Usage: upkg up [-s FIELD] [repos|builds]

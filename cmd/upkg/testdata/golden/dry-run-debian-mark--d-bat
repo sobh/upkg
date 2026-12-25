@@ -1,5 +1,5 @@
 $ upkg -n mark -d bat
 exit 0
 --- stdout
-Dry run: sudo apt-mark auto bat
 --- stderr
+Dry run: sudo apt-mark auto bat

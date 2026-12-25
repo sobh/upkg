@@ -2,4 +2,4 @@ $ upkg -n -y prune
 exit 0
 --- stdout
 --- stderr
-upkg: No orphaned packages.
+upkg: Nothing to prune.

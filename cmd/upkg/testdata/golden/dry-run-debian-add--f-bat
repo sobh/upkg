@@ -1,5 +1,5 @@
 $ upkg -n add -f bat
 exit 0
 --- stdout
-Dry run: sudo apt-get install --reinstall bat
 --- stderr
+Dry run: sudo apt-get install --reinstall bat

@@ -1,0 +1,6 @@
+$ upkg -n up builds
+exit 0
+--- stdout
+--- stderr
+upkg: Nothing to upgrade.
+Dry run: yay -Sua --devel

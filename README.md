@@ -139,6 +139,45 @@ you, give the list: `pacman -Sp`, `xbps-install -n`, `apt-get -s`,
 themselves, and yay or paru, which build them, still ask. Where the package
 manager cannot preview, it asks as it does.
 
+`rm`, `prune`, and `up` do the same: they print what they would remove, their
+dependencies nothing else needs included, or upgrade, to which version, and ask.
+Under each table, a second one sums it up as pacman does: how many packages,
+what to download, what is installed, and the net change from the versions
+replaced, or what a removal frees. Packages built here, such as the AUR's, have
+no size until built: they are left out, and counted. The sum goes to stderr, as
+a line in text and json output, so that stdout stays the rows alone; so do the
+commands a dry run prints, and in text and json, what the package managers
+print. `-s FIELD` sorts these tables, as `ls -s` does: `upkg -n up -s size`. A
+field can be given by the start of its name, when no other field starts so:
+`-s repo` for `repository`, `-s ex` for `explicit`.
+
+| Command | Arch                    | Void                | Debian                  | Fedora                      | OpenBSD                                   |
+| ------- | ----------------------- | ------------------- | ----------------------- | --------------------------- | ----------------------------------------- |
+| `rm`    | `pacman -Rsp`           | `xbps-remove -Rn`   | `apt-get -s remove`     | `dnf remove --assumeno`     | the names, and with `-C` their dependents |
+| `prune` | `pacman -Rsp` orphans   | `xbps-remove -on`   | `apt-get -s autoremove` | `dnf autoremove --assumeno` | no preview                                |
+| `up`    | `checkupdates`, the AUR | `xbps-install -Mun` | `apt-get -s upgrade`    | `dnf upgrade --assumeno`    | no preview                                |
+
+`checkupdates`, from `pacman-contrib`, syncs a copy of the sync databases, and
+`xbps-install -M` reads the indexes into memory, so that nothing is synced
+without upgrading; Debian syncs its lists first, as `up` does anyway. On Arch,
+`up` then runs `pacman -Syu`, and yay or paru the AUR's packages, after asking
+themselves; with nothing to upgrade, they still check the `-git` packages.
+
+`upkg up` upgrades both kinds of package: those from the **repositories**,
+downloaded, and those built here from recipes, the **builds**; `up repos`
+upgrades only the first, and `up builds` only the second.
+
+| System  | Repositories                       | Builds                                     |
+| ------- | ---------------------------------- | ------------------------------------------ |
+| Arch    | core, extra, multilib              | the AUR, with yay or paru                  |
+| Void    | Void's, and the ones you add       | `void-packages` with `xbps-src`: planned   |
+| OpenBSD | the mirror                         | the ports tree: planned                    |
+| Debian  | Debian's, and the sources you add  | none                                       |
+| Fedora  | Fedora's, COPR, and the ones added | none                                       |
+
+Repositories you add, such as COPR or a PPA, are repositories: they are
+downloaded, not built. Where upkg cannot build yet, `up builds` says so.
+
 ```text
 $ upkg add kitty
 NAME                     VERSION    REPO   SIZE       EXPLICIT  RANK  DESCRIPTION
@@ -146,6 +185,11 @@ kitty                    0.51.1-1   extra  81.93 MiB  yes       77    A modern, 
 kitty-shell-integration  0.51.1-1   extra  93.23 KiB  no        77    Shell integration …
 kitty-terminfo           0.51.1-1   extra  3.63 KiB   no        79    Terminfo for kitty, …
 librsync                 1:2.3.4-2  extra  98.38 KiB  no        91    Library for calculating …
+
+Totals
+  Packages   4
+  Download   19.76 MiB
+  Installed  82.12 MiB
 upkg: Proceed with installation? [Y/n]
 ```
 
@@ -170,10 +214,10 @@ upkg -n group add base    # Installed already, 28 of 31: … / To install, 3 of 
 
 upkg and the package managers ask before they change the system. `-y` (`--yes`)
 answers every question yes, for scripts and unattended installs: it skips the
-question `add` asks after its table, and lets the package managers answer their
-own: pacman, yay, and paru with `--noconfirm`, which takes each question's
-default; `xbps-install`, `xbps-remove`, `apt-get`, and `dnf` with `-y`; and
-`pkg_add` and `pkg_delete` with `-I`.
+question `add`, `rm`, `prune`, and `up` ask after their tables, and lets the
+package managers answer their own: pacman, yay, and paru with `--noconfirm`,
+which takes each question's default; `xbps-install`, `xbps-remove`, `apt-get`,
+and `dnf` with `-y`; and `pkg_add` and `pkg_delete` with `-I`.
 
 ```sh
 upkg -y group add base
@@ -277,13 +321,15 @@ Each kind of field has its color: names in bold magenta, versions in cyan, red
 when out of date, repositories in blue, sizes, paths, counts, and lines of code
 in cyan, licenses, languages, stars, votes, and system package names in yellow,
 ranks in green, urls and sources underlined, dependencies dimmed, and
-`installed` green for yes, dimmed for no. `UPKG_COLORS` changes or adds colors
-as `field=SGR` pairs, such as `UPKG_COLORS='name=1;36:version=33'`; `UPKG_TABLE`
-picks the tables' style: `box`, with borders (the default), or `plain`;
-`UPKG_HEADER` sets the headers' SGR code (default `1;34`, bold and blue, in a
-box; `1;4;34`, also underlined, in a plain table); `UPKG_ZEBRA` sets the shaded
-rows' SGR code (default `48;5;236`; empty for none); `NO_COLOR` turns colors
-off.
+`installed` green for yes, dimmed for no; a change by sign, such as the totals'
+`Net Upgrade Size`, red as it grows (`grows`) and green as it shrinks
+(`shrinks`). `UPKG_COLORS` changes or adds colors as `field=SGR` pairs, such as
+`UPKG_COLORS='name=1;36:version=33'`; `UPKG_TABLE` picks the tables' style:
+`box`, with borders (the default), or `plain`; `UPKG_HEADER` sets the headers'
+SGR code (default `1;34`, bold and blue, in a box; `1;4;34`, also underlined, in
+a plain table); `UPKG_ZEBRA` sets the SGR code that shades every other row of a
+table, and every other field of `info`'s details (default `48;5;236`; empty for
+none); `NO_COLOR` turns colors off.
 
 Human output shows lines of code, stars, and votes in thousands or millions,
 such as `56.9k`, and `-git` versions without their commit, such as

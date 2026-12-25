@@ -1,5 +1,5 @@
 $ upkg -n group add base
 exit 0
 --- stdout
-Dry run: sudo pacman -S --needed bat git-delta
 --- stderr
+Dry run: sudo pacman -S --needed bat git-delta

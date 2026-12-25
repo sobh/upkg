@@ -249,19 +249,10 @@ func (a *app) install(names, aurNames []string, o pkgmgr.InstallOptions) int {
 	for _, name := range b.Installed() {
 		installed[name] = true
 	}
-	previewed, ok := a.preview(names, aurNames, o, installed)
-	if ok {
-		if len(previewed.Rows) == 0 {
-			a.ui.Info("Nothing to install: installed already.")
-			return exitOK
-		}
-		columns := a.columnsFor("", "name version repository size explicit rank description")
-		if code := a.done(a.render(previewed, false, columns)); code != exitOK {
-			return code
-		}
-		if !a.runner.DryRun && !a.opts.yes && !a.ui.Confirm(a.runner.In, "Proceed with installation?") {
-			return exitUsage
-		}
+	previewed, totals, ok := a.preview(names, aurNames, o, installed)
+	proceed, _, code := a.confirm(previewed, totals, ok, "installation", "Nothing to install: installed already.")
+	if !proceed {
+		return code
 	}
 	if len(names) > 0 {
 		saved := a.runner.Rewrite
@@ -305,12 +296,12 @@ func (a *app) install(names, aurNames []string, o pkgmgr.InstallOptions) int {
 // manager's preview, the names given explicit unless as dependencies, and
 // on Arch the AUR packages not installed yet, unless reinstalling. ok is
 // false when the package manager cannot preview.
-func (a *app) preview(names, aurNames []string, o pkgmgr.InstallOptions, installed map[string]bool) (t output.Table, ok bool) {
+func (a *app) preview(names, aurNames []string, o pkgmgr.InstallOptions, installed map[string]bool) (t output.Table, s sizes, ok bool) {
 	var records pkgmgr.Records
 	if len(names) > 0 {
 		found, err := a.backend().Preview(names, o)
 		if err != nil {
-			return output.Table{}, false
+			return output.Table{}, sizes{}, false
 		}
 		records = found
 	}
@@ -329,13 +320,18 @@ func (a *app) preview(names, aurNames []string, o pkgmgr.InstallOptions, install
 	}
 	// name, version, repository, size, description to ls's first fields.
 	listed := make(pkgmgr.Records, len(records))
+	var sized pkgmgr.Records // the rows with a size, whose versions installed count as replaced
 	for i, r := range records {
 		explicit := "no"
 		if targets[r[0]] && !o.AsDeps {
 			explicit = "yes"
 		}
 		listed[i] = []string{r[0], r[1], r[2], catalog.Bytes(r[3]), explicit, r[4]}
+		if s.add(listed[i], at(r, 5)) {
+			sized = append(sized, listed[i])
+		}
 	}
+	s.replaced = a.installedSize(sized)
 	rows := a.addPopularity(listed, 6, false)
 	sort.SliceStable(rows, func(i, j int) bool {
 		if rows[i][4] != rows[j][4] {
@@ -343,11 +339,196 @@ func (a *app) preview(names, aurNames []string, o pkgmgr.InstallOptions, install
 		}
 		return rows[i][0] < rows[j][0]
 	})
-	return output.Table{Fields: listFields, Rows: rows}, true
+	return output.Table{Fields: listFields, Rows: rows}, s, true
+}
+
+// sizes are a preview's totals, in bytes: to download, installed by what
+// it adds or freed by what it removes, and the installed size of the
+// versions it replaces.
+type sizes struct {
+	download, installed, replaced int64
+	unknown                       int // the packages without a size, such as those built here
+	removal                       bool
+}
+
+// builds are the repositories of the packages built here, whose sizes are
+// known only once built.
+var builds = map[string]bool{"aur": true, "xbps-src": true, "ports": true}
+
+// add counts a row of ls's table: its size, and its download size; it
+// reports whether the row has a size, as those built here have not, while
+// a meta package's empty one is none.
+func (s *sizes) add(row []string, download string) bool {
+	size := row[3]
+	if size == "" && builds[row[2]] {
+		s.unknown++
+		return false
+	}
+	n, _ := strconv.ParseInt(size, 10, 64)
+	d, _ := strconv.ParseInt(catalog.Bytes(download), 10, 64)
+	s.installed += n
+	s.download += d
+	return true
+}
+
+// summary writes the totals as pacman does: what to download, what is
+// installed, and the net change when it replaces versions; or what a
+// removal frees. The packages without a size are left out, and counted.
+func (s sizes) summary() string {
+	size := func(n int64) string { return output.Readable("size", strconv.FormatInt(n, 10)) }
+	note := ""
+	if s.unknown > 0 {
+		note = fmt.Sprintf(" (%d %s without a size, such as those built here)", s.unknown, plural(s.unknown, "package"))
+	}
+	if s.installed == 0 && s.download == 0 && s.unknown > 0 {
+		return fmt.Sprintf("No size known for the %d %s, such as those built here.", s.unknown, plural(s.unknown, "package"))
+	}
+	if s.removal {
+		return "Frees " + size(s.installed) + note + "."
+	}
+	var parts []string
+	if s.download > 0 {
+		parts = append(parts, "download "+size(s.download))
+	}
+	parts = append(parts, "installed "+size(s.installed))
+	if s.replaced > 0 {
+		net, sign := s.installed-s.replaced, "+"
+		if net < 0 {
+			net, sign = -net, "-"
+		}
+		parts = append(parts, "net "+sign+size(net))
+	}
+	summary := strings.Join(parts, ", ")
+	return strings.ToUpper(summary[:1]) + summary[1:] + note + "."
+}
+
+// table is the totals as a details table, as info prints a package's:
+// how many packages, what to download, what is installed, and the net
+// change; or what a removal frees; and how many have no size.
+func (s sizes) table(packages int) output.Table {
+	size := func(n int64) string { return output.Readable("size", strconv.FormatInt(n, 10)) }
+	fields := []string{"Totals", "Packages"}
+	row := []string{"Totals", strconv.Itoa(packages)}
+	put := func(field, value string) {
+		fields = append(fields, field)
+		row = append(row, value)
+	}
+	switch {
+	case s.removal:
+		put("Frees", size(s.installed))
+	default:
+		if s.download > 0 {
+			put("Download", size(s.download))
+		}
+		if s.installed > 0 || s.unknown == 0 {
+			put("Installed", size(s.installed))
+		}
+		if s.replaced > 0 {
+			net, sign := s.installed-s.replaced, "+"
+			if net < 0 {
+				net, sign = -net, "-"
+			}
+			put("Net Upgrade Size", sign+size(net))
+		}
+	}
+	if s.unknown > 0 {
+		put("No Size", fmt.Sprintf("%d, built here", s.unknown))
+	}
+	return output.Table{Fields: fields, Rows: [][]string{row}}
+}
+
+// plural returns a noun for a count: package, or packages.
+func plural(n int, noun string) string {
+	if n == 1 {
+		return noun
+	}
+	return noun + "s"
+}
+
+// installedSize returns the installed size of the versions installed of
+// the rows' packages, as ls gives it.
+func (a *app) installedSize(rows pkgmgr.Records) int64 {
+	wanted := map[string]bool{}
+	for _, row := range rows {
+		wanted[row[0]] = true
+	}
+	records, _ := a.backend().Inventory(nil)
+	var total int64
+	for _, record := range records {
+		if wanted[record[0]] {
+			n, _ := strconv.ParseInt(record[3], 10, 64)
+			total += n
+		}
+	}
+	return total
+}
+
+// confirm prints a preview, what a command would change, and asks before
+// the change, unless with -n or -y: proceed tells whether to make it, and
+// confirmed whether upkg asked, so that the package manager need not ask
+// again; code is the exit code when not. Without a preview, which ok
+// tells, the package manager asks as it does.
+func (a *app) confirm(t output.Table, s sizes, ok bool, change, nothing string) (proceed, confirmed bool, code int) {
+	if !ok {
+		return true, false, exitOK
+	}
+	if len(t.Rows) == 0 {
+		a.ui.Info("%s", nothing)
+		return false, false, exitOK
+	}
+	if a.previewSort != "" {
+		a.sortBy(t.Rows, a.previewSort)
+	}
+	columns := a.columnsFor("", "name version repository size explicit rank description")
+	if code := a.done(a.render(t, false, columns)); code != exitOK {
+		return false, false, code
+	}
+	// The totals, on stderr, so that stdout stays the rows alone: a table
+	// under the table, else a line.
+	if a.ui.Format == ui.Human {
+		if code := a.done(a.renderTo(a.ui.Err, s.table(len(t.Rows)), true, "")); code != exitOK {
+			return false, false, code
+		}
+	} else {
+		a.ui.Info("%s", s.summary())
+	}
+	if !a.runner.DryRun && !a.opts.yes && !a.ui.Confirm(a.runner.In, "Proceed with "+change+"?") {
+		return false, false, exitUsage
+	}
+	return true, true, exitOK
+}
+
+// previewTable makes a preview's records, as Inventory gives them and
+// maybe the download size after, ls's table, by name, with its sizes'
+// summary: what a removal frees, or what an upgrade downloads and installs,
+// and its net change. ok is false without records, when err tells the
+// preview failed.
+func (a *app) previewTable(records pkgmgr.Records, err error, removal bool) (t output.Table, s sizes, ok bool) {
+	if err != nil {
+		return output.Table{}, sizes{}, false
+	}
+	listed := make(pkgmgr.Records, len(records))
+	s.removal = removal
+	var sized pkgmgr.Records // the rows with a size, whose versions installed count as replaced
+	for i, r := range records {
+		listed[i] = []string{r[0], r[1], r[2], catalog.Bytes(r[3]), r[4], r[5]}
+		if s.add(listed[i], at(r, 6)) {
+			sized = append(sized, listed[i])
+		}
+	}
+	if !removal {
+		s.replaced = a.installedSize(sized)
+	}
+	rows := a.addPopularity(listed, 6, false)
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i][0] < rows[j][0] })
+	return output.Table{Fields: listFields, Rows: rows}, s, true
 }
 
 // installCommand installs packages, and with -f reinstalls them.
 func (a *app) installCommand(args []string, o pkgmgr.InstallOptions) int {
+	if code, bad := a.badSort(&a.previewSort); bad {
+		return code
+	}
 	if len(args) == 0 {
 		return a.usage("%s needs at least one package.", a.name())
 	}
@@ -358,6 +539,9 @@ func (a *app) installCommand(args []string, o pkgmgr.InstallOptions) int {
 // With cascade, it removes the packages that depend on them too; without,
 // a failed removal names those, and how to remove them too.
 func (a *app) remove(args []string, cascade bool) int {
+	if code, bad := a.badSort(&a.previewSort); bad {
+		return code
+	}
 	if len(args) == 0 {
 		return a.usage("%s needs at least one package.", a.name())
 	}
@@ -366,7 +550,19 @@ func (a *app) remove(args []string, cascade bool) int {
 		return exitOK
 	}
 	b := a.backend()
-	if err := b.Remove(a.runner, names, cascade); err != nil {
+	records, err := b.PreviewRemove(names, cascade)
+	t, totals, ok := a.previewTable(records, err, true)
+	proceed, confirmed, code := a.confirm(t, totals, ok, "removal", "Nothing to remove.")
+	if !proceed {
+		return code
+	}
+	saved := a.runner.Rewrite
+	if confirmed {
+		a.runner.Rewrite = pkgmgr.Yes
+	}
+	err = b.Remove(a.runner, names, cascade)
+	a.runner.Rewrite = saved
+	if err != nil {
 		code := a.failure(err)
 		if d, ok := b.(pkgmgr.DependentsBackend); ok && !cascade {
 			if dependents := pkgmgr.Cascade(d, names); len(dependents) > 0 {
@@ -400,10 +596,42 @@ func (a *app) mark(args []string, asDeps, explicit bool) int {
 
 // upgrade syncs the package lists and upgrades everything.
 func (a *app) upgrade(args []string) int {
-	if len(args) > 0 {
-		return a.usage("%s takes no arguments.", a.name())
+	o := pkgmgr.UpgradeOptions{Repos: true, Builds: true}
+	switch {
+	case len(args) > 1:
+		return a.usage("%s takes repos, builds, or nothing.", a.name())
+	case len(args) == 1 && args[0] == "repos":
+		o.Builds = false
+	case len(args) == 1 && args[0] == "builds":
+		o.Repos = false
+	case len(args) == 1:
+		return a.usage("%s takes repos, builds, or nothing, not %s.", a.name(), args[0])
 	}
-	if err := a.backend().Upgrade(a.runner); err != nil {
+	b := a.backend()
+	builder, builds := b.(pkgmgr.Builder)
+	if !o.Repos && !builds {
+		a.ui.Error("upkg cannot build packages on %s yet.", a.system)
+		return exitUnsupported
+	}
+	o.Builds = o.Builds && builds
+	if code, bad := a.badSort(&a.previewSort); bad {
+		return code
+	}
+	records, err := b.PreviewUpgrade(a.runner, o)
+	t, totals, ok := a.previewTable(records, err, false)
+	proceed, confirmed, code := a.confirm(t, totals, ok, "the upgrade", "Nothing to upgrade.")
+	if !proceed {
+		// The builds may still have new commits, which no preview can know:
+		// the builder looks, and asks itself.
+		if o.Builds && code == exitOK {
+			if err := builder.UpgradeBuilds(a.runner); err != nil {
+				return a.failure(err)
+			}
+		}
+		return code
+	}
+	o.Confirmed = confirmed
+	if err := b.Upgrade(a.runner, o); err != nil {
 		return a.failure(err)
 	}
 	return exitOK
@@ -458,9 +686,8 @@ type listOptions struct {
 // its results: by name, or by a field, numbers the largest first, and in
 // human output, as search does, the largest last.
 func (a *app) list(args []string, o listOptions) int {
-	key := slices.Index(listFields, o.sort)
-	if key < 0 {
-		return a.usage("No such field to sort by: %s; the fields: %s", o.sort, strings.Join(listFields, ", "))
+	if code, bad := a.badSort(&o.sort); bad {
+		return code
 	}
 	var names []string
 	if len(args) > 0 {
@@ -477,14 +704,43 @@ func (a *app) list(args []string, o listOptions) int {
 		return o.upgradable && !slices.Contains(strings.Split(row[outdated], ","), "update") ||
 			o.explicit && row[explicit] != "yes"
 	})
-	numeric := sortRows(rows, key)
-	if numeric && a.ui.Format == ui.Human && a.ui.SearchOrder == "last" {
-		a.relevantLast = true
-		slices.Reverse(rows)
-	}
+	a.sortBy(rows, o.sort)
 	columns := a.columnsFor(a.settings.Get("UPKG_LS_COLUMNS"),
 		"name version repository size rank rank_per_loc description")
 	return a.show(output.Table{Fields: listFields, Rows: rows}, false, columns, err)
+}
+
+// badSort reports a field to sort by that ls's table has not, with the
+// usage error's exit code; "" is none. A field may be given by the start
+// of its name, when no other starts so, such as repo for repository; it is
+// then written in full.
+func (a *app) badSort(field *string) (code int, bad bool) {
+	if *field == "" || slices.Contains(listFields, *field) {
+		return exitOK, false
+	}
+	var matches []string
+	for _, name := range listFields {
+		if strings.HasPrefix(name, *field) {
+			matches = append(matches, name)
+		}
+	}
+	switch len(matches) {
+	case 1:
+		*field = matches[0]
+		return exitOK, false
+	case 0:
+		return a.usage("No such field to sort by: %s; the fields: %s", *field, strings.Join(listFields, ", ")), true
+	}
+	return a.usage("%s could be %s.", *field, strings.Join(matches, " or ")), true
+}
+
+// sortBy sorts rows of ls's table by a field, as sortRows does; in human
+// output, as search does, numbers the largest last, just above the prompt.
+func (a *app) sortBy(rows [][]string, field string) {
+	if sortRows(rows, slices.Index(listFields, field)) && a.ui.Format == ui.Human && a.ui.SearchOrder == "last" {
+		a.relevantLast = true
+		slices.Reverse(rows)
+	}
 }
 
 // sortRows sorts rows by a field: as numbers, the largest first and the
@@ -525,7 +781,23 @@ func (a *app) autoremove(args []string) int {
 	if len(args) > 0 {
 		return a.usage("%s takes no arguments.", a.name())
 	}
-	if err := a.backend().Autoremove(a.runner); err != nil {
+	if code, bad := a.badSort(&a.previewSort); bad {
+		return code
+	}
+	b := a.backend()
+	records, err := b.PreviewPrune()
+	t, totals, ok := a.previewTable(records, err, true)
+	proceed, confirmed, code := a.confirm(t, totals, ok, "removal", "Nothing to prune.")
+	if !proceed {
+		return code
+	}
+	saved := a.runner.Rewrite
+	if confirmed {
+		a.runner.Rewrite = pkgmgr.Yes
+	}
+	err = b.Autoremove(a.runner)
+	a.runner.Rewrite = saved
+	if err != nil {
 		return a.failure(err)
 	}
 	return exitOK

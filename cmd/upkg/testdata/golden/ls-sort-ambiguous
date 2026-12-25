@@ -1,0 +1,6 @@
+$ upkg ls -s ra
+exit 1
+--- stdout
+--- stderr
+upkg: error: ra could be rank or rank_per_loc.
+Usage: upkg ls [-eu] [-s FIELD] [PACKAGE...]

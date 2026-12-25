@@ -9,7 +9,10 @@ import (
 )
 
 // debian is Debian and its derivatives: apt and dpkg.
-type debian struct{ env Env }
+type debian struct {
+	env    Env
+	synced bool // whether PreviewUpgrade synced the package lists
+}
 
 // Install installs with apt-get; as dependencies, apt-mark auto then marks
 // those that were not installed before.
@@ -40,11 +43,14 @@ func (b *debian) Remove(r *system.Runner, names []string, cascade bool) error {
 	return r.RunRoot(append([]string{"apt-get", "remove", "--autoremove"}, names...)...)
 }
 
-func (b *debian) Upgrade(r *system.Runner) error {
-	if err := r.RunRoot("apt-get", "update"); err != nil {
-		return err
+// Upgrade syncs the package lists, unless PreviewUpgrade did, and upgrades.
+func (b *debian) Upgrade(r *system.Runner, o UpgradeOptions) error {
+	if !b.synced {
+		if err := r.RunRoot("apt-get", "update"); err != nil {
+			return err
+		}
 	}
-	return r.RunRoot("apt-get", "upgrade")
+	return r.RunRoot(yesIf(o.Confirmed, "apt-get", "upgrade")...)
 }
 
 // Search reads apt-cache search: "name - description"; it has no

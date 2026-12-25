@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -70,6 +71,11 @@ func (a *app) columnsFor(setting, fallback string) string {
 // render prints a table in the output format, with the columns chosen,
 // naming the unknown ones.
 func (a *app) render(t output.Table, details bool, columns string) error {
+	return a.renderTo(a.ui.Out, t, details, columns)
+}
+
+// renderTo renders a table, as render does, to w.
+func (a *app) renderTo(w io.Writer, t output.Table, details bool, columns string) error {
 	if a.ui.Format == ui.Human {
 		t = markOutdated(t)
 	}
@@ -90,15 +96,15 @@ func (a *app) render(t output.Table, details bool, columns string) error {
 	}
 	switch a.ui.Format {
 	case ui.Text:
-		return output.Text(a.ui.Out, t)
+		return output.Text(w, t)
 	case ui.JSON:
-		return output.JSON(a.ui.Out, t)
+		return output.JSON(w, t)
 	}
 	t = a.addLinks(t)
 	if details {
-		return output.Details(a.ui.Out, t, a.ui.Style)
+		return output.Details(w, t, a.ui.Style)
 	}
-	return output.Human(a.ui.Out, t, a.ui.Style)
+	return output.Human(w, t, a.ui.Style)
 }
 
 // catalogShow prints catalog rows, all or those of ids, with every field

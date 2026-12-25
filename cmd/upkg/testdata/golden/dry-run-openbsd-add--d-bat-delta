@@ -1,5 +1,5 @@
 $ upkg -n add -d bat delta
 exit 0
 --- stdout
-Dry run: sudo pkg_add -a bat delta
 --- stderr
+Dry run: sudo pkg_add -a bat delta

@@ -1,5 +1,5 @@
 $ upkg -n -y up
 exit 0
 --- stdout
-Dry run: sudo xbps-install -y -Su
 --- stderr
+Dry run: sudo xbps-install -y -Su

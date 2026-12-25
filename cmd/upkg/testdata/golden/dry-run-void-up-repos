@@ -1,0 +1,5 @@
+$ upkg -n up repos
+exit 0
+--- stdout
+--- stderr
+Dry run: sudo xbps-install -Su

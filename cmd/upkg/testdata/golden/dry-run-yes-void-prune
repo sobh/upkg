@@ -1,5 +1,5 @@
 $ upkg -n -y prune
 exit 0
 --- stdout
-Dry run: sudo xbps-remove -y -o
 --- stderr
+Dry run: sudo xbps-remove -y -o

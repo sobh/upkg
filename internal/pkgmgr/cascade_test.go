@@ -50,7 +50,7 @@ func TestRemoveCascade(t *testing.T) {
 		"openbsd": "Dry run: pkg_delete odin odinls\nDry run: pkg_delete -a\n",
 	} {
 		var out bytes.Buffer
-		r := &system.Runner{DryRun: true, Out: &out, IsRoot: func() bool { return true }}
+		r := &system.Runner{DryRun: true, Err: &out, IsRoot: func() bool { return true }}
 		if err := For(sys, Env{}).Remove(r, []string{"odin"}, true); err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +82,7 @@ func TestInstallAsDeps(t *testing.T) {
 		"fedora": "Dry run: dnf install bat delta\nDry run: dnf mark dependency delta\n",
 	} {
 		var out bytes.Buffer
-		r := &system.Runner{DryRun: true, Out: &out, IsRoot: func() bool { return true }}
+		r := &system.Runner{DryRun: true, Err: &out, IsRoot: func() bool { return true }}
 		if err := For(sys, Env{}).Install(r, []string{"bat", "delta"}, InstallOptions{AsDeps: true}); err != nil {
 			t.Fatal(err)
 		}

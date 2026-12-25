@@ -59,8 +59,8 @@ func (b *fedora) Remove(r *system.Runner, names []string, cascade bool) error {
 	return r.RunRoot(append([]string{"dnf", "remove"}, names...)...)
 }
 
-func (b *fedora) Upgrade(r *system.Runner) error {
-	return r.RunRoot("dnf", "upgrade", "--refresh")
+func (b *fedora) Upgrade(r *system.Runner, o UpgradeOptions) error {
+	return r.RunRoot(yesIf(o.Confirmed, "dnf", "upgrade", "--refresh")...)
 }
 
 // Search asks dnf repoquery for the packages whose names have the term:

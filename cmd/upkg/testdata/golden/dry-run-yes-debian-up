@@ -1,6 +1,6 @@
 $ upkg -n -y up
 exit 0
 --- stdout
+--- stderr
 Dry run: sudo apt-get -y update
 Dry run: sudo apt-get -y upgrade
---- stderr

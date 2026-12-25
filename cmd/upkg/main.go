@@ -45,10 +45,12 @@ type app struct {
 	env      map[string]string
 	ui       *ui.UI
 	runner   *system.Runner
-	system   string         // the package manager's: arch, void, debian, fedora, or openbsd
-	column   string         // the catalog column whose names show: the system's, or aur
-	ready    bool           // whether setup has run
-	running  *cobra.Command // the command running, for its usage
+	system   string // the package manager's: arch, void, debian, fedora, or openbsd
+	column   string // the catalog column whose names show: the system's, or aur
+	// previewSort is the field add, rm, prune, and up sort their tables by.
+	previewSort string
+	ready       bool           // whether setup has run
+	running     *cobra.Command // the command running, for its usage
 
 	pm             pkgmgr.Backend      // the package manager, once asked for
 	cat            *output.Table       // the catalog, once loaded

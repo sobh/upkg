@@ -1,6 +1,6 @@
 $ upkg -n rm -C bat
 exit 0
 --- stdout
+--- stderr
 Dry run: sudo pkg_delete bat
 Dry run: sudo pkg_delete -a
---- stderr

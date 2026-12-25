@@ -2,5 +2,5 @@ $ upkg up bat
 exit 1
 --- stdout
 --- stderr
-upkg: error: up takes no arguments.
-Usage: upkg up
+upkg: error: up takes repos, builds, or nothing, not bat.
+Usage: upkg up [-s FIELD] [repos|builds]

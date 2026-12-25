@@ -1,5 +1,5 @@
 $ upkg -n clean
 exit 0
 --- stdout
-Dry run: sudo apt-get autoclean
 --- stderr
+Dry run: sudo apt-get autoclean

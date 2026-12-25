@@ -1,5 +1,5 @@
 $ upkg -n -y prune
 exit 0
 --- stdout
-Dry run: sudo pkg_delete -I -a
 --- stderr
+Dry run: sudo pkg_delete -I -a

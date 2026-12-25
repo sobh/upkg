@@ -1,5 +1,5 @@
 $ upkg -n add -f bat
 exit 0
 --- stdout
-Dry run: sudo pacman -S bat
 --- stderr
+Dry run: sudo pacman -S bat

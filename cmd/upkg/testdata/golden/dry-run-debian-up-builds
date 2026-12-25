@@ -1,0 +1,5 @@
+$ upkg -n up builds
+exit 2
+--- stdout
+--- stderr
+upkg: error: upkg cannot build packages on debian yet.

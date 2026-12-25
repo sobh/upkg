@@ -1,6 +1,6 @@
 $ upkg -n add -d bat delta
 exit 0
 --- stdout
+--- stderr
 Dry run: sudo dnf install bat git-delta
 Dry run: sudo dnf mark dependency bat git-delta
---- stderr

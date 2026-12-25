@@ -1,0 +1,6 @@
+$ upkg -n up repos
+exit 0
+--- stdout
+--- stderr
+Dry run: sudo apt-get update
+Dry run: sudo apt-get upgrade

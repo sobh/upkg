@@ -1,5 +1,5 @@
 $ upkg -n -y up
 exit 0
 --- stdout
-Dry run: sudo dnf -y upgrade --refresh
 --- stderr
+Dry run: sudo dnf -y upgrade --refresh

@@ -2,10 +2,15 @@ $ upkg help autoremove
 exit 0
 --- stdout
 Usage:
-  upkg prune
+  upkg prune [-s FIELD]
 Aliases: autoremove
 
-Remove the packages installed as dependencies that nothing needs any more.
+Remove the packages installed as dependencies that nothing needs any more. It
+first prints what it would remove, and asks; -s sorts that by a field, as ls
+does.
+
+Options:
+  -s, --sort FIELD   Sort what it prints by FIELD, such as size or rank
 
 Examples:
   upkg -n prune

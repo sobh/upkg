@@ -1,5 +1,5 @@
 $ upkg -n mark -d bat
 exit 0
 --- stdout
-Dry run: sudo pkg_add -aa bat
 --- stderr
+Dry run: sudo pkg_add -aa bat

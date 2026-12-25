@@ -175,8 +175,9 @@ func TestInstallPreview(t *testing.T) {
 	os.WriteFile(filepath.Join(stubs, "pacman"), []byte(`#!/bin/sh
 case "$1" in
 -Qq) echo bat ;;
+-Sl) ;;
 -Sp) for last; do :; done
-	if [ "$last" = kitty ]; then printf 'librsync\t1:2.3.4-2\textra\nkitty\t0.51.1-1\textra\n'; fi ;;
+	if [ "$last" = kitty ]; then printf 'librsync\t1:2.3.4-2\textra\t\t39403\nkitty\t0.51.1-1\textra\t\t20647378\n'; fi ;;
 -Si) printf 'Repository      : extra\nName            : kitty\nVersion         : 0.51.1-1\nDescription     : A terminal\nInstalled Size  : 81.93 MiB\n\nRepository      : extra\nName            : librsync\nVersion         : 1:2.3.4-2\nDescription     : Deltas\nInstalled Size  : 101.00 KiB\n\n' ;;
 *) echo "$@" >>`+log+` ;;
 esac
@@ -194,7 +195,8 @@ esac
 	out, err := run("n\n", "add", "kitty")
 	if err == nil || !strings.Contains(out, "kitty\t0.51.1-1\textra\t85909832\tyes\tA terminal") ||
 		!strings.Contains(out, "librsync\t1:2.3.4-2\textra\t103424\tno\tDeltas") ||
-		!strings.Contains(out, "Proceed with installation? [Y/n]") || strings.Contains(out, "error") {
+		!strings.Contains(out, "Proceed with installation? [Y/n]") || strings.Contains(out, "error") ||
+		!strings.Contains(out, "upkg: Download 19.73 MiB, installed 82.03 MiB") {
 		t.Errorf("no: %v\n%s", err, out)
 	}
 	if data, _ := os.ReadFile(log); len(data) > 0 {

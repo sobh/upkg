@@ -1,5 +1,5 @@
 $ upkg -n prune
 exit 0
 --- stdout
-Dry run: sudo dnf autoremove
 --- stderr
+Dry run: sudo dnf autoremove

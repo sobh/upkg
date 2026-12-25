@@ -69,7 +69,9 @@ func voidName(pkgver string) string {
 	return pkgver
 }
 
-func (b *void) Upgrade(r *system.Runner) error { return r.RunRoot("xbps-install", "-Su") }
+func (b *void) Upgrade(r *system.Runner, o UpgradeOptions) error {
+	return r.RunRoot(yesIf(o.Confirmed, "xbps-install", "-Su")...)
+}
 
 // Search reads xbps-query -Rs: "[*] name-version  description", [*] when
 // installed.

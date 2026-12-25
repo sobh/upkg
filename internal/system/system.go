@@ -115,7 +115,7 @@ func (r *Runner) rewrite(args []string) []string {
 
 func (r *Runner) run(args []string) error {
 	if r.DryRun {
-		_, err := fmt.Fprintf(r.Out, "%sDry run:%s %s%s%s\n",
+		_, err := fmt.Fprintf(r.Err, "%sDry run:%s %s%s%s\n",
 			r.Dim, r.Reset, r.Command, Quote(args...), r.Reset)
 		return err
 	}

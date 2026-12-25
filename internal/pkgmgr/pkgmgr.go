@@ -36,8 +36,20 @@ type Backend interface {
 	// Mark records installed packages as dependencies, which autoremove
 	// removes once nothing needs them, or else as installed by name.
 	Mark(r *system.Runner, names []string, asDeps bool) error
-	// Upgrade syncs the package lists and upgrades every package.
-	Upgrade(r *system.Runner) error
+	// Upgrade syncs the package lists and upgrades every package; once
+	// confirmed, after PreviewUpgrade, the package manager does not ask
+	// again, nor syncs again what the preview synced.
+	Upgrade(r *system.Runner, o UpgradeOptions) error
+	// PreviewRemove returns what Remove would remove, the dependencies
+	// nothing else needs included, as Inventory gives them.
+	PreviewRemove(names []string, cascade bool) (Records, error)
+	// PreviewPrune returns what Autoremove would remove, as Inventory
+	// gives them.
+	PreviewPrune() (Records, error)
+	// PreviewUpgrade returns what Upgrade would upgrade, to which version,
+	// as Inventory gives them; it may sync the package lists first, as
+	// Upgrade does.
+	PreviewUpgrade(r *system.Runner, o UpgradeOptions) (Records, error)
 	// Search returns name, version, repository, installed, description.
 	Search(term string) (Records, error)
 	// Info returns name, version, repository, size, license, url,
@@ -72,6 +84,22 @@ type Backend interface {
 type InstallOptions struct {
 	Reinstall bool
 	AsDeps    bool
+}
+
+// UpgradeOptions are up's: Confirmed after upkg asked, so that the package
+// manager does not ask again; Repos and Builds, what to upgrade: the
+// packages from the repositories, and those built here from recipes, as the
+// AUR's on Arch.
+type UpgradeOptions struct {
+	Confirmed     bool
+	Repos, Builds bool
+}
+
+// Builder is a backend that builds packages from recipes, as yay and paru
+// build the AUR's on Arch.
+type Builder interface {
+	// UpgradeBuilds upgrades the packages built here, after asking itself.
+	UpgradeBuilds(r *system.Runner) error
 }
 
 // CleanOptions are clean's: all of them, the versions to keep, and only
@@ -122,10 +150,19 @@ func Yes(args []string) []string {
 		return args
 	}
 	option, ok := yesOptions[filepath.Base(args[0])]
-	if !ok {
+	if !ok || len(args) > 1 && args[1] == option {
 		return args
 	}
 	return append([]string{args[0], option}, args[1:]...)
+}
+
+// yesIf returns a command, with its package manager's option to answer
+// its own questions when confirmed.
+func yesIf(confirmed bool, args ...string) []string {
+	if confirmed {
+		return Yes(args)
+	}
+	return args
 }
 
 // Status is a query whose package manager failed: its exit status. Its
@@ -161,6 +198,25 @@ func quiet(args ...string) (string, bool) {
 	cmd.Stdout, cmd.Stderr = &out, io.Discard
 	err := cmd.Run()
 	return out.String(), err == nil
+}
+
+// silent runs a query as quiet does, its stderr discarded, but with its
+// exit status: for previews, whose failures the command after them
+// reports.
+func silent(args ...string) (string, error) {
+	var out bytes.Buffer
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Env = queryEnv(args[0])
+	cmd.Stdout, cmd.Stderr = &out, io.Discard
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return out.String(), Status(exit.ExitCode())
+	}
+	if err != nil {
+		return out.String(), Status(127)
+	}
+	return out.String(), nil
 }
 
 // queryEnv returns a query's environment: the C locale, and for pacman

@@ -67,7 +67,9 @@ func (b *openbsd) Dependents(names []string) []string {
 // openbsdVersion matches a package's version, after its name.
 var openbsdVersion = regexp.MustCompile(`-[0-9].*`)
 
-func (b *openbsd) Upgrade(r *system.Runner) error { return r.RunRoot("pkg_add", "-u") }
+func (b *openbsd) Upgrade(r *system.Runner, o UpgradeOptions) error {
+	return r.RunRoot(yesIf(o.Confirmed, "pkg_add", "-u")...)
+}
 
 // Search reads pkg_info -Q: "name-version", "(installed)" when installed;
 // it has no descriptions.

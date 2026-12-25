@@ -117,13 +117,35 @@ func (b *arch) Dependents(names []string) []string {
 // Upgrade upgrades with yay or paru when one is there, so that AUR packages
 // upgrade too, and with --devel -git ones from their latest commits; else
 // with pacman.
-func (b *arch) Upgrade(r *system.Runner) error {
-	if helper := b.Helper(); helper != "" {
-		if _, err := b.env.LookPath(helper); err == nil {
+// Upgrade upgrades the repositories' packages with pacman, which does not
+// ask again once confirmed, then the AUR's with the helper, which builds
+// them, after asking itself. Unconfirmed, the helper does both, as it can,
+// or pacman the repositories' alone.
+func (b *arch) Upgrade(r *system.Runner, o UpgradeOptions) error {
+	if !o.Confirmed && o.Repos && o.Builds {
+		if helper := b.helper(); helper != "" {
 			return r.Run(helper, "-Syu", "--devel")
 		}
 	}
-	return r.RunRoot("pacman", "-Syu")
+	if o.Repos {
+		if err := r.RunRoot(yesIf(o.Confirmed, "pacman", "-Syu")...); err != nil {
+			return err
+		}
+	}
+	if o.Builds {
+		return b.UpgradeBuilds(r)
+	}
+	return nil
+}
+
+// helper returns the AUR helper when it is installed, else "".
+func (b *arch) helper() string {
+	if helper := b.Helper(); helper != "" {
+		if _, err := b.env.LookPath(helper); err == nil {
+			return helper
+		}
+	}
+	return ""
 }
 
 // pacmanSearch matches a pacman -Ss result's first line: repo/name
@@ -265,15 +287,26 @@ func (b *arch) Info(names []string) (Records, error) {
 // continued on indented lines; None is empty.
 func parsePacmanInfo(out string) Records {
 	var records Records
+	for _, fields := range pacmanBlocks(out) {
+		records = append(records, []string{
+			fields["Name"], fields["Version"], fields["Repository"],
+			bytesOf(fields["Installed Size"]), fields["Licenses"], fields["URL"],
+			fields["Depends On"], fields["Description"],
+		})
+	}
+	return records
+}
+
+// pacmanBlocks returns each "Key : value" block of pacman -Si or -Qi, a
+// package's, as a map; a value wrapped onto more lines is joined, and None
+// is empty.
+func pacmanBlocks(out string) []map[string]string {
+	var blocks []map[string]string
 	fields := map[string]string{}
 	last := ""
 	flush := func() {
 		if fields["Name"] != "" {
-			records = append(records, []string{
-				fields["Name"], fields["Version"], fields["Repository"],
-				bytesOf(fields["Installed Size"]), fields["Licenses"], fields["URL"],
-				fields["Depends On"], fields["Description"],
-			})
+			blocks = append(blocks, fields)
 		}
 		fields = map[string]string{}
 	}
@@ -296,7 +329,7 @@ func parsePacmanInfo(out string) Records {
 		}
 	}
 	flush()
-	return records
+	return blocks
 }
 
 func isLetter(c byte) bool { return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' }
@@ -598,6 +631,16 @@ func (b *arch) upgradableAll() []string {
 // that have a newer version in the AUR's dump, kept by catalog sync. Only
 // their lines are split: the dump has every AUR package.
 func (b *arch) aurUpgradable(installed map[string]string) []string {
+	var names []string
+	for _, record := range b.aurUpgrades(installed) {
+		names = append(names, record[0])
+	}
+	return names
+}
+
+// aurUpgrades is aurUpgradable with each package's new version and
+// description from the dump: name, version, and description.
+func (b *arch) aurUpgrades(installed map[string]string) Records {
 	if len(installed) == 0 {
 		return nil
 	}
@@ -605,7 +648,7 @@ func (b *arch) aurUpgradable(installed map[string]string) []string {
 	if err != nil {
 		return nil
 	}
-	var upgradable []string
+	var upgradable Records
 	for len(dump) > 0 {
 		line := dump
 		if end := bytes.IndexByte(dump, '\n'); end >= 0 {
@@ -623,7 +666,7 @@ func (b *arch) aurUpgradable(installed map[string]string) []string {
 		}
 		f := strings.Split(string(line), "\t")
 		if len(f) >= 4 && f[3] != "" && f[3] != version && newer(version, f[3], b.env) {
-			upgradable = append(upgradable, f[0])
+			upgradable = append(upgradable, []string{f[0], f[3], at(f, 6)})
 		}
 	}
 	return upgradable

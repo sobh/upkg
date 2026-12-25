@@ -1,5 +1,5 @@
 $ upkg -n up
 exit 0
 --- stdout
-Dry run: yay -Syu --devel
 --- stderr
+Dry run: yay -Syu --devel

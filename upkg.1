@@ -84,7 +84,8 @@ each command's own options follow its name below:
 .It Fl h , Fl \-help
 Print the help, or with a command its own, and exit.
 .It Fl n , Fl \-dry\-run
-Dry run: print the commands that change the system, without running them.
+Dry run: print the commands that change the system, without running them,
+to stderr.
 A dry run of
 .Cm add
 or
@@ -93,8 +94,12 @@ then names the packages installed already, which the package manager skips,
 and when there are some, those it would install.
 .It Fl y , Fl \-yes
 Answer every question yes, for running unattended: skip the question
-.Cm add
-asks after its table, and let the package managers answer their own:
+.Cm add ,
+.Cm rm ,
+.Cm prune ,
+and
+.Cm up
+ask after their tables, and let the package managers answer their own:
 .Xr pacman 8 ,
 .Xr yay 8 ,
 and
@@ -138,17 +143,29 @@ or
 .Xr sudo 8 ,
 unless run as root.
 .Bl -tag -width Ds
-.It Cm add Oo Fl df Oc Ar package ...
+.It Cm add Oo Fl df Oc Oo Fl s Ar field Oc Ar package ...
 Install packages.
 First print what would be installed, dependencies included, as
 .Cm ls
 prints packages, with
 .Cm explicit
 yes for those named, and ask; then the package manager does not ask again.
+A second table under it sums it up, as
+.Xr pacman 8
+does: how many packages, what to download, what is installed, and the net
+change from the versions replaced, or what a removal frees; packages built
+here, without a size until built, are left out and counted.
+The sum goes to stderr, as a line in text and json output, so that
+stdout stays the rows alone.
 .Fl y
-skips the question, and
+skips the question,
 .Fl n
-prints the table and the commands.
+prints the table and the commands, and
+.Fl s Ar field
+.Pq Fl \-sort
+sorts it, as
+.Cm ls
+does.
 The package managers' own dry runs give the list:
 .Ql pacman -Sp ,
 .Ql xbps-install -n ,
@@ -224,8 +241,11 @@ and on OpenBSD
 or plain
 .Xr pkg_add 1 ,
 which tags an installed package as installed manually.
-.It Cm rm Oo Fl C Oc Ar package ...
+.It Cm rm Oo Fl C Oc Oo Fl s Ar field Oc Ar package ...
 Remove packages, and the dependencies they alone needed.
+First print what would be removed, and ask, as
+.Cm add
+does.
 .Xr pacman 8 ,
 .Xr xbps-remove 1 ,
 and
@@ -250,8 +270,26 @@ and
 and
 .Xr dnf 8
 remove them themselves, after asking.
-.It Cm up
-Sync the package lists and upgrade every package; it takes no arguments.
+.It Cm up Oo Fl s Ar field Oc Op Cm repos | builds
+Sync the package lists and upgrade every package.
+First print what would be upgraded, to which version, and ask, as
+.Cm add
+does: on Arch from
+.Xr checkupdates 8 ,
+which syncs a copy of the sync databases, and the AUR's dump; on Void from
+.Ql xbps-install -Mun ;
+on Debian after syncing the lists; on Fedora from
+.Ql dnf upgrade --assumeno .
+It upgrades both the packages from the repositories, downloaded, and those
+built here from recipes, on Arch the AUR's;
+.Cm repos
+upgrades only the first,
+.Cm builds
+only the second.
+Repositories added, such as COPR, are repositories.
+Only Arch has builds yet: elsewhere
+.Cm builds
+says so.
 On Arch Linux with
 .Xr yay 8
 or
@@ -312,6 +350,11 @@ They are in name order; with
 by another field: numbers the largest first, and in human output, as
 .Cm find ,
 the largest last.
+A field can be given by the start of its name, when no other field starts
+so, such as
+.Ql repo
+for
+.Cm repository .
 With
 .Fl e
 .Pq Fl \-explicit ,
@@ -372,8 +415,11 @@ and
 removes the packages in
 .Ev PKG_CACHE ,
 when it is set.
-.It Cm prune
-Remove the packages installed as dependencies that nothing needs any more:
+.It Cm prune Op Fl s Ar field
+First print what would be removed, and ask, as
+.Cm add
+does; then remove the packages installed as dependencies that nothing needs
+any more:
 on Arch Linux those
 .Ql pacman -Qdtq
 lists, with
@@ -881,6 +927,13 @@ output, as
 pairs separated by colons, such as
 .Ql name=1;36:version=33 ,
 which change or add to the defaults.
+A change by sign, such as the totals'
+.Ql Net Upgrade Size ,
+takes
+.Cm grows
+(red) as it grows and
+.Cm shrinks
+(green) as it shrinks.
 .It Ev UPKG_TABLE
 The style of tables in
 .Cm human
@@ -934,7 +987,9 @@ in
 .Cm human
 output, separated by commas or spaces.
 .It Ev UPKG_ZEBRA
-The SGR code that shades every other table row, by default
+The SGR code that shades every other table row, and every other field of
+.Cm info Ns 's
+details, by default
 .Ql 48;5;236 ;
 empty for none.
 .It Ev NO_COLOR
