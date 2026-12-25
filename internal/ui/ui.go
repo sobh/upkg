@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,7 +51,12 @@ const defaultColors = "zebra=zebra:name=bold accent:package=bold accent:version=
 var Defaults = map[string]string{
 	"output": Auto, "search_order": "last", "table": "box", "footer": "4", "links": "auto",
 	"style.color": Auto, "style.theme": Auto, "style.icons.set": Auto, "style.dark": "dark", "style.light": "light",
+	"style.heatmap": strings.Join(Heatable, ","),
 }
+
+// Heatable are the columns a heatmap can color: sizes, where big is hot,
+// and popularity and rank, where high is cool, as it is good.
+var Heatable = []string{"size", "rank", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"}
 
 // defaultLabels are the human headers' labels; [style.labels] adds to them.
 const defaultLabels = "repository=REPO:installed=INS"
@@ -207,6 +213,7 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 		key, _ := color.ParseNames("key", names)
 		u.Style.Key = key.SGR(depth)
 		u.Style.Colors = colors
+		u.Style.Heat = u.heat(s, names, depth)
 		u.Style.Icons = icons(u.IconSet, s, u.Theme)
 		u.dim, u.command, u.reset = "\x1b[2m", "\x1b[33m", "\x1b[0m"
 	}
@@ -217,6 +224,41 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 		}
 	}
 	return u, nil
+}
+
+// heat returns the heatmaps' ramps, by column: style.heatmap's columns but
+// those style.fields colors, from heat-low to heat-high, high to low where
+// high is good. On 16 colors, three steps, the middle the field's own.
+func (u *UI) heat(s config.Settings, names color.Names, depth color.Depth) map[string][]string {
+	columns := s.Or("style.heatmap", Defaults["style.heatmap"])
+	if columns == "off" {
+		return nil
+	}
+	low, _ := color.ParseNames("heat-low", names)
+	high, _ := color.ParseNames("heat-high", names)
+	var ramp []string
+	if depth == color.Basic {
+		ramp = []string{low.SGR(depth), "", high.SGR(depth)}
+	} else {
+		ramp = color.Ramp(low, high, 16, depth)
+	}
+	if ramp == nil {
+		return nil
+	}
+	heat := map[string][]string{}
+	for _, field := range strings.Split(columns, ",") {
+		switch {
+		case !slices.Contains(Heatable, field):
+			u.Warnings = append(u.Warnings, fmt.Sprintf("style.heatmap: not a column of numbers: %s (%s, or off)", field, strings.Join(Heatable, ", ")))
+		case s.Get("style.fields."+field) != "":
+		case field == "size":
+			heat[field] = ramp
+		default:
+			heat[field] = slices.Clone(ramp)
+			slices.Reverse(heat[field])
+		}
+	}
+	return heat
 }
 
 // Info prints a message on stderr.

@@ -83,7 +83,7 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
 - **Style is under `[style]`**: `color` (the depth), `theme` (with `dark` and
   `light` for `auto`), `[style.labels]`, and `[style.fields]` (a style is a
   table of `fg`, `bg`, and attributes, or its words) now; `[style.icons]` (`set`
-  and single icons); `heatmap` to come.
+  and single icons), and `heatmap`.
 - **Themes are TOML**: a `[palette]` of named colors and `[roles]`; fields'
   defaults are written in roles (`bold accent`), so a theme changes them all. A
   theme extends another, else the built-in one of its background, so a theme of
@@ -100,6 +100,11 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
   without UTF-8, no Nerd glyphs or emoji on the Linux console, colors
   downsampled to the terminal's depth, nothing when piped or for text and json.
   A theme is a choice, not a capability, so it is never overridden.
+- **Heatmaps** color size, rank, and popularity by their rank among the table's
+  different values, not by value, so outliers don't flatten the rest; a ramp
+  from `heat-low` to `heat-high` mixed in OKLab, reversed where high is good.
+  Foreground only, so zebra shading shows; a field the user styles keeps its
+  style.
 - **Icons go beside words, never instead**: every cell reads without its icon,
   and copying and grepping still work.
 

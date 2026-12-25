@@ -3,6 +3,10 @@ package output
 import (
 	"bufio"
 	"io"
+	"math"
+	"slices"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -21,6 +25,10 @@ type Style struct {
 	// Icons go before values, beside the words: by field.value, or by field;
 	// outdated before an out-of-date version. nil for none.
 	Icons map[string]string
+	// Heat are the heatmaps' columns, each a ramp of SGR codes from its
+	// lowest value to its highest; a value's code is by its place among
+	// the table's, and "" leaves its color alone.
+	Heat map[string][]string
 }
 
 const (
@@ -88,11 +96,14 @@ func (s Style) link(url, text string) string {
 }
 
 // decorate colors and links a row's cell: the name to its _url, the version
-// to its _src and red when _outdated, the repository to its _pkg.
-func (s Style) decorate(t Table, row []string, i int, field, text string) string {
+// to its _src and red when _outdated, the repository to its _pkg; heat is
+// its heatmap's code, over its field's color.
+func (s Style) decorate(t Table, row []string, i int, field, text, heat string) string {
 	value := cell(row, i)
 	if field == "version" && t.Get(row, "_outdated") != "" && s.Colors != nil {
 		text = esc + "[" + red + "m" + text + esc + "[39m"
+	} else if heat != "" {
+		text = s.sgr(heat, text)
 	} else {
 		text = s.paint(field, value, text)
 	}
@@ -107,6 +118,59 @@ func (s Style) decorate(t Table, row []string, i int, field, text string) string
 		text = s.link(t.Get(row, "_pkg"), text)
 	}
 	return text
+}
+
+// heat returns each row's heatmap codes, by field position: a value's
+// place among the column's different values, not its size, so a few
+// outliers don't wash out the rest, picks its step of the ramp; the lowest
+// takes the first, the highest the last. A column of fewer than two
+// different numbers has none.
+func (s Style) heat(t Table) [][]string {
+	if s.Colors == nil || len(s.Heat) == 0 {
+		return nil
+	}
+	codes := make([][]string, len(t.Rows))
+	for r := range codes {
+		codes[r] = make([]string, len(t.Fields))
+	}
+	for i, field := range t.Fields {
+		ramp := s.Heat[field]
+		if len(ramp) == 0 {
+			continue
+		}
+		var sorted []float64
+		numbers := make([]float64, len(t.Rows))
+		for r, row := range t.Rows {
+			numbers[r] = math.NaN()
+			if n, ok := number(cell(row, i)); ok {
+				numbers[r] = n
+				sorted = append(sorted, n)
+			}
+		}
+		sort.Float64s(sorted)
+		sorted = slices.Compact(sorted)
+		if len(sorted) < 2 {
+			continue
+		}
+		last := float64(len(sorted) - 1)
+		for r, n := range numbers {
+			if !math.IsNaN(n) {
+				place := float64(sort.SearchFloat64s(sorted, n)) / last
+				codes[r][i] = ramp[int(math.Round(place*float64(len(ramp)-1)))]
+			}
+		}
+	}
+	return codes
+}
+
+// number reads a heatmap's value: a count, or a share such as 58.07%;
+// changes, such as +2.00 MiB, and sizes in units are not.
+func number(value string) (float64, bool) {
+	if value == "" || value[0] == '+' || value[0] == '-' {
+		return 0, false
+	}
+	n, err := strconv.ParseFloat(strings.TrimSuffix(value, "%"), 64)
+	return n, err == nil && !math.IsNaN(n) && !math.IsInf(n, 0)
 }
 
 // text returns a row's cell as shown: readable, after its icon.
@@ -178,6 +242,7 @@ func Human(w io.Writer, t Table, s Style) error {
 		}
 	}
 	fit(t, columns, widths, least, s)
+	heat := s.heat(t)
 
 	b := s.lines()
 	rule := func(left, join, right string) string {
@@ -221,7 +286,11 @@ func Human(w io.Writer, t Table, s Style) error {
 				}
 				plain := text
 				if !isHeader && text != "" {
-					text = s.decorate(t, t.Rows[r-1], columns[c], t.Fields[columns[c]], text)
+					code := ""
+					if heat != nil {
+						code = heat[r-1][columns[c]]
+					}
+					text = s.decorate(t, t.Rows[r-1], columns[c], t.Fields[columns[c]], text, code)
 				}
 				// Pad every cell in a box; else all but the last, and the
 				// last on shaded rows and the header, so styles span.

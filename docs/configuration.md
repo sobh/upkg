@@ -91,6 +91,7 @@ color = "auto"                   # truecolor, 256, 16, or off
 theme = "auto"                   # dark, light, or a theme's name
 dark  = "dark"                   # what auto picks on a dark background
 light = "light"                  # and on a light one
+heatmap = ["size", "rank"]       # colored by value; ["off"] for none
 
 [style.icons]
 set = "auto"                     # nerd, emoji, unicode, or off
@@ -142,6 +143,7 @@ zebra        = { bg = "color236" }            # the shaded rows; "" for none
 | `style.theme`        | `UPKG_THEME`              | string  | `auto`                         | The theme: `auto` (`style.dark` or `style.light`, by the terminal's background), or a theme's name                                                                   |
 | `style.dark`         |                           | string  | `dark`                         | The theme `auto` picks on a dark background                                                                                                                          |
 | `style.light`        |                           | string  | `light`                        | The theme `auto` picks on a light background                                                                                                                         |
+| `style.heatmap`      | `UPKG_HEATMAP`            | list    | size, rank, popularity         | The columns colored by their values' place in the table, from `heat-low` to `heat-high`; `off` for none                                                              |
 | `style.icons.set`    | `UPKG_ICONS`              | string  | `auto`                         | The icons beside the words: `auto` (`nerd` on Ghostty and WezTerm, else `unicode`), `nerd`, `emoji`, `unicode`, or `off`; none without UTF-8 or on the Linux console |
 | `style.icons.KEY`    |                           | string  | the set's                      | A single icon, by `field.value` or field; `""` for none                                                                                                              |
 | `style.labels.FIELD` |                           | string  | `REPO`, `INS`                  | A header's label                                                                                                                                                     |

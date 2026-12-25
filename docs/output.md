@@ -180,7 +180,7 @@ zebra  = { bg = "polar" }
 | `link`                  | URLs                                                   |
 | `header`, `key`         | Tables' headers, and `info`'s field names              |
 | `zebra`                 | Every other row                                        |
-| `heat-low`, `heat-high` | The ends of heatmaps, to come                          |
+| `heat-low`, `heat-high` | The ends of [heatmaps](#-heatmaps)                     |
 
 - A theme takes the palette and roles of the theme it `extends`, else of the
   built-in theme of its `background`, and changes what it sets: a theme of one
@@ -230,6 +230,24 @@ The icons' keys are apply's `action.*`, `installed.yes` and `.no`,
 `explicit.yes`, `outdated`, `Totals`, `repository.aur`, and `system.arch`,
 `.void`, `.debian`, `.fedora`, and `.openbsd`, the repository's icon on that
 system. `upkg config defaults` lists them with `unicode`'s.
+
+### 🌡️ Heatmaps
+
+Size, rank, and popularity are colored by their place among the table's rows,
+from the theme's `heat-low` (green in `dark`) to `heat-high` (red): a big size
+is hot, and a high rank or popularity cool, as it is good. The place is a rank
+among the column's different values, not the size of the value, so a few huge
+packages don't wash out the rest: the lowest value takes one end, the highest
+the other, and equal values share a color.
+
+- Truecolor mixes the two in OKLab, where equal steps look equal, in 16 steps;
+  256 colors take the nearest palette entry of each; 16 colors color the lowest
+  and highest thirds and leave the middle its usual color.
+- Only the text is colored, so the shaded rows still show; a column of fewer
+  than two different numbers, such as a single package's, has none.
+- `style.heatmap` (`UPKG_HEATMAP`) lists the columns: by default `size`, `rank`,
+  `aur_votes`, `aur_popularity`, `arch_installs`, and `debian_installs`;
+  `["off"]` for none. A field set in `[style.fields]` keeps that color instead.
 
 ### 🖥️ Colors and the terminal
 

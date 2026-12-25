@@ -79,6 +79,8 @@ var Keys = []Key{
 		Doc: "The theme auto picks on a dark background."},
 	{Name: "style.light", Kind: String,
 		Doc: "The theme auto picks on a light background."},
+	{Name: "style.heatmap", Env: "UPKG_HEATMAP", Kind: List,
+		Doc: "The columns colored by their values' place in the table, from heat-low to heat-high: size, rank, aur_votes, aur_popularity, arch_installs, debian_installs; or off. Big sizes are hot, high popularity and rank cool. A field in style.fields keeps its color."},
 	{Name: "style.icons.set", Env: "UPKG_ICONS", Kind: String,
 		Doc: "The icons beside the words: auto (nerd on terminals with Nerd Font symbols, else unicode), nerd, emoji, unicode, or off; none without UTF-8 or on the Linux console."},
 	{Name: "style.icons", Kind: Table,

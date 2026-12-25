@@ -236,6 +236,22 @@ picks on a dark and on a light background; by default
 .Cm dark
 and
 .Cm light .
+.It Ic style.heatmap , Ev UPKG_HEATMAP
+The columns colored by their values' place among the table's rows, from the
+theme's
+.Cm heat-low
+to
+.Cm heat-high :
+a big size is hot, a high rank or popularity cool.
+By default
+.Cm size , rank , aur_votes , aur_popularity , arch_installs ,
+and
+.Cm debian_installs ;
+.Cm off
+for none.
+A field set in
+.Ic style.fields
+keeps that style.
 .It Ic style.icons.set , Ev UPKG_ICONS
 The icons beside the words:
 .Cm auto ,

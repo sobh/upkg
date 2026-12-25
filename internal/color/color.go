@@ -354,3 +354,56 @@ func oklab(r, g, b uint8) (float64, float64, float64) {
 		1.9779984951*l - 2.4285922050*m + 0.4505937099*s,
 		0.0259040371*l + 0.7827717662*m - 0.8086757660*s
 }
+
+// rgb returns a color's red, green, and blue: a named one's as most
+// terminals show it; false for none.
+func (c Color) rgb() (uint8, uint8, uint8, bool) {
+	switch c.kind {
+	case named, indexed:
+		r, g, b := paletteRGB(c.n)
+		return r, g, b, true
+	case rgb:
+		return c.r, c.g, c.b, true
+	}
+	return 0, 0, 0, false
+}
+
+// Ramp returns n SGR codes, for a depth, from low's style to high's: the
+// ends as they are, and between them foregrounds mixed in OKLab, where
+// equal steps look equal; nil when either has no foreground, or for none.
+func Ramp(low, high Style, n int, depth Depth) []string {
+	lr, lg, lb, lowSet := low.FG.rgb()
+	hr, hg, hb, highSet := high.FG.rgb()
+	if depth == None || !lowSet || !highSet || low.raw != nil || high.raw != nil || n < 2 {
+		return nil
+	}
+	l1, a1, b1 := oklab(lr, lg, lb)
+	l2, a2, b2 := oklab(hr, hg, hb)
+	codes := make([]string, n)
+	codes[0], codes[n-1] = low.SGR(depth), high.SGR(depth)
+	for i := 1; i < n-1; i++ {
+		t := float64(i) / float64(n-1)
+		r, g, b := srgb(l1+(l2-l1)*t, a1+(a2-a1)*t, b1+(b2-b1)*t)
+		codes[i] = Style{FG: Color{kind: rgb, r: r, g: g, b: b}}.SGR(depth)
+	}
+	return codes
+}
+
+// srgb converts an OKLab color to sRGB, clipping what sRGB cannot show.
+func srgb(l, a, b float64) (uint8, uint8, uint8) {
+	cube := func(v float64) float64 { return v * v * v }
+	lc := cube(l + 0.3963377774*a + 0.2158037573*b)
+	mc := cube(l - 0.1055613458*a - 0.0638541728*b)
+	sc := cube(l - 0.0894841775*a - 1.2914855480*b)
+	gamma := func(c float64) uint8 {
+		if c <= 0.0031308 {
+			c *= 12.92
+		} else {
+			c = 1.055*math.Pow(c, 1/2.4) - 0.055
+		}
+		return uint8(math.Round(255 * math.Max(0, math.Min(1, c))))
+	}
+	return gamma(4.0767416621*lc - 3.3077115913*mc + 0.2309699292*sc),
+		gamma(-1.2684380046*lc + 2.6097574011*mc - 0.3413193965*sc),
+		gamma(-0.0041960863*lc - 0.7034186147*mc + 1.7076147010*sc)
+}

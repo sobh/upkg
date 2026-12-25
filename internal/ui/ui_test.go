@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/sobh/upkg/internal/config"
@@ -170,5 +171,29 @@ func TestIconSet(t *testing.T) {
 	}
 	if _, err := Setup("", config.Settings{"style.icons.set": "fancy"}, nil, terminal(true, true, 80)); err == nil {
 		t.Error("style.icons.set fancy")
+	}
+}
+
+// Heatmaps: style.heatmap's columns, sizes from heat-low to heat-high and
+// the rest the other way; none for off, nor where style.fields sets the
+// field's color; three steps on 16 colors.
+func TestHeatmap(t *testing.T) {
+	env := []string{"TERM=foot", "COLORFGBG=15;0"}
+	u, _ := Setup("", config.Settings{}, env, terminal(true, true, 80))
+	size, rank := u.Style.Heat["size"], u.Style.Heat["rank"]
+	if len(u.Style.Heat) != len(Heatable) || len(size) != 16 || size[0] != "32" || size[15] != "31" || rank[0] != "31" {
+		t.Errorf("heat = %v", u.Style.Heat)
+	}
+	u, _ = Setup("", config.Settings{"style.heatmap": "size,stars", "style.fields.size": "red"}, env, terminal(true, true, 80))
+	if len(u.Style.Heat) != 0 || len(u.Warnings) != 1 {
+		t.Errorf("heat = %v, warnings %v", u.Style.Heat, u.Warnings)
+	}
+	u, _ = Setup("", config.Settings{"style.heatmap": "off"}, env, terminal(true, true, 80))
+	if u.Style.Heat != nil {
+		t.Errorf("heat with off: %v", u.Style.Heat)
+	}
+	u, _ = Setup("", config.Settings{"style.color": "16"}, env, terminal(true, true, 80))
+	if got := strings.Join(u.Style.Heat["size"], ","); got != "32,,31" {
+		t.Errorf("16 colors: %q", got)
 	}
 }

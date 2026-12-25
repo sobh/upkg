@@ -90,3 +90,26 @@ func TestNames(t *testing.T) {
 		}
 	}
 }
+
+// A ramp keeps its ends as they are and mixes between them in OKLab, as
+// the depth shows it; an SGR code as it is, or a style without a color,
+// has none.
+func TestRamp(t *testing.T) {
+	low, _ := Parse("#000000")
+	high, _ := Parse("bold #ffffff")
+	got := Ramp(low, high, 3, TrueColor)
+	if len(got) != 3 || got[0] != "38;2;0;0;0" || got[2] != "1;38;2;255;255;255" || got[1] != "38;2;99;99;99" {
+		t.Errorf("truecolor: %q", got)
+	}
+	if got := Ramp(low, high, 3, Palette); got[1] != "38;5;241" {
+		t.Errorf("256: %q", got)
+	}
+	raw, _ := Parse("31")
+	bold, _ := Parse("bold")
+	if Ramp(raw, high, 3, TrueColor) != nil || Ramp(bold, high, 3, TrueColor) != nil || Ramp(low, high, 3, None) != nil {
+		t.Error("a ramp without colors")
+	}
+	if r, g, b := srgb(oklab(10, 200, 30)); r != 10 || g != 200 || b != 30 {
+		t.Errorf("OKLab and back: %d %d %d", r, g, b)
+	}
+}

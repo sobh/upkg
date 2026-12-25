@@ -318,3 +318,32 @@ func TestIcons(t *testing.T) {
 		}
 	}
 }
+
+// A heatmap paints a value by its place among the column's different
+// values: the lowest and highest at the ends, equal values alike, non-numbers and changes not, nor a column of one value.
+func TestHeat(t *testing.T) {
+	table := Table{Fields: []string{"name", "size", "arch_installs", "rank"}, Rows: [][]string{
+		{"a", "100", "1.5%", "7"}, {"b", "900000", "58.07%", "7"}, {"c", "100", "", "7"},
+		{"d", "5000", "3.75%", "7"}, {"e", "+2.00 MiB", "0.5%", "7"},
+	}}
+	ramp := []string{"L", "1", "2", "3", "H"}
+	s := Style{Colors: map[string]string{}, Heat: map[string][]string{"size": ramp, "arch_installs": ramp, "rank": ramp}}
+	got := s.heat(table)
+	want := [][]string{
+		{"", "L", "1", ""}, {"", "H", "H", ""}, {"", "L", "", ""}, {"", "2", "3", ""}, {"", "", "L", ""},
+	}
+	for r := range want {
+		if strings.Join(got[r], ",") != strings.Join(want[r], ",") {
+			t.Errorf("row %d: %q, want %q", r, got[r], want[r])
+		}
+	}
+	var b strings.Builder
+	s.Heat = map[string][]string{"size": {"32", "31"}}
+	Human(&b, Table{Fields: []string{"name", "size"}, Rows: [][]string{{"a", "1"}, {"b", "2048"}}}, s)
+	if out := b.String(); !strings.Contains(out, "\x1b[32m1 B") || !strings.Contains(out, "\x1b[31m2.00 KiB") {
+		t.Errorf("no heat in:\n%q", out)
+	}
+	if (Style{Heat: s.Heat}).heat(table) != nil {
+		t.Error("a heatmap without colors")
+	}
+}

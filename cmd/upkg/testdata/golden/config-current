@@ -58,6 +58,12 @@ enabled = false  # environment
 # The theme auto picks on a light background.
 # light = "light"
 
+# The columns colored by their values' place in the table, from heat-low to
+# heat-high: size, rank, aur_votes, aur_popularity, arch_installs,
+# debian_installs; or off. Big sizes are hot, high popularity and rank cool. A
+# field in style.fields keeps its color.
+# heatmap = ["size", "rank", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"]
+
 [style.icons]
 # The icons beside the words: auto (nerd on terminals with Nerd Font symbols,
 # else unicode), nerd, emoji, unicode, or off; none without UTF-8 or on the
