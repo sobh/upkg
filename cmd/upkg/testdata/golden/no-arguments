@@ -23,8 +23,7 @@ Package commands:
   prune  Remove the packages nothing needs any more
   apply  Make this host's packages what its lists declare
 
-Groups and the index:
-  group  List groups, or install, show, or print their packages
+The index:
   index  Show the package index, or sync, schedule, or clean it
 
 Options:

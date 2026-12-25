@@ -13,8 +13,8 @@ import (
 	"strings"
 
 	"github.com/sobh/upkg/internal/cache"
-	"github.com/sobh/upkg/internal/catalog"
 	"github.com/sobh/upkg/internal/index"
+	"github.com/sobh/upkg/internal/lists"
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/popularity"
 	"github.com/sobh/upkg/internal/system"
@@ -100,9 +100,8 @@ func (a *app) scheduleCron(on bool) error {
 }
 
 // indexStatus prints the index's state: where it is, its packages, when it
-// was built and whether it is current; the package files it was built
-// from; and the sync's method, whether it is on, where it logs, and the
-// last sync and its source.
+// was built and whether it is current; this host's name and file of lists;
+// and the sync's method, whether it is on, and where it logs.
 func (a *app) indexStatus() int {
 	method := scheduleMethod()
 	root, _ := a.cacheRoot()
@@ -140,11 +139,6 @@ func (a *app) indexStatus() int {
 			state = "unknown: crontab -u " + syncUser + " -l as root shows it"
 		}
 	}
-	last := "never"
-	source, _, when := readSyncState(root)
-	if !when.IsZero() {
-		last = when.Format("Jan _2 15:04")
-	}
 	built, packages, current := "never", "0", "no"
 	file := index.File(root)
 	if info, err := os.Stat(file); err == nil {
@@ -155,12 +149,12 @@ func (a *app) indexStatus() int {
 			current = "yes"
 		}
 	}
-	files := a.locations().Shared()
+	hostFile, _ := lists.HostFile(a.listsDir(), a.hostName())
 	t := output.Table{
-		Fields: []string{"name", "file", "packages", "built", "current", "package_files", "files",
-			"method", "schedule", "log", "last_sync", "source"},
-		Rows: [][]string{{"index", file, packages, built, current, files,
-			strconv.Itoa(len(catalog.PackageFiles(files))), method, state, log, last, source}},
+		Fields: []string{"name", "file", "packages", "built", "current", "host", "lists", "method",
+			"schedule", "log"},
+		Rows: [][]string{{"index", file, packages, built, current, a.hostName(), hostFile, method,
+			state, log}},
 	}
 	return a.done(a.render(t, true, a.opts.columns))
 }
@@ -199,7 +193,7 @@ func (a *app) indexClean(args []string, all bool) int {
 	return exitOK
 }
 
-// cleanableFiles returns the files catalog clean removes, as cleanable
+// cleanableFiles returns the files index clean removes, as cleanable
 // tells.
 func (a *app) cleanableFiles(root string, all bool) []string {
 	var files []string
@@ -215,7 +209,7 @@ func (a *app) cleanableFiles(root string, all bool) []string {
 	return files
 }
 
-// cleanable reports a file catalog clean removes.
+// cleanable reports a file index clean removes.
 func (a *app) cleanable(root, path string, all bool) bool {
 	relative, _ := filepath.Rel(root, path)
 	dir := strings.SplitN(relative, string(os.PathSeparator), 2)[0]

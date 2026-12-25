@@ -63,22 +63,25 @@ func TestRecent(t *testing.T) {
 }
 
 // Migrate makes sources/ readable by everyone, and moves an older
-// version's catalog/ and popularity/ into it, not over newer ones.
+// version's popularity/ into it, not over a newer one.
 func TestMigrate(t *testing.T) {
 	root := t.TempDir()
-	os.MkdirAll(filepath.Join(root, "catalog"), 0o755)
 	os.MkdirAll(filepath.Join(root, "popularity"), 0o755)
-	os.MkdirAll(Popularity(root), 0o755)
+	os.WriteFile(filepath.Join(root, "popularity", "aur.tsv"), []byte("x\n"), 0o644)
 	old := syscall.Umask(0o077)
 	Migrate(root)
 	syscall.Umask(old)
 	if info, err := os.Stat(filepath.Join(root, "sources")); err != nil || info.Mode().Perm() != 0o755 {
 		t.Errorf("sources/: %v, %v", info, err)
 	}
-	if _, err := os.Stat(Packages(root)); err != nil {
-		t.Error("catalog/ was not moved")
+	if _, err := os.Stat(filepath.Join(Popularity(root), "aur.tsv")); err != nil {
+		t.Error("popularity/ was not moved")
 	}
-	if _, err := os.Stat(filepath.Join(root, "popularity")); err != nil {
+	newer := t.TempDir()
+	os.MkdirAll(filepath.Join(newer, "popularity"), 0o755)
+	os.MkdirAll(Popularity(newer), 0o755)
+	Migrate(newer)
+	if _, err := os.Stat(filepath.Join(newer, "popularity")); err != nil {
 		t.Error("popularity/ moved over the newer one")
 	}
 }

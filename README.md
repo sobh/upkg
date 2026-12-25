@@ -393,9 +393,9 @@ from, and the daily sync's method, state, log, last run, and source.
 
 ### 📄 Package files
 
-The package files are the [`packages/`](packages/) directory: one
-[TOML](https://toml.io) file per package, named after its id, such as
-`delta.toml`. `#` starts a comment, and a field without a value is left out.
+The package files are the `packages/` directory: one [TOML](https://toml.io)
+file per package, named after its id, such as `delta.toml`. `#` starts a
+comment, and a field without a value is left out.
 
 ```toml
 # packages/delta.toml
@@ -615,12 +615,12 @@ every system, so `index show` has them there too.
 
 ### 🤖 Weekly refresh
 
-[`.github/workflows/packages.yaml`](.github/workflows/packages.yaml) runs
-`upkg index fill` every Monday, and on demand, in Arch, Void, Debian, and Fedora
-containers, one after the other, then ranks and checks the package files and
-opens a pull request with the changes, on the `packages-update` branch, as a
-`fix(packages)` commit that the next patch release includes. A system's names
-must be in the package files for that system to add its details.
+`.github/workflows/packages.yaml` runs `upkg index fill` every Monday, and on
+demand, in Arch, Void, Debian, and Fedora containers, one after the other, then
+ranks and checks the package files and opens a pull request with the changes, on
+the `packages-update` branch, as a `fix(packages)` commit that the next patch
+release includes. A system's names must be in the package files for that system
+to add its details.
 
 ## ⌨️ Completion and manual
 

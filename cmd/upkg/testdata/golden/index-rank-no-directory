@@ -1,5 +1,0 @@
-$ upkg index rank /nonexistent
-exit 2
---- stdout
---- stderr
-upkg: error: Cannot read and write the directory '/nonexistent'.

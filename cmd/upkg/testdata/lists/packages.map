@@ -1,0 +1,3 @@
+# The goldens: what each name is called on every system.
+delta repology=git-delta arch=git-delta void=delta debian=git-delta fedora=git-delta openbsd=delta
+bat repology=bat-cat arch=bat void=bat debian=bat fedora=bat openbsd=bat

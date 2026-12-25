@@ -30,8 +30,8 @@ func c(name string, env string, args ...string) goldenCase {
 	return goldenCase{name, strings.Fields(env), args}
 }
 
-// The cases need nothing of the machine they run on: a fixture catalog and
-// groups, no config, no cache, Repology off, and on PATH only stubs of
+// The cases need nothing of the machine they run on: fixture lists and a
+// packages.map, no config, no cache, Repology off, and on PATH only stubs of
 // sudo and the package managers, which fail. TMP in a case's environment
 // is the test's directory, which has an empty cache of the user's,
 // own-cache.
@@ -55,27 +55,15 @@ var goldenCases = []goldenCase{
 	c("unknown-table-style", "UPKG_TABLE=round", "index", "ids"),
 	c("unknown-search-order", "UPKG_SEARCH_ORDER=middle", "index", "ids"),
 	c("unknown-system", "UPKG_SYSTEM=bogus", "index", "ids"),
-	// The catalog.
-	c("index-show", "", "index", "show"),
-	c("index-show-ids", "", "index", "show", "bat", "delta"),
-	c("index-show-json", "", "-o", "json", "index", "show", "bat"),
-	c("index-show-human", "", "-o", "human", "index", "show", "bat", "delta"),
-	c("index-show-columns", "", "-o", "human", "-c", "id,name,stars", "index", "show", "git", "ripgrep"),
-	c("index-options-after", "", "index", "show", "bat", "-o", "json"),
-	c("unknown-column", "", "-c", "id,bogus", "index", "show", "bat"),
-	c("index-ids", "", "index", "ids"),
-	c("index-tags", "", "index", "tags"),
+	c("unknown-column", "", "-c", "name,bogus", "index"),
 	c("ls-sort-unknown", "", "ls", "-s", "nope"),
 	c("up-sort-unknown", "", "up", "-s", "nope"),
 	c("up-unknown-word", "", "up", "all"),
-	c("ls-sort-ambiguous", "", "ls", "-s", "ra"),
+	c("ls-sort-ambiguous", "", "ls", "-s", "aur"),
 	c("ls-sort-reverse-unknown", "", "ls", "-s", "-nope"),
 	c("mark-without-option", "", "mark", "bat"),
-	c("index-tags-arguments", "", "index", "tags", "dev"),
-	c("index-ids-descriptions", "", "index", "ids", "-d", "de"),
-	c("index-ids-json", "", "-o", "json", "index", "ids", "z"),
-	c("index-check", "", "index", "check"),
 	c("apply-arguments", "", "apply", "x"),
+	c("group-gone", "", "group", "add", "base"),
 	c("apply-no-host-file", "UPKG_LISTS=TMP/none UPKG_HOST=hera", "apply"),
 	c("apply-missing-list", "UPKG_LISTS=TESTDATA/lists UPKG_HOST=missing-list", "apply"),
 	c("apply-cycle", "UPKG_LISTS=TESTDATA/lists UPKG_HOST=cycle", "apply"),
@@ -84,10 +72,6 @@ var goldenCases = []goldenCase{
 	// Catalog maintenance: the errors before any work.
 	c("unknown-schedule-action", "", "index", "schedule", "bogus"),
 	c("index-sync-arguments", "", "index", "sync", "x"),
-	c("index-sync-zero-jobs", "", "index", "sync", "-j", "0"),
-	c("index-fill-jobs-without-value", "", "index", "fill", "-j"),
-	c("index-fill-no-directory", "", "index", "fill", "/nonexistent"),
-	c("index-rank-no-directory", "", "index", "rank", "/nonexistent"),
 	c("index-clean-arguments", "", "index", "clean", "x"),
 	c("index-sync-no-cache", "", "index", "sync"),
 	c("index-update-arguments", "", "index", "update", "x"),
@@ -95,19 +79,6 @@ var goldenCases = []goldenCase{
 	c("dry-run-index-update", "UPKG_CACHE=TMP/own-cache", "-n", "index", "update"),
 	c("index-update-void-fails", "UPKG_CACHE=TMP/own-cache UPKG_SYSTEM=void", "index", "update"),
 	// Groups.
-	c("group", "", "group"),
-	c("group-human", "", "-o", "human", "group"),
-	c("group-packages", "", "group", "packages", "base"),
-	c("group-packages-column", "", "group", "packages", "-S", "void", "base"),
-	c("group-packages-column-without-value", "", "group", "packages", "-S"),
-	c("index-show-aur", "UPKG_SYSTEM=aur", "-o", "human", "index", "show", "bat"),
-	c("group-packages-sort-letter", "", "group", "packages", "-s", "void", "base"),
-	c("group-list-gone", "", "group", "list", "base"),
-	c("group-show", "", "group", "show", "base"),
-	c("group-show-human", "", "-o", "human", "group", "show", "base"),
-	c("unknown-group", "", "group", "packages", "nope"),
-	c("group-without-group", "", "group", "packages"),
-	c("group-unknown-id", "", "group", "show", "bad"),
 	// Packages: the errors before any work.
 	c("add-without-package", "", "add"),
 	c("info-without-package", "", "info"),
@@ -144,7 +115,6 @@ var dryRuns = [][]string{
 	{"clean", "-k", "2"},
 	{"clean", "-r"},
 	{"prune"},
-	{"group", "add", "base"},
 }
 
 // The commands with -y, whose package managers answer their own questions.
@@ -211,8 +181,7 @@ func TestGolden(t *testing.T) {
 	base := []string{
 		"PATH=" + stubs + ":/usr/bin:/bin", "HOME=" + dir, "LC_ALL=C", "COLUMNS=100",
 		"XDG_CONFIG_HOME=" + filepath.Join(dir, "config"), "UPKG_CACHE=" + filepath.Join(dir, "cache"),
-		"UPKG_INDEX=" + filepath.Join(testdata, "packages"),
-		"UPKG_GROUPS=" + filepath.Join(testdata, "groups"),
+		"UPKG_LISTS=" + filepath.Join(testdata, "lists"),
 		"UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off",
 	}
 	cases := goldenCases

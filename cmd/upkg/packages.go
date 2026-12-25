@@ -13,9 +13,9 @@ import (
 	"strings"
 
 	"github.com/sobh/upkg/internal/cache"
-	"github.com/sobh/upkg/internal/catalog"
 	"github.com/sobh/upkg/internal/index"
 	"github.com/sobh/upkg/internal/output"
+	"github.com/sobh/upkg/internal/pkgmap"
 	"github.com/sobh/upkg/internal/pkgmgr"
 	"github.com/sobh/upkg/internal/repology"
 	"github.com/sobh/upkg/internal/system"
@@ -25,12 +25,11 @@ import (
 // The query commands' fields, the same on every system.
 var (
 	popularityFields = []string{"arch_installs", "debian_installs", "aur_votes",
-		"aur_popularity", "stars", "rank", "rank_per_loc", "outdated"}
+		"aur_popularity", "rank", "outdated"}
 	searchFields = append(append([]string{"name", "version", "repository", "installed",
 		"description"}, popularityFields...), "size")
 	infoFields = append([]string{"name", "version", "repository", "size",
-		"license", "url", "depends", "description", "source", "language", "loc",
-		"category"}, popularityFields...)
+		"license", "url", "depends", "description", "source"}, popularityFields...)
 	listFields = append([]string{"name", "version", "repository", "size", "explicit",
 		"description"}, popularityFields...)
 	filesFields = []string{"package", "path"}
@@ -78,51 +77,65 @@ func (a *app) failure(err error) int {
 		a.ui.Error("%v", err)
 		return exitUnsupported
 	}
-	return a.fail(err)
+	a.ui.Error("%v", err)
+	return exitUnsupported
 }
 
-// catalogTable returns the catalog, loaded once; nil when there is none.
-func (a *app) catalogTable() *output.Table {
-	if !a.catalogLoaded {
-		a.catalogLoaded = true
-		if t, err := a.locations().Load(); err == nil {
-			a.cat = &t
+// packageMap returns the user's packages.map, read once; empty without
+// one, and with a warning when it cannot be read.
+func (a *app) packageMap() *pkgmap.Map {
+	if a.pkgMap == nil {
+		file := filepath.Join(a.listsDir(), "packages.map")
+		m, err := pkgmap.Read(file)
+		if err != nil {
+			a.ui.Error("%v", err)
+			m = pkgmap.New()
 		}
+		a.pkgMap = m
 	}
-	return a.cat
+	return a.pkgMap
 }
 
 // resolve returns the names of packages in a column, such as arch or aur:
-// a catalog id's names there, else the system's own package or the AUR's
-// of that name; it warns of ids without a name there.
+// what packages.map's line says the name is there, else the system's own
+// package or the AUR's of that name; it warns of names packages.map says
+// are not there.
 func (a *app) resolve(column string, packages []string) []string {
-	cat := a.catalogTable()
-	if cat == nil {
-		cat = &output.Table{}
-	}
-	resolved, missing := catalog.Names(*cat, column, packages)
-	var names []string
-	for _, name := range resolved {
-		if name.Unknown == "" {
-			names = append(names, strings.Join(name.Names, " "))
+	m := a.packageMap()
+	var words, missing []string
+	for _, name := range packages {
+		// A name with a line in packages.map is what the line says, never a
+		// package of that name elsewhere: an Arch package has no AUR one,
+		// and a field the line lacks is resolved from its project.
+		if e := m.Find(name); e != nil {
+			if column == "aur" && len(e.Get("arch").Names) > 0 {
+				continue
+			}
+			v := e.Get(column)
+			if !v.Resolved() {
+				resolved, p := a.resolveField(e, column)
+				if p != nil {
+					continue
+				}
+				v = resolved
+			}
+			if v.Absent {
+				missing = append(missing, name)
+			}
+			words = append(words, v.Names...)
 			continue
 		}
-		if n := a.unknownName(name.Unknown, column); n != "" {
-			names = append(names, n)
+		if n := a.unknownName(name, column); n != "" {
+			words = append(words, n)
 		}
 	}
-	if len(missing) > 0 {
+	if len(missing) > 0 && column != "aur" {
 		fmt.Fprintf(os.Stderr, "upkg: no %s package for: %s\n", column, strings.Join(missing, " "))
-	}
-	// A catalog cell can name several packages.
-	var words []string
-	for _, n := range names {
-		words = append(words, strings.Fields(n)...)
 	}
 	return words
 }
 
-// unknownName returns the name a package that is not a catalog id has in a
+// unknownName returns the name a package packages.map lacks has in a
 // column: this system's own package of that name, else the AUR's, asked of
 // the system and the AUR themselves; for another system, of Repology. Else
 // Repology finds the project of an Arch package of that name, or of that
@@ -339,7 +352,7 @@ func (a *app) preview(names, aurNames []string, o pkgmgr.InstallOptions, install
 		if targets[r[0]] && !o.AsDeps {
 			explicit = "yes"
 		}
-		listed[i] = []string{r[0], r[1], r[2], catalog.Bytes(r[3]), explicit, r[4]}
+		listed[i] = []string{r[0], r[1], r[2], sizeBytes(r[3]), explicit, r[4]}
 		if s.add(listed[i], at(r, 5)) {
 			sized = append(sized, listed[i])
 		}
@@ -378,7 +391,7 @@ func (s *sizes) add(row []string, download string) bool {
 		return false
 	}
 	n, _ := strconv.ParseInt(size, 10, 64)
-	d, _ := strconv.ParseInt(catalog.Bytes(download), 10, 64)
+	d, _ := strconv.ParseInt(sizeBytes(download), 10, 64)
 	s.installed += n
 	s.download += d
 	return true
@@ -524,7 +537,7 @@ func (a *app) previewTable(records pkgmgr.Records, err error, removal bool) (t o
 	s.removal = removal
 	var sized pkgmgr.Records // the rows with a size, whose versions installed count as replaced
 	for i, r := range records {
-		listed[i] = []string{r[0], r[1], r[2], catalog.Bytes(r[3]), r[4], r[5]}
+		listed[i] = []string{r[0], r[1], r[2], sizeBytes(r[3]), r[4], r[5]}
 		if s.add(listed[i], at(r, 6)) {
 			sized = append(sized, listed[i])
 		}
@@ -719,7 +732,7 @@ func (a *app) list(args []string, o listOptions) int {
 	})
 	a.sortBy(rows, o.sort)
 	columns := a.columnsFor(a.settings.Get("UPKG_LS_COLUMNS"),
-		"name version repository size rank rank_per_loc description")
+		"name version repository size rank description")
 	return a.show(output.Table{Fields: listFields, Rows: rows}, false, columns, err)
 }
 
@@ -893,19 +906,13 @@ func (a *app) query(command string, names []string) int {
 func (a *app) search(terms []string, installedOnly bool) int {
 	term := terms[0]
 	records, err := a.backend().Search(term)
-	if matches := a.fileMatches(term, records); len(matches) > 0 {
-		records, err = append(records, matches...), nil
-	}
 	rows := a.addPopularity(records, 5, false)
 	a.addUpdates(searchFields, rows, true, true)
 	a.addSizes(rows)
-	// The package manager has the first term; the rows have the others too,
-	// in their names, descriptions, tags, or categories.
-	index := a.index(recordNames(records))
+	// The package manager has the first term; the rows have the others too.
 	var kept [][]string
 	for _, row := range rows {
-		text := row[0] + " " + row[4] + " " + at(index[row[0]], indexTags) + " " + at(index[row[0]], indexCategory)
-		if (!installedOnly || row[3] == "yes") && hasTerms(text, terms[1:]) {
+		if (!installedOnly || row[3] == "yes") && hasTerms(row[0]+" "+row[4], terms[1:]) {
 			kept = append(kept, row)
 		}
 	}
@@ -949,47 +956,8 @@ func (a *app) search(terms []string, installedOnly bool) int {
 		}
 	}
 	columns := a.columnsFor(a.settings.Get("UPKG_SEARCH_COLUMNS"),
-		"name version installed repository size rank rank_per_loc description")
+		"name version installed repository size rank description")
 	return a.show(output.Table{Fields: searchFields, Rows: rows}, false, columns, err)
-}
-
-// fileMatches returns search's records of the packages whose package
-// file's id, tags, or category has the term, ignoring case, that the
-// package manager did not find: from the index.
-func (a *app) fileMatches(term string, found pkgmgr.Records) pkgmgr.Records {
-	seen := map[string]bool{}
-	for _, record := range found {
-		seen[record[0]] = true
-	}
-	term = strings.ToLower(term)
-	var matches pkgmgr.Records
-	index.Open(a.cacheDir()).Each(func(line []byte) {
-		id := index.Field(line, index.ID)
-		if len(id) == 0 || len(index.Field(line, index.Version)) == 0 {
-			return
-		}
-		text := strings.ToLower(string(id) + " " + string(index.Field(line, index.Tags)) + " " +
-			string(index.Field(line, index.Category)))
-		name := string(index.Field(line, index.Name))
-		if seen[name] || !strings.Contains(text, term) {
-			return
-		}
-		seen[name] = true
-		f := index.Split(line)
-		matches = append(matches, []string{name, f[index.Version], f[index.Repository], "no", f[index.Description]})
-	})
-	if len(matches) > 0 {
-		installed := map[string]bool{}
-		for _, name := range a.backend().Installed() {
-			installed[name] = true
-		}
-		for _, record := range matches {
-			if installed[record[0]] {
-				record[3] = "yes"
-			}
-		}
-	}
-	return matches
 }
 
 // addSizes adds the installed size to search's rows, from the index while
@@ -1044,17 +1012,11 @@ const (
 	indexDebian            // debian_installs
 	indexVotes             // aur_votes
 	indexPopularity        // aur_popularity
-	indexStars             // stars
 	indexRank              // rank
-	indexOutdated          // outdated: flagged, upstream
+	indexOutdated          // outdated: flagged
 	indexHome              // the homepage
 	indexSource            // the source repository
 	indexPage              // the package's page
-	indexID                // the package file's id
-	indexCategory          // its category
-	indexTags              // its tags
-	indexLoc               // its lines of code
-	indexLanguage          // its main language
 )
 
 // at returns a record's field i, or "" when it has fewer.
@@ -1099,8 +1061,8 @@ func (a *app) index(names []string) map[string][]string {
 
 // addPopularity pads records to their fields and adds the popularity
 // fields, from the index; an AUR record's own votes and popularity win.
-// With withFiles, the source, language, loc, and category go first.
-func (a *app) addPopularity(records pkgmgr.Records, fields int, withFiles bool) [][]string {
+// With withSource, the source repository goes first.
+func (a *app) addPopularity(records pkgmgr.Records, fields int, withSource bool) [][]string {
 	index := a.index(recordNames(records))
 	var rows [][]string
 	for _, record := range records {
@@ -1126,11 +1088,10 @@ func (a *app) addPopularity(records pkgmgr.Records, fields int, withFiles bool) 
 		for i := 0; i < fields; i++ {
 			row = append(row, at(record, i))
 		}
-		if withFiles {
-			row = append(row, at(f, indexSource), at(f, indexLanguage), at(f, indexLoc), at(f, indexCategory))
+		if withSource {
+			row = append(row, at(f, indexSource))
 		}
-		row = append(row, at(f, indexArch), at(f, indexDebian), votes, pop, at(f, indexStars), rank,
-			rankPerLoc(rank, at(f, indexLoc)), outdated)
+		row = append(row, at(f, indexArch), at(f, indexDebian), votes, pop, rank, outdated)
 		rows = append(rows, row)
 	}
 	return rows

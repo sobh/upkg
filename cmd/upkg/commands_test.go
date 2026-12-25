@@ -1,13 +1,14 @@
 package main
 
 import (
-	"archive/tar"
-	"compress/gzip"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/sobh/upkg/internal/index"
 )
 
 // upkgIn runs upkg with only the environment given, and returns its stdout.
@@ -22,71 +23,46 @@ func upkgIn(t *testing.T, env []string, args ...string) (string, error) {
 // A config file sets what the environment does not.
 func TestConfigFile(t *testing.T) {
 	dir := t.TempDir()
-	catalog := filepath.Join(dir, "catalog")
 	os.MkdirAll(filepath.Join(dir, "upkg"), 0o755)
-	os.Mkdir(catalog, 0o755)
-	os.WriteFile(filepath.Join(catalog, "only-in-config.toml"), []byte("name = \"Test\"\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "upkg", "config"),
-		[]byte("# a comment\nUPKG_INDEX=\""+catalog+"\"\n"), 0o644)
-	env := []string{"XDG_CONFIG_HOME=" + dir, "UPKG_SYSTEM=debian"}
-
-	out, err := upkgIn(t, env, "index", "ids")
-	if err != nil || out != "only-in-config\n" {
+		[]byte("# a comment\nUPKG_HOST=\"from-config\"\n"), 0o644)
+	env := []string{"XDG_CONFIG_HOME=" + dir, "UPKG_SYSTEM=debian", "UPKG_CACHE=" + filepath.Join(dir, "cache")}
+	out, err := upkgIn(t, env, "-o", "text", "-c", "host", "index")
+	if err != nil || out != "from-config\n" {
 		t.Errorf("from the config file: %q, %v", out, err)
 	}
-	fixture, _ := filepath.Abs("testdata/packages")
-	out, err = upkgIn(t, append(env, "UPKG_INDEX="+fixture), "index", "ids", "delta")
-	if err != nil || out != "delta\n" {
+	out, err = upkgIn(t, append(env, "UPKG_HOST=from-env"), "-o", "text", "-c", "host", "index")
+	if err != nil || out != "from-env\n" {
 		t.Errorf("from the environment: %q, %v", out, err)
 	}
 }
 
-// index sync puts a tarball's packages/ in the cache, offline: on Void,
-// whose package manager is a stub here, without lookups, and with fresh
-// popularity sources, which it does not download again: the AUR's dump
-// too, recent and with its descriptions.
-func TestSyncFromTarball(t *testing.T) {
+// index sync builds the index from fresh popularity tables, which it does
+// not download again, offline: on Void, whose package manager is a stub
+// here, it moves an older version's popularity/ into sources/, and keeps
+// nothing else.
+func TestIndexSync(t *testing.T) {
 	dir := t.TempDir()
-	fixture, _ := filepath.Abs("testdata/packages")
-	tarball := filepath.Join(dir, "main.tar.gz")
-	writeTarball(t, tarball, "upkg-main/packages", fixture)
 	root := filepath.Join(dir, "cache")
-	// An older version's place for them, which the sync moves.
 	os.MkdirAll(filepath.Join(root, "popularity"), 0o755)
 	os.WriteFile(filepath.Join(root, "popularity", "pkgstats.tsv"), []byte("ripgrep\t79.79\n"), 0o644)
 	os.WriteFile(filepath.Join(root, "popularity", "popcon.tsv"), []byte("\t2\nripgrep\t1\t1\n"), 0o644)
 	os.WriteFile(filepath.Join(root, "popularity", "aur.tsv"),
 		[]byte("yay-bin\t372\t2.559136\t13.1.0-1\t\thttps://github.com/Jguer/yay\tAn AUR helper\n"), 0o644)
+	os.MkdirAll(filepath.Join(root, "catalog"), 0o755)
 	stubs := filepath.Join(dir, "bin")
 	os.Mkdir(stubs, 0o755)
 	os.WriteFile(filepath.Join(stubs, "xbps-query"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
 
-	cmd := exec.Command(buildUpkg(t), "index", "sync", "-l")
+	cmd := exec.Command(buildUpkg(t), "index", "sync")
 	cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
-		"UPKG_SYSTEM=void", "UPKG_REPOLOGY=off", "UPKG_CACHE=" + root,
-		"UPKG_SYNC_URL=file://" + tarball}
+		"UPKG_SYSTEM=void", "UPKG_REPOLOGY=off", "UPKG_CACHE=" + root}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("index sync: %v\n%s", err, out)
-	}
-	want, _ := os.ReadDir(fixture)
-	for _, e := range want {
-		got, err := os.ReadFile(filepath.Join(root, "sources", "packages", e.Name()))
-		expected, _ := os.ReadFile(filepath.Join(fixture, e.Name()))
-		if err != nil || string(got) != string(expected) {
-			t.Errorf("%s: not synced as it was (%v)", e.Name(), err)
-		}
-		if info, err := os.Stat(filepath.Join(root, "sources", "packages", e.Name())); err == nil &&
-			info.Mode().Perm() != 0o644 {
-			t.Errorf("%s: mode %v, not readable by everyone", e.Name(), info.Mode().Perm())
-		}
-	}
-	if state, _ := os.ReadFile(filepath.Join(root, "sources", "packages", ".sync")); !strings.HasPrefix(string(state), "file://"+tarball+"\t") {
-		t.Errorf("sources/packages/.sync = %q", state)
 	}
 	if _, err := os.Stat(filepath.Join(root, "sources", "popularity", "aur.tsv")); err != nil {
 		t.Errorf("the popularity was not moved: %v", err)
 	}
-	// Nothing but what the cache keeps.
 	var kept []string
 	entries, _ := os.ReadDir(root)
 	for _, e := range entries {
@@ -95,28 +71,6 @@ func TestSyncFromTarball(t *testing.T) {
 	if strings.Join(kept, " ") != "sources" {
 		t.Errorf("the cache has: %v", kept)
 	}
-}
-
-// writeTarball writes a gzipped tarball with a directory's files under a
-// path.
-func writeTarball(t *testing.T, file, under, dir string) {
-	t.Helper()
-	out, err := os.Create(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer out.Close()
-	gz := gzip.NewWriter(out)
-	tw := tar.NewWriter(gz)
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		data, _ := os.ReadFile(filepath.Join(dir, e.Name()))
-		tw.WriteHeader(&tar.Header{Name: under + "/" + e.Name(), Mode: 0o644, Size: int64(len(data)),
-			Typeflag: tar.TypeReg})
-		tw.Write(data)
-	}
-	tw.Close()
-	gz.Close()
 }
 
 // A dry run of add names the packages installed already, and then those it
@@ -128,12 +82,12 @@ func TestDryRunInstalled(t *testing.T) {
 	// No preview: -Sp fails, so add asks as pacman does.
 	os.WriteFile(filepath.Join(stubs, "pacman"), []byte("#!/bin/sh\n[ \"$1\" = -Qq ] && echo bat\n[ \"$1\" = -Sp ] && exit 1\nexit 0\n"), 0o755)
 	os.WriteFile(filepath.Join(stubs, "sudo"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
-	fixture, _ := filepath.Abs("testdata/packages")
+	fixture, _ := filepath.Abs("testdata/lists")
 	run := func(args ...string) string {
 		cmd := exec.Command(buildUpkg(t), args...)
 		cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
 			"XDG_CONFIG_HOME=" + dir, "UPKG_CACHE=" + filepath.Join(dir, "cache"),
-			"UPKG_INDEX=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
+			"UPKG_LISTS=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
 		out, _ := cmd.CombinedOutput()
 		return string(out)
 	}
@@ -162,11 +116,11 @@ case "$1" in
 esac
 exit 1
 `), 0o755)
-	fixture, _ := filepath.Abs("testdata/packages")
+	fixture, _ := filepath.Abs("testdata/lists")
 	cmd := exec.Command(buildUpkg(t), "rm", "odin")
 	cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
 		"XDG_CONFIG_HOME=" + dir, "UPKG_CACHE=" + filepath.Join(dir, "cache"),
-		"UPKG_INDEX=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
+		"UPKG_LISTS=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("succeeded:\n%s", out)
@@ -196,12 +150,12 @@ case "$1" in
 *) echo "$@" >>`+log+` ;;
 esac
 `), 0o755)
-	fixture, _ := filepath.Abs("testdata/packages")
+	fixture, _ := filepath.Abs("testdata/lists")
 	run := func(stdin string, args ...string) (string, error) {
 		cmd := exec.Command(buildUpkg(t), args...)
 		cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
 			"XDG_CONFIG_HOME=" + dir, "UPKG_CACHE=" + filepath.Join(dir, "cache"),
-			"UPKG_INDEX=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
+			"UPKG_LISTS=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
 		cmd.Stdin = strings.NewReader(stdin)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
@@ -278,5 +232,32 @@ func TestApply(t *testing.T) {
 	wantMap := "# my names\ndelta repology=git-delta arch=git-delta void=delta debian=git-delta\ngit debian=git\nzsh debian=zsh\n"
 	if string(data) != wantMap {
 		t.Errorf("packages.map:\n%s\nwant\n%s", data, wantMap)
+	}
+}
+
+// A name with a packages.map line is what the line says: delta is Arch's
+// git-delta, never also the AUR's unrelated delta.
+func TestMapLineDecides(t *testing.T) {
+	dir := t.TempDir()
+	stubs := filepath.Join(dir, "bin")
+	os.Mkdir(stubs, 0o755)
+	// Arch has no package named delta; the AUR, in the index, has one.
+	os.WriteFile(filepath.Join(stubs, "pacman"), []byte("#!/bin/sh\n[ \"$1\" = -Sp ] && exit 1\n[ \"$3\" = delta ] && exit 1\nexit 0\n"), 0o755)
+	os.WriteFile(filepath.Join(stubs, "sudo"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	cache := filepath.Join(dir, "cache")
+	os.MkdirAll(cache, 0o755)
+	row := make([]string, index.Fields)
+	row[index.Name], row[index.Version], row[index.Repository] = "delta", "1-1", "aur"
+	if err := index.Write(cache, [][]string{row}, nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	fixture, _ := filepath.Abs("testdata/lists")
+	cmd := exec.Command(buildUpkg(t), "-n", "add", "delta")
+	cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
+		"XDG_CONFIG_HOME=" + dir, "UPKG_CACHE=" + cache,
+		"UPKG_LISTS=" + fixture, "UPKG_SYSTEM=arch"}
+	out, _ := cmd.CombinedOutput()
+	if !strings.Contains(string(out), "pacman -S --needed git-delta") || strings.Contains(string(out), "yay") {
+		t.Errorf("add delta:\n%s", out)
 	}
 }

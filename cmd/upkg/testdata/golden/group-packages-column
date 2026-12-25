@@ -1,6 +1,0 @@
-$ upkg group packages -S void base
-exit 0
---- stdout
-bat	bat
-delta	delta
---- stderr

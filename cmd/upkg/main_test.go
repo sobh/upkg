@@ -4,13 +4,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/sobh/upkg/internal/config"
-	"github.com/sobh/upkg/internal/index"
-	"github.com/sobh/upkg/internal/pkgmgr"
 	"github.com/sobh/upkg/internal/ui"
 )
 
@@ -48,7 +44,6 @@ func TestAliases(t *testing.T) {
 	for words, want := range map[string]string{
 		"install": "upkg add", "remove": "upkg rm", "upgrade": "upkg up", "search": "upkg find",
 		"list": "upkg ls", "versions": "upkg ls", "autoremove": "upkg prune",
-		"group install": "upkg group add",
 	} {
 		cmd, _, err := root.Find(strings.Fields(words))
 		if err != nil || cmd.CommandPath() != want {
@@ -60,7 +55,6 @@ func TestAliases(t *testing.T) {
 // A word completes to the aliases only when no command's name starts it.
 func TestCompleteAliases(t *testing.T) {
 	root := (&app{}).commandTree()
-	group, _, _ := root.Find([]string{"group"})
 	for _, test := range []struct {
 		cmd    *cobra.Command
 		prefix string
@@ -70,7 +64,6 @@ func TestCompleteAliases(t *testing.T) {
 		{root, "ins", "install"}, {root, "se", "search"}, {root, "ver", "versions"},
 		{root, "pru", ""}, {root, "autore", "autoremove"}, {root, "re", "remove"}, {root, "li", "list"},
 		{root, "na", ""}, {root, "x", ""},
-		{group, "i", "install"}, {group, "a", ""},
 	} {
 		var got []string
 		for _, completion := range aliasesOf(test.cmd, test.prefix) {
@@ -239,32 +232,5 @@ func TestSortReverse(t *testing.T) {
 		if a.sortBy(r, field); names(r) != test.want {
 			t.Errorf("%s %s: %s, want %s", test.format, test.field, names(r), test.want)
 		}
-	}
-}
-
-// find also finds the packages whose package file's id, tags, or category
-// has the term, from the index, once each.
-func TestFileMatches(t *testing.T) {
-	cache := t.TempDir()
-	row := func(name, repository, id, tags, category string) []string {
-		r := make([]string, index.Fields)
-		r[index.Name], r[index.Version], r[index.Repository] = name, "1-1", repository
-		r[index.ID], r[index.Tags], r[index.Category] = id, tags, category
-		return r
-	}
-	index.Write(cache, [][]string{
-		row("git-delta", "extra", "delta", "dev, pager", "dev"),
-		row("bat", "extra", "bat", "dev, pager", "dev"),
-		row("zsh", "extra", "zsh", "shell", "cli"),
-		row("less", "core", "", "", ""),
-	}, nil, time.Now())
-	a := &app{settings: config.Settings{"UPKG_CACHE": cache}, system: "openbsd", ui: &ui.UI{}}
-	found := pkgmgr.Records{{"bat", "1-1", "extra", "no", "Cat clone"}}
-	var names []string
-	for _, r := range a.fileMatches("PAGER", found) {
-		names = append(names, r[0])
-	}
-	if strings.Join(names, " ") != "git-delta" {
-		t.Errorf("pager: %v", names)
 	}
 }

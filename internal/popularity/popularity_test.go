@@ -9,8 +9,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/sobh/upkg/internal/output"
 )
 
 func TestScale(t *testing.T) {
@@ -54,30 +52,26 @@ func TestPopularity(t *testing.T) {
 
 func TestFields(t *testing.T) {
 	_, s := sources(t)
-	cat := output.Table{
-		Fields: []string{"id", "url", "repo", "stars", "arch", "aur", "debian"},
-		Rows:   [][]string{{"rg", "", "https://github.com/BurntSushi/ripgrep", "71144", "ripgrep", "", "ripgrep"}},
-	}
 	homepages := map[string]Homepage{
 		"ripgrep":         {Page: "https://archlinux.org/packages/extra/x86_64/ripgrep/", Home: "https://example.org"},
 		"python-requests": {Home: "https://github.com/psf/requests.git"},
 	}
 	names := []string{"ripgrep", "yay-bin", "python-requests", "old"}
-	all := Fields("arch", cat, names, map[string]bool{"ripgrep": true}, homepages, s)
+	all := Fields("arch", names, homepages, s)
 	var lines []string
 	for _, name := range names {
 		lines = append(lines, name+"\t"+strings.Join(all[name], "\t"))
 	}
 	data := strings.Join(lines, "\n")
 	want := []string{
-		// The catalog's repository wins as the source; its url is empty, so
-		// the homepage is the package manager's.
-		"ripgrep\t79.79%\t5.04%\t\t\t71144\t86\tupstream\thttps://example.org\thttps://github.com/BurntSushi/ripgrep\thttps://archlinux.org/packages/extra/x86_64/ripgrep/",
-		"yay-bin\t6.89%\t\t372\t2.56\t\t77\t\thttps://github.com/Jguer/yay\thttps://github.com/Jguer/yay\t",
+		// The homepage is the package manager's, and its repository the
+		// source when it is on a forge.
+		"ripgrep\t79.79%\t5.04%\t\t\t86\t\thttps://example.org\t\thttps://archlinux.org/packages/extra/x86_64/ripgrep/",
+		"yay-bin\t6.89%\t\t372\t2.56\t77\t\thttps://github.com/Jguer/yay\thttps://github.com/Jguer/yay\t",
 		// python-requests is python3-requests on Debian; .git leaves the
 		// source.
-		"python-requests\t90.32%\t33.44%\t\t\t\t95\t\thttps://github.com/psf/requests.git\thttps://github.com/psf/requests\t",
-		"old\t\t\t1\t0.00\t\t0\tflagged\t\t\t",
+		"python-requests\t90.32%\t33.44%\t\t\t95\t\thttps://github.com/psf/requests.git\thttps://github.com/psf/requests\t",
+		"old\t\t\t1\t0.00\t0\tflagged\t\t\t",
 	}
 	if len(lines) != len(want) {
 		t.Fatalf("%d lines:\n%s", len(lines), data)

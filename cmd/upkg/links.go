@@ -2,7 +2,6 @@ package main
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/pkgmgr"
@@ -33,27 +32,17 @@ func markOutdated(t output.Table) output.Table {
 }
 
 // addLinks adds, in human output, the link columns: _url, each row's
-// website, else its source repository, and _src, its source repository,
-// from the catalog, found by the row's id, name, or package, else from the
-// homepage the index or the package manager knows; and _pkg, its page on
-// its repository's site, for rows with a repository.
+// website, and _src, its source repository, from the homepage the index
+// or the package manager knows, found by the row's name or package; and
+// _pkg, its page on its repository's site, for rows with a repository.
 func (a *app) addLinks(t output.Table) output.Table {
 	if !a.ui.Style.Links {
 		return t
 	}
 	key, lookupKey, repository := -1, -1, -1
-	catalogRows := false
-	for _, name := range t.Fields {
-		catalogRows = catalogRows || name == "id"
-	}
 	for i, name := range t.Fields {
 		switch name {
 		case "name", "package":
-			// A catalog row's name is its display name, not a package's:
-			// its links come from the catalog.
-			if catalogRows {
-				continue
-			}
 			if lookupKey < 0 {
 				lookupKey = i
 			}
@@ -105,40 +94,16 @@ func (a *app) addLinks(t output.Table) output.Table {
 			}
 		}
 	}
-	site, source := map[string]string{}, map[string]string{}
-	if cat := a.catalogTable(); cat != nil {
-		for _, row := range cat.Rows {
-			url, repo := cat.Get(row, "url"), cat.Get(row, "repo")
-			if url == "" {
-				url = repo
-			}
-			if url == "" {
-				continue
-			}
-			site[row[0]], source[row[0]] = url, repo
-			for _, name := range strings.Fields(cat.Get(row, a.system)) {
-				if _, seen := site[name]; !seen {
-					site[name], source[name] = url, repo
-				}
-			}
-		}
-	}
 	linked := output.Table{Fields: append(append([]string{}, t.Fields...), "_url", "_src", "_pkg")}
 	for _, row := range t.Rows {
 		name := ""
 		if key >= 0 {
 			name = row[key]
 		}
-		url, ok := site[name]
+		url := pages[name].Home
+		code, ok := sources[name]
 		if !ok {
-			url = pages[name].Home
-		}
-		code, ok := source[name]
-		if !ok {
-			code, ok = sources[name]
-			if !ok {
-				code = popularity.ForgeRepository(pages[name].Home)
-			}
+			code = popularity.ForgeRepository(pages[name].Home)
 		}
 		page := ""
 		if repository >= 0 && row[repository] != "" {

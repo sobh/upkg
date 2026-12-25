@@ -3,8 +3,8 @@
 #
 # Description:
 #   Print the OpenBSD port's packing list, pkg/PLIST, for the files
-#   install.sh installs: the package files change with every release, so the list
-#   is generated. On OpenBSD, "make update-plist" in the port gives the same.
+#   install.sh installs, generated so that it follows install.sh. On
+#   OpenBSD, "make update-plist" in the port gives the same.
 #
 # Usage:
 #   {{SCRIPT}} [-h] > sysutils/upkg/pkg/PLIST
@@ -26,7 +26,6 @@ if [ "$#" -gt 0 ]; then
 	exit 1
 fi
 
-root=$(cd "$(dirname "$0")/../.." && pwd)
 # The user that syncs the package index: a uid from the range ports leave to
 # local packages, until the port is in the tree.
 cat <<'PLIST'
@@ -41,12 +40,6 @@ share/fish/
 share/fish/vendor_completions.d/
 share/fish/vendor_completions.d/upkg.fish
 share/upkg/
-share/upkg/packages/
-PLIST
-for file in "$root"/packages/*; do
-	printf 'share/upkg/packages/%s\n' "${file##*/}"
-done
-cat <<'PLIST'
 share/upkg/upkg.ksh
 share/zsh/
 share/zsh/site-functions/

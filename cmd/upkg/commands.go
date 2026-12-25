@@ -281,7 +281,7 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 // Command groups, in the help.
 var (
 	packageGroup     = &cobra.Group{ID: "packages", Title: "Package commands:"}
-	catalogGroup     = &cobra.Group{ID: "index", Title: "Groups and the index:"}
+	catalogGroup     = &cobra.Group{ID: "index", Title: "The index:"}
 	catCommands      = &cobra.Group{ID: "commands", Title: "Commands:"}
 	maintenanceGroup = &cobra.Group{ID: "maintenance", Title: "Maintenance commands:"}
 )
@@ -356,7 +356,7 @@ func (a *app) commandTree() *cobra.Command {
 	root.RegisterFlagCompletionFunc("columns", a.completeColumns)
 	root.AddCommand(in(packageGroup, a.packageCommands()...)...)
 	root.AddCommand(hidden(a.namesCommand())...)
-	root.AddCommand(in(catalogGroup, a.groupTree(), a.indexTree())...)
+	root.AddCommand(in(catalogGroup, a.indexTree())...)
 	root.InitDefaultHelpFlag()
 	root.Flags().Lookup("help").Usage = "Print this help, or with a command, its own"
 	return root
@@ -552,64 +552,25 @@ changes nothing then.`,
 	return cmd
 }
 
-func (a *app) groupTree() *cobra.Command {
-	group := a.parent("group [COMMAND]", "List groups, or install, show, or print their packages", details{
-		long: `List the groups, and their numbers of packages; or install, show, or print
-the packages of groups. A group is a file of package ids, one per line, in
-UPKG_GROUPS (by default ~/.config/upkg/groups).`,
-		example: `  upkg group
-  upkg group add base desktop`}, a.groupList)
-	var column string
-	packages := a.command("packages [-S SYSTEM] GROUP...", "List the package names of groups", details{
-		long: `Print each package id of the groups, with its package names on this
-system, or with -S another's, such as void or aur.`,
-		example: `  upkg group packages base
-  upkg group packages -S aur desktop`}, a.completeGroups,
-		func(args []string) int { return a.group("packages", args, column) })
-	packages.Flags().StringVarP(&column, "system", "S", "", "The `SYSTEM` whose names to print")
-	packages.RegisterFlagCompletionFunc("system", values("arch", "aur", "void", "debian", "fedora", "openbsd"))
-	sub := func(name string) func([]string) int {
-		return func(args []string) int { return a.group(name, args, "") }
-	}
-	group.AddCommand(
-		alias(a.command("add GROUP...", "Install the packages of groups", details{
-			example: `  upkg group add base`}, a.completeGroups, sub("install")), "install"),
-		a.command("show GROUP...", "Show the package files of groups", details{
-			example: `  upkg -o human group show base`}, a.completeGroups, sub("show")),
-		packages)
-	return group
-}
-
 func (a *app) indexTree() *cobra.Command {
 	idx := a.parent("index [COMMAND]", "Show the package index, or sync, schedule, or clean it", details{
 		long: `The package index is what upkg knows of every package this system can
-install: the package manager's details, popularity across systems, and the
-package files' names on every system, tags, and category. upkg builds it from
-those sources in /var/cache/upkg; index sync downloads them, daily when
-scheduled. Alone, index prints its state.`,
+install: the package manager's details, and popularity across systems, from
+pkgstats, popcon, and the AUR. upkg builds it in /var/cache/upkg; index sync
+refreshes the popularity tables and builds it again, daily when scheduled.
+Alone, index prints its state.`,
 		example: `  upkg index
-  upkg index sync
-  upkg index show bat`}, func() int { return a.indexStatus() })
-	idx.AddGroup(catCommands, maintenanceGroup)
-	directories := func(*cobra.Command, []string, string) ([]cobra.Completion, cobra.ShellCompDirective) {
-		return nil, cobra.ShellCompDirectiveFilterDirs
-	}
-	jobs := values("1", "2", "4", "8", "16")
+  upkg index sync`}, func() int { return a.indexStatus() })
+	idx.AddGroup(catCommands)
 
-	var s updateOptions
-	sync := a.command("sync [-f] [-l] [-v] [-j JOBS]", "Download the sources, and build the index", details{
-		long: `Download the latest package files and popularity tables into the system's
-cache, refresh the package files from this system's package manager, fill
-what they miss from Repology and the git hosts, and build the index. Runs as
-the cache's owner, _upkg, through doas or sudo.`,
-		example: `  upkg index sync
-  upkg index sync -lv`}, nil,
-		func(args []string) int { return a.indexSync(args, s) })
-	sync.Flags().BoolVarP(&s.force, "force", "f", false, "Download even when unchanged")
-	sync.Flags().BoolVarP(&s.local, "local", "l", false, "Ask only the package manager")
-	sync.Flags().BoolVarP(&s.verbose, "verbose", "v", false, "Print every package and change")
-	sync.Flags().StringVarP(&s.jobs, "jobs", "j", "4", "Refresh `JOBS` packages at once, from the package manager")
-	sync.RegisterFlagCompletionFunc("jobs", jobs)
+	var force bool
+	sync := a.command("sync [-f]", "Refresh the popularity tables, and build the index", details{
+		long: `Refresh the popularity tables, Arch's and Debian's weekly and the AUR's daily,
+or with -f all of them now, and build the index. Runs as the cache's owner,
+_upkg, through doas or sudo.`,
+		example: `  upkg index sync`}, nil,
+		func(args []string) int { return a.indexSync(args, force) })
+	sync.Flags().BoolVarP(&force, "force", "f", false, "Download every table now")
 
 	var all bool
 	clean := a.command("clean [-a]", "Remove expired entries from the cache", details{
@@ -619,30 +580,7 @@ and print what is left.`,
 		func(args []string) int { return a.indexClean(args, all) })
 	clean.Flags().BoolVarP(&all, "all", "a", false, "Remove every answer")
 
-	var f updateOptions
-	fill := a.command("fill [-f] [-j JOBS] [DIRECTORY]", "Fill the details of package files", details{
-		long: `Fill the details of a directory of package files, the one that came with
-upkg by default, from this system and the git hosts; see upkg(1).`,
-		example: `  upkg -n index fill packages`}, directories,
-		func(args []string) int { return a.indexFill(args, f) })
-	fill.Flags().BoolVarP(&f.force, "force", "f", false, "Overwrite the fields that have a value")
-	fill.Flags().StringVarP(&f.jobs, "jobs", "j", "8", "Fetch `JOBS` packages at once, from the network")
-	fill.RegisterFlagCompletionFunc("jobs", jobs)
-
-	var describe bool
-	ids := a.command("ids [-d] [PREFIX]", "Print the package files' ids, for completion", details{
-		long: `Print the package files' ids, or those starting with PREFIX; with -d, each
-with its description after a tab.`}, nil,
-		func(args []string) int { return a.indexIDs(args, describe) })
-	ids.Flags().BoolVarP(&describe, "descriptions", "d", false, "With each description")
-
 	idx.AddCommand(in(catCommands,
-		a.command("show [ID...]", "Show the package files", details{
-			example: `  upkg index show
-  upkg -o human -c id,name,stars index show git ripgrep`}, a.completeIDs, a.indexShow),
-		a.command("tags", "List the tags and their numbers of packages", details{
-			example: `  upkg index tags
-  upkg -o human index tags`}, nil, a.indexTags),
 		sync,
 		a.command("schedule [on|off]", "Turn the daily sync on or off", details{
 			long: `Turn the daily sync on or off, with a systemd timer or else _upkg's
@@ -651,17 +589,9 @@ crontab, logging to the journal or syslog; index alone prints its state.`,
 			"on\tturn the daily sync on", "off\tturn the daily sync off"),
 			a.indexSchedule),
 		clean)...)
-	idx.AddCommand(in(maintenanceGroup,
-		a.command("check", "Check the package files", details{
-			long: `Check the package files for bad ids, TOML errors, unknown fields, values
-of the wrong type, and items of tags or groups that are not one word.`}, nil, a.indexCheck),
-		fill,
-		a.command("rank [DIRECTORY]", "Rank the package files by popularity", details{
-			long: `Rank the package files from 0 to 100 by their installs on Arch and Debian;
-see upkg(1).`}, directories, a.indexRank))...)
-	idx.AddCommand(hidden(ids, a.command("update", "Build the index from the sources on this system", details{
-		long: `Build the index from the sources already on this system, without the
-network: pacman's hook runs it after every transaction.`}, nil, a.indexUpdate))...)
+	idx.AddCommand(hidden(a.command("update", "Build the index from the package lists", details{
+		long: `Build the index from the package lists and the popularity tables already here,
+without the network: pacman's hook runs it after every transaction.`}, nil, a.indexUpdate))...)
 	return idx
 }
 
@@ -714,20 +644,18 @@ func aliasesOf(cmd *cobra.Command, prefix string) []cobra.Completion {
 	return aliases
 }
 
-// completeIDs completes package ids, with their descriptions.
+// completeIDs completes packages.map's ids.
 func (a *app) completeIDs(_ *cobra.Command, _ []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	var ids []cobra.Completion
-	if cat := a.catalogTable(); cat != nil {
-		for _, row := range cat.Rows {
-			if strings.HasPrefix(row[0], prefix) {
-				ids = append(ids, cobra.CompletionWithDesc(row[0], cat.Get(row, "description")))
-			}
+	for _, e := range a.packageMap().Entries() {
+		if strings.HasPrefix(e.ID, prefix) {
+			ids = append(ids, e.ID)
 		}
 	}
 	return ids, cobra.ShellCompDirectiveNoFileComp
 }
 
-// completePackages completes package ids, then the system's package names:
+// completePackages completes packages.map's ids, then the system's package names:
 // those it can install, or the installed ones.
 func (a *app) completePackages(installed bool) cobra.CompletionFunc {
 	return func(cmd *cobra.Command, args []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
@@ -752,16 +680,6 @@ func (a *app) completePackages(installed bool) cobra.CompletionFunc {
 	}
 }
 
-func (a *app) completeGroups(_ *cobra.Command, _ []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
-	var groups []cobra.Completion
-	for _, name := range a.locations().GroupNames() {
-		if strings.HasPrefix(name, prefix) {
-			groups = append(groups, name)
-		}
-	}
-	return groups, cobra.ShellCompDirectiveNoFileComp
-}
-
 // completeColumns completes -c's comma-separated list: the column after
 // the last comma.
 func (a *app) completeColumns(_ *cobra.Command, _ []string, word string) ([]cobra.Completion, cobra.ShellCompDirective) {
@@ -771,8 +689,8 @@ func (a *app) completeColumns(_ *cobra.Command, _ []string, word string) ([]cobr
 	}
 	var columns []cobra.Completion
 	for _, column := range []string{"name", "version", "repository", "installed", "description",
-		"arch_installs", "debian_installs", "aur_votes", "aur_popularity", "stars", "rank",
-		"rank_per_loc", "outdated"} {
+		"arch_installs", "debian_installs", "aur_votes", "aur_popularity", "rank",
+		"outdated"} {
 		if strings.HasPrefix(column, prefix) {
 			columns = append(columns, done+column)
 		}

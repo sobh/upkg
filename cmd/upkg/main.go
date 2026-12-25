@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/sobh/upkg/internal/config"
-	"github.com/sobh/upkg/internal/output"
+	"github.com/sobh/upkg/internal/pkgmap"
 	"github.com/sobh/upkg/internal/pkgmgr"
 	"github.com/sobh/upkg/internal/repology"
 	"github.com/sobh/upkg/internal/system"
@@ -46,15 +46,13 @@ type app struct {
 	ui       *ui.UI
 	runner   *system.Runner
 	system   string // the package manager's: arch, void, debian, fedora, or openbsd
-	column   string // the package files' column whose names show: the system's, or aur
 	// previewSort is the field add, rm, prune, and up sort their tables by.
 	previewSort string
 	ready       bool           // whether setup has run
 	running     *cobra.Command // the command running, for its usage
 
 	pm             pkgmgr.Backend      // the package manager, once asked for
-	cat            *output.Table       // the package files, once loaded
-	catalogLoaded  bool                // whether the catalog was loaded
+	pkgMap         *pkgmap.Map         // the user's packages.map, once read
 	popularity     map[string][]string // the index's popularity fields read so far
 	indexed        map[string]bool     // the names looked for in the index
 	repologyClient *repology.Client    // Repology, once asked
@@ -72,11 +70,6 @@ func run(args, environ []string) int {
 	a := &app{settings: settings, problems: problems, environ: environ, env: environMap(environ),
 		ui: u, runner: system.New(true)}
 	a.system = system.Detect(settings.Get("UPKG_SYSTEM"), exec.LookPath)
-	a.column = a.system
-	// aur is Arch, naming packages by their AUR names.
-	if a.system == "aur" {
-		a.system = "arch"
-	}
 	root := a.commandTree()
 	root.SetArgs(args)
 	return a.exitCode(root.Execute())

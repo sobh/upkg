@@ -38,19 +38,11 @@ const (
 	DebianInstalls // the share of Debian's
 	AURVotes
 	AURPopularity
-	Stars
 	Rank
-	Outdated // flagged, upstream
+	Outdated // flagged, when the AUR flags it out of date
 	Homepage // the catalog's, else the package manager's, else the AUR's
 	Source   // the source repository
 	Page     // the package's page on its system's site
-
-	// The package file's, for the packages one names on this system.
-	ID       // its id
-	Category // such as dev
-	Tags     // separated by commas and spaces
-	Loc      // the lines of code
-	Language // the main language
 
 	Fields // how many there are
 )

@@ -3,4 +3,4 @@ exit 1
 --- stdout
 --- stderr
 upkg: error: index sync takes no arguments.
-Usage: upkg index sync [-f] [-l] [-v] [-j JOBS]
+Usage: upkg index sync [-f]

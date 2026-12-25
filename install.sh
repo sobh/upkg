@@ -21,10 +21,8 @@
 #   prebuilt binary from the GitHub release, and a downloaded branch the
 #   latest release's; -b installs a binary built before, as packages do.
 #
-#   Files go under PREFIX: bin/upkg, the package files in share/upkg/packages (one
-#   file per package; packages no longer among them are removed), the man
-#   page in
-#   share/man/man1 (man/man1 on OpenBSD), and the completions in
+#   Files go under PREFIX: bin/upkg, the man page in share/man/man1
+#   (man/man1 on OpenBSD), and the completions in
 #   share/zsh/site-functions, share/bash-completion/completions, and
 #   share/fish/vendor_completions.d. doas or sudo is used when PREFIX is not
 #   writable.
@@ -354,8 +352,8 @@ if [ -z "$source_dir" ]; then
 	for directory in "$temp_dir"/*/; do
 		source_dir=${directory%/}
 	done
-	if [ ! -f "$source_dir/cmd/upkg/main.go" ] || [ ! -d "$source_dir/packages" ]; then
-		error "The tarball has no cmd/upkg and packages/."
+	if [ ! -f "$source_dir/cmd/upkg/main.go" ]; then
+		error "The tarball has no cmd/upkg."
 		exit 2
 	fi
 else
@@ -412,10 +410,9 @@ run mkdir -p "$target/bin" "$target/share/upkg" "$man_dir" \
 	"$target/share/bash-completion/completions" \
 	"$target/share/fish/vendor_completions.d"
 run install -m 755 "$binary" "$target/bin/upkg"
-# Replace the package files whole, so packages taken out go too.
+# What older versions installed: the package files, and before them the
+# catalog.
 run rm -rf "$target/share/upkg/packages" "$target/share/upkg/catalog.tsv"
-run cp -R "$source_dir/packages" "$target/share/upkg/packages"
-run chmod -R u=rwX,go=rX "$target/share/upkg/packages"
 run install -m 644 "$source_dir/upkg.1" "$man_dir/upkg.1"
 install_completion zsh "$target/share/zsh/site-functions/_upkg"
 install_completion bash "$target/share/bash-completion/completions/upkg"

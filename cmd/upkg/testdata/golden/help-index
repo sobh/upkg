@@ -5,25 +5,17 @@ Usage:
   upkg index [COMMAND]
 
 The package index is what upkg knows of every package this system can
-install: the package manager's details, popularity across systems, and the
-package files' names on every system, tags, and category. upkg builds it from
-those sources in /var/cache/upkg; index sync downloads them, daily when
-scheduled. Alone, index prints its state.
+install: the package manager's details, and popularity across systems, from
+pkgstats, popcon, and the AUR. upkg builds it in /var/cache/upkg; index sync
+refreshes the popularity tables and builds it again, daily when scheduled.
+Alone, index prints its state.
 
 Commands:
-  show      Show the package files
-  tags      List the tags and their numbers of packages
-  sync      Download the sources, and build the index
+  sync      Refresh the popularity tables, and build the index
   schedule  Turn the daily sync on or off
   clean     Remove expired entries from the cache
-
-Maintenance commands:
-  check     Check the package files
-  fill      Fill the details of package files
-  rank      Rank the package files by popularity
 
 Examples:
   upkg index
   upkg index sync
-  upkg index show bat
 --- stderr

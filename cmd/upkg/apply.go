@@ -32,7 +32,7 @@ func (a *app) listsDir() string {
 	if dir := a.settings.Get("UPKG_LISTS"); dir != "" {
 		return dir
 	}
-	return filepath.Join(a.locations().Config, "upkg")
+	return filepath.Join(a.configDir(), "upkg")
 }
 
 // hostName returns this host's name in the lists: UPKG_HOST, else the

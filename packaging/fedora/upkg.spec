@@ -42,7 +42,6 @@ mkdir -p %{buildroot}/var/cache/upkg
 %check
 go test ./...
 UPKG_SYSTEM=fedora ./build/upkg -V
-UPKG_SYSTEM=fedora UPKG_INDEX=packages ./build/upkg index check
 
 %files
 %license LICENSE

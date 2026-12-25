@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/sobh/upkg/internal/cache"
-	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/web"
 )
 
@@ -396,84 +395,34 @@ func ForgeRepository(url string) string {
 }
 
 // Fields returns the popularity of a system's packages, by name: its
-// arch_installs, debian_installs, aur_votes, aur_popularity, stars, rank,
-// why it is out of date, and its homepage, source repository, and page. A
-// name maps to Arch's, Debian's, and the AUR's through the catalog, else
-// as it is, with python- on Arch for python3- elsewhere; the catalog's
-// stars, homepage, and repository win.
-func Fields(system string, cat output.Table, names []string, behind map[string]bool,
-	homepages map[string]Homepage, s *Sources) map[string][]string {
-	type entry struct {
-		names            Names
-		stars, url, repo string
-	}
-	mapped := map[string]entry{}
-	for _, row := range cat.Rows {
-		arch := cat.Get(row, "arch")
-		if arch == "" {
-			arch = cat.Get(row, "aur")
-		}
-		e := entry{
-			names: Names{first(arch), first(cat.Get(row, "debian")), first(cat.Get(row, "aur"))},
-			stars: cat.Get(row, "stars"), url: cat.Get(row, "url"), repo: cat.Get(row, "repo"),
-		}
-		for _, name := range strings.Fields(cat.Get(row, system)) {
-			if _, seen := mapped[name]; !seen {
-				mapped[name] = e
-			}
-		}
-	}
+// arch_installs, debian_installs, aur_votes, aur_popularity, rank, whether
+// the AUR flags it out of date, and its homepage, source repository, and
+// page. A name is Arch's, Debian's, and the AUR's as it is, with python- on
+// Arch for python3- elsewhere.
+func Fields(system string, names []string, homepages map[string]Homepage, s *Sources) map[string][]string {
 	all := make(map[string][]string, len(names))
 	for _, name := range names {
-		e, inCatalog := mapped[name]
-		if !inCatalog {
-			e.names = Names{name, name, name}
-			if system != "arch" {
-				if rest, ok := strings.CutPrefix(name, "python3-"); ok {
-					e.names.Arch = "python-" + rest
-				}
-			} else if rest, ok := strings.CutPrefix(name, "python-"); ok {
-				e.names.Debian = "python3-" + rest
+		n := Names{name, name, name}
+		if system != "arch" {
+			if rest, ok := strings.CutPrefix(name, "python3-"); ok {
+				n.Arch = "python-" + rest
+				n.AUR = n.Arch
 			}
+		} else if rest, ok := strings.CutPrefix(name, "python-"); ok {
+			n.Debian = "python3-" + rest
 		}
-		if e.names.AUR == "" {
-			e.names.AUR = e.names.Arch
-		}
-		fields, rank := s.Popularity(e.names)
+		fields, rank := s.Popularity(n)
 		outdated := ""
-		if s.aurFlagged[e.names.AUR] {
+		if s.aurFlagged[n.AUR] {
 			outdated = "flagged"
 		}
-		if behind[name] {
-			if outdated != "" {
-				outdated += ","
-			}
-			outdated += "upstream"
-		}
 		home := homepages[name]
-		url := e.url
+		url := home.Home
 		if url == "" {
-			url = home.Home
+			url = s.aurHome[n.AUR]
 		}
-		if url == "" {
-			url = s.aurHome[e.names.AUR]
-		}
-		source := e.repo
-		if source == "" {
-			source = ForgeRepository(url)
-		}
-		if source == "" {
-			source = ForgeRepository(home.Home)
-		}
-		all[name] = []string{fields[0], fields[1], fields[2], fields[3], e.stars, rank, outdated,
-			url, source, home.Page}
+		all[name] = []string{fields[0], fields[1], fields[2], fields[3], rank, outdated,
+			url, ForgeRepository(url), home.Page}
 	}
 	return all
-}
-
-func first(cell string) string {
-	if f := strings.Fields(cell); len(f) > 0 {
-		return f[0]
-	}
-	return ""
 }

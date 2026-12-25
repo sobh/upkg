@@ -1,0 +1,6 @@
+$ upkg group add base
+exit 1
+--- stdout
+--- stderr
+upkg: error: Unknown command: group
+Usage: upkg [OPTION...] COMMAND [ARGUMENT...]

@@ -1,6 +1,0 @@
-$ upkg group packages -S
-exit 1
---- stdout
---- stderr
-upkg: error: Option -S needs a value.
-Usage: upkg group packages [-S SYSTEM] GROUP...

@@ -73,22 +73,18 @@ func Write(file string, data []byte) error {
 // Dir returns a directory of the cache.
 func Dir(root, name string) string { return filepath.Join(root, name) }
 
-// Packages returns the directory of the synced package files in a cache.
-func Packages(root string) string { return filepath.Join(root, "sources", "packages") }
-
 // Popularity returns the directory of the popularity tables in a cache.
 func Popularity(root string) string { return filepath.Join(root, "sources", "popularity") }
 
 // Migrate makes sources/, readable by everyone whatever the umask, and
-// moves what an older version kept in a cache where it is kept now:
-// catalog/ to sources/packages/, and popularity/ to sources/popularity/,
-// unless they are there already.
+// moves an older version's popularity/ to sources/popularity/, unless it
+// is there already.
 func Migrate(root string) {
 	sources := filepath.Join(root, "sources")
 	if os.MkdirAll(sources, 0o755) != nil || os.Chmod(sources, 0o755) != nil {
 		return
 	}
-	for old, now := range map[string]string{"catalog": Packages(root), "popularity": Popularity(root)} {
+	for old, now := range map[string]string{"popularity": Popularity(root)} {
 		old = filepath.Join(root, old)
 		if _, err := os.Stat(now); err == nil {
 			continue

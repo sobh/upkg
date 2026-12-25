@@ -1,6 +1,6 @@
-$ upkg ls -s ra
+$ upkg ls -s aur
 exit 1
 --- stdout
 --- stderr
-upkg: error: ra could be rank or rank_per_loc.
+upkg: error: aur could be aur_votes or aur_popularity.
 Usage: upkg ls [-eu] [-s FIELD] [PACKAGE...]

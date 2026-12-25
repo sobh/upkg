@@ -1,5 +1,0 @@
-$ upkg -n group add base
-exit 0
---- stdout
---- stderr
-Dry run: sudo dnf install bat git-delta

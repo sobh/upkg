@@ -1,6 +1,0 @@
-$ upkg index show bat delta
-exit 0
---- stdout
-bat	bat	Cat(1) clone with syntax highlighting and Git integration	dev	pager	dev	base	cli	https://github.com/sharkdp/bat	https://github.com/sharkdp/bat	Rust	Apache-2.0 OR MIT	7245660	21490	61872	80	bat-cat	bat		bat	bat	bat	bat	37.2
-delta	delta	Syntax-highlighting pager for git and diff output	dev	pager	dev	base	cli	https://dandavison.github.io/delta/	https://github.com/dandavison/delta	Rust	MIT	13358858	44923	33093	67	git-delta	git-delta		delta	git-delta	git-delta	delta	14.9
---- stderr

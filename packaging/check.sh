@@ -6,7 +6,7 @@
 #   and test the Go code, which dry-runs the package commands on every
 #   system, checks config files and the index sync, and compares outputs
 #   with golden files; lint the scripts, completions, docs, man page, and
-#   workflows; check the versions and the package files; and install into a
+#   workflows; check the versions; and install into a
 #   temporary directory.
 #   Offline and harmless: no Repology lookups, and dry runs only. A missing
 #   tool skips its check with a warning, unless -s is given.
@@ -138,8 +138,7 @@ versions() {
 install_test() {
 	stage=$(mktemp -d) || return 1
 	sh install.sh -p /usr -d "$stage" >/dev/null &&
-		"$stage/usr/bin/upkg" -V &&
-		UPKG_SYSTEM=debian "$stage/usr/bin/upkg" index check
+		"$stage/usr/bin/upkg" -V
 	status=$?
 	rm -rf "$stage"
 	return "$status"
@@ -218,7 +217,6 @@ need "man page" groff && check "man page" man_page
 need "spelling" typos && check "spelling" typos
 need "workflows" actionlint && check "workflows" actionlint .github/workflows/*.yaml
 check "versions" versions
-check "package files" env UPKG_SYSTEM=debian "$UPKG" index check
 check "install" install_test
 
 printf '\n%s passed, %s failed, %s skipped\n' "$passed" "$failed" "$skipped"
