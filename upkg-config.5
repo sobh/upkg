@@ -260,15 +260,25 @@ UTF-8 or on the Linux console; or
 .Cm off .
 .It Ic style.icons.set , Ev UPKG_ICON_SET
 Which icons:
-.Cm auto ,
+.Cm emoji ,
 the default,
+.Cm unicode ,
+.Cm nerd ,
+or
+.Cm auto :
 .Cm nerd
 on Ghostty and WezTerm, which bundle Nerd Font symbols, else
-.Cm unicode ;
-.Cm nerd ,
-.Cm emoji ,
-or
 .Cm unicode .
+.It Ic style.icons.alone
+Columns whose cells show their icon without the word: the repository's is the
+system's logo, or the AUR's, not which repository.
+By default
+.Cm action , installed ,
+and
+.Cm repository ;
+.Cm off
+for none.
+Where icons are off, the words are back.
 .It Ic style.icons . Ns Ar key
 A single icon over the set's, by
 .Ar field . Ns Ar value
@@ -281,14 +291,20 @@ The keys are apply's
 and
 .Cm .no ,
 .Cm explicit.yes ,
-.Cm outdated ,
-.Cm Totals ,
+.Cm outdated.update
+and
+.Cm outdated.flagged ,
+also an out-of-date version's, update's first,
+.Cm totals ,
 .Cm repository.aur ,
+.Cm repository.local ,
 and
 .Cm system . Ns Ar name ,
 the repository's icon on that system.
 .Cm header . Ns Ar field
-is a column's header, alone, in place of its label; no set has any, and
+is a column's header's, beside its label, or alone where the column is in
+.Ic style.icons.alone
+and the label would widen it;
 where icons are off the header is its label.
 .It Ic style.labels . Ns Ar field
 The label of a field's header, which adds to or changes the built-in ones:
@@ -350,7 +366,7 @@ repository=info size=value path=value license=note
 url=link source=underline depends=muted
 aur_votes=note aur_popularity=good arch_installs=good
 debian_installs=good rank=bold good installed=good
-Totals=bold accent grows=bad shrinks=good
+totals=bold accent grows=bad shrinks=good
 action.install=bold good action.install-dep=good
 action.mark=bold value action.mark-dep=value
 action.drift=bold warn action.remove=bold bad
@@ -358,6 +374,12 @@ action.keep=muted action.absent=muted
 action.ambiguous=bold accent action.unknown=bold bad
 setting=bold from.environment=bold warn from.default=muted
 zebra=zebra
+icon.installed.yes=good icon.installed.no=muted
+icon.explicit.yes=info icon.outdated.update=info
+icon.outdated.flagged=warn icon.repository.aur=warn
+icon.repository.local=note icon.system.arch=#1793d1
+icon.system.void=#478061 icon.system.debian=#d70a53
+icon.system.fedora=#51a2da icon.system.openbsd=#f2ca30
 .Ed
 .Pp
 .Cm header
@@ -372,6 +394,10 @@ none.
 and
 .Cm shrinks
 color a change by its sign, such as the totals' net upgrade size.
+.Cm icon . Ns Ar key
+colors an icon, by its key in
+.Ic style.icons ,
+apart from its cell; emoji keep their own colors.
 .El
 .Sh THEMES
 A theme is a TOML file,

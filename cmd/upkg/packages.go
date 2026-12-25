@@ -450,7 +450,7 @@ func (s sizes) summary() string {
 // change; or what a removal frees; and how many have no size.
 func (s sizes) table(packages int) output.Table {
 	size := func(n int64) string { return output.Readable("size", strconv.FormatInt(n, 10)) }
-	fields := []string{"Totals", "Packages"}
+	fields := []string{"totals", "Packages"}
 	row := []string{"Totals", strconv.Itoa(packages)}
 	put := func(field, value string) {
 		fields = append(fields, field)

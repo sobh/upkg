@@ -174,10 +174,10 @@ func TestSizesTable(t *testing.T) {
 		n    int
 		want string
 	}{
-		{sizes{download: 20 << 20, installed: 82 << 20}, 4, "Totals=Totals Packages=4 Download=20.00 MiB Installed=82.00 MiB"},
-		{sizes{installed: 82 << 20, replaced: 80 << 20, unknown: 2}, 9, "Totals=Totals Packages=9 Installed=82.00 MiB Net Upgrade Size=+2.00 MiB No Size=2, built here"},
-		{sizes{installed: 7 << 20, removal: true}, 1, "Totals=Totals Packages=1 Frees=7.00 MiB"},
-		{sizes{unknown: 3}, 3, "Totals=Totals Packages=3 No Size=3, built here"},
+		{sizes{download: 20 << 20, installed: 82 << 20}, 4, "totals=Totals Packages=4 Download=20.00 MiB Installed=82.00 MiB"},
+		{sizes{installed: 82 << 20, replaced: 80 << 20, unknown: 2}, 9, "totals=Totals Packages=9 Installed=82.00 MiB Net Upgrade Size=+2.00 MiB No Size=2, built here"},
+		{sizes{installed: 7 << 20, removal: true}, 1, "totals=Totals Packages=1 Frees=7.00 MiB"},
+		{sizes{unknown: 3}, 3, "totals=Totals Packages=3 No Size=3, built here"},
 	} {
 		table := test.s.table(test.n)
 		var got []string

@@ -95,7 +95,7 @@ heatmap = ["size", "rank"]       # colored by value; ["off"] for none
 
 [style.icons]
 show = "auto"                    # or off: whether icons show
-set  = "auto"                    # nerd, emoji, or unicode: which
+set  = "emoji"                   # unicode, nerd, or auto: which
 # action.install = "+"           # single icons
 
 [style.labels]                   # header labels, by field
@@ -108,6 +108,9 @@ action.drift = { fg = "yellow", bold = true }
 header       = { fg = "blue", bold = true }   # the headers
 zebra        = { bg = "color236" }            # the shaded rows; "" for none
 ```
+
+Every setting at its default, as `upkg config defaults` prints it, is
+[below](#-every-setting).
 
 - Four settings are environment only, and a file that sets them gets a problem:
   `system`, `host`, and `repology.repo` are the machine's, found on it, which a
@@ -146,8 +149,9 @@ zebra        = { bg = "color236" }            # the shaded rows; "" for none
 | `style.light`        |                           | string  | `light`                        | The theme `auto` picks on a light background                                                                |
 | `style.heatmap`      | `UPKG_HEATMAP`            | list    | size, rank, popularity         | The columns colored by their values' place in the table, from `heat-low` to `heat-high`; `off` for none     |
 | `style.icons.show`   | `UPKG_ICONS`              | string  | `auto`                         | Whether icons show: `auto` (where the terminal can: UTF-8, not the Linux console) or `off`                  |
-| `style.icons.set`    | `UPKG_ICON_SET`           | string  | `auto`                         | Which icons: `auto` (`nerd` on Ghostty and WezTerm, else `unicode`), `nerd`, `emoji`, or `unicode`          |
-| `style.icons.KEY`    |                           | string  | the set's                      | A single icon, by `field.value` or field; `""` for none; `header.FIELD` a header's, alone                   |
+| `style.icons.set`    | `UPKG_ICON_SET`           | string  | `emoji`                        | Which icons: `emoji`, `unicode`, `nerd`, or `auto` (`nerd` on Ghostty and WezTerm, else `unicode`)          |
+| `style.icons.alone`  |                           | list    | action, installed, repository  | Columns whose cells show their value's icon without the word; `off` for none                                |
+| `style.icons.KEY`    |                           | string  | the set's                      | A single icon, by `field.value` or field; `""` for none; `header.FIELD` a header's                          |
 | `style.labels.FIELD` |                           | string  | `REPO`, `INS`                  | A header's label                                                                                            |
 | `style.fields.FIELD` |                           | string  | see [output](output.md)        | A field's style, or `FIELD.VALUE`'s: words such as `bold #c678dd`                                           |
 
@@ -214,3 +218,176 @@ upkg config defaults > ~/.config/upkg/config.toml   # a file to start from
 upkg config current > config.toml                   # the layers in one file
 diff <(upkg config defaults) <(upkg config current) # what you changed
 ```
+
+## 📜 Every setting
+
+`upkg config defaults` prints this, its settings commented out;
+`upkg config edit` starts a file from it. `aur_helper` is the first installed on
+Arch, and `[style.icons]` shows the default set's icons, `emoji`'s, with every
+set's beside them.
+
+<!-- upkg config defaults: go test ./cmd/upkg -update rewrites it -->
+
+```toml
+# ==== General =================================================================
+# How upkg prints, and where it keeps its index. system, host, lists, and
+# repology.repo are this machine's, set in the environment only, never in a
+# file.
+
+aur_helper   = ""                 # yay or paru; else the first installed
+cache        = "/var/cache/upkg"  # holds the package index
+output       = "auto"             # human, text, json, or auto
+table        = "box"              # box or plain
+footer       = 4                  # the header again under tables of more rows
+links        = "auto"             # terminal hyperlinks: auto or off
+search_order = "last"             # best matches first, or last by the prompt
+
+# ==== Columns =================================================================
+# The columns of ls's and find's human tables, left to right; -c changes them
+# for a run.
+[columns]
+ls   = ["name", "version", "repository", "size", "rank", "description"]
+find = ["name", "version", "installed", "repository", "size", "rank", "description"]
+
+# ==== Repology ================================================================
+# Repology knows each project's package names on every system. upkg asks it only
+# for names neither packages.map nor this system knows, a request a second, and
+# keeps the answers a week.
+[repology]
+enabled = true  # ask Repology names no one here knows
+
+# ==== Style ===================================================================
+# How human output looks; text and json have no style. Colors are never more
+# than the terminal shows. A theme names them, picked by the terminal's
+# background for auto. The heatmap colors size, rank, and popularity by their
+# place among the table's values, from the theme's heat-low to heat-high: big
+# sizes hot, high rank and popularity cool.
+[style]
+color   = "auto"   # auto, truecolor, 256, 16, or off
+theme   = "auto"   # auto, or a theme's name
+dark    = "dark"   # auto's on a dark background
+light   = "light"  # and on a light one
+# colored by their place; off for none:
+heatmap = ["size", "rank", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"]
+
+# ==== Icons ===================================================================
+# Icons go beside the words, never instead. show is whether: auto shows them
+# where the terminal can, with UTF-8 and not on the Linux console, else the
+# words alone. set is which: emoji, the default, unicode, nerd, or auto: nerd on
+# terminals with Nerd Font symbols, else unicode. Single icons change the set's,
+# by field.value or field; "" drops one; header.FIELD is a column's header's,
+# beside its label. alone lists columns whose cells, and header, show the icon
+# without the word: ✅ for installed, 🗼 for Arch's repositories; off for
+# none.
+[style.icons]
+show  = "auto"   # auto (where the terminal can) or off
+set   = "emoji"  # emoji, unicode, nerd, or auto
+# columns whose icons stand for their words; off for none:
+alone = ["action", "installed", "repository"]
+
+action.install         = "📥"  # emoji 📥  nerd   unicode +
+action.install-dep     = "📎"  # emoji 📎  nerd   unicode +
+action.mark            = "📌"  # emoji 📌  nerd   unicode ✓
+action.mark-dep        = "🔗"  # emoji 🔗  nerd   unicode ·
+action.drift           = "🔀"  # emoji 🔀  nerd   unicode ~
+action.remove          = "❌"  # emoji ❌  nerd   unicode ✗
+action.keep            = "🔒"  # emoji 🔒  nerd   unicode =
+action.absent          = "🚫"  # emoji 🚫  nerd   unicode ∅
+action.ambiguous       = "❓"  # emoji ❓  nerd   unicode ?
+action.unknown         = "❗"  # emoji ❗  nerd   unicode !
+installed.yes          = "✅"  # emoji ✅  nerd   unicode ✓
+installed.no           = "🔳"  # emoji 🔳  nerd   unicode ·
+explicit.yes           = "📌"  # emoji 📌  nerd   unicode ✓
+outdated.update        = "🆙"  # emoji 🆙  nerd 󰚰  unicode ↑
+outdated.flagged       = "📅"  # emoji 📅  nerd   unicode ⚑
+totals                 = "📊"  # emoji 📊  nerd   unicode Σ
+repository.aur         = "🚧"  # emoji 🚧  nerd 󱌢
+repository.local       = "🏠"  # emoji 🏠  nerd 
+system.arch            = "🗼"  # emoji 🗼  nerd 
+system.void            = "🌀"  # emoji 🌀  nerd 
+system.debian          = "🍥"  # emoji 🍥  nerd 
+system.fedora          = "🎩"  # emoji 🎩  nerd 
+system.openbsd         = "🐡"  # emoji 🐡  nerd 
+header.name            = "🔖"  # emoji 🔖  nerd 
+header.package         = "📦"  # emoji 📦  nerd 
+header.version         = "🔢"  # emoji 🔢  nerd 
+header.repository      = "📚"  # emoji 📚  nerd 
+header.installed       = "💾"  # emoji 💾  nerd 
+header.explicit        = "📌"  # emoji 📌  nerd 
+header.description     = "📝"  # emoji 📝  nerd 
+header.size            = "📏"  # emoji 📏  nerd 
+header.license         = "📜"  # emoji 📜  nerd 
+header.url             = "🔗"  # emoji 🔗  nerd 
+header.depends         = "🧩"  # emoji 🧩  nerd 
+header.source          = "💻"  # emoji 💻  nerd 
+header.path            = "📁"  # emoji 📁  nerd 
+header.action          = "🎬"  # emoji 🎬  nerd 
+header.arch_installs   = "🗼"  # emoji 🗼  nerd 
+header.debian_installs = "🍥"  # emoji 🍥  nerd 
+header.aur_votes       = "👍"  # emoji 👍  nerd 
+header.aur_popularity  = "🔥"  # emoji 🔥  nerd 
+header.rank            = "🏆"  # emoji 🏆  nerd 
+header.outdated        = "⏰"  # emoji ⏰  nerd 
+
+# ==== Labels ==================================================================
+# The headers' labels, by field, over the built-in ones.
+[style.labels]
+repository = "REPO"
+installed  = "INS"
+
+# ==== Field styles ============================================================
+# Styles, by field, or field.value, over the theme's: a table of fg and bg, and
+# bold, dim, italic, and underline; or its words, "bold warn". Colors are names,
+# such as red, color208 of the 256, #c678dd, or the theme's roles and palette.
+# header is the headers' style, zebra the shaded rows', and icon.KEY an icon's,
+# as style.icons names them; "" for none.
+[style.fields]
+zebra                 = { fg = "zebra" }
+name                  = { fg = "accent", bold = true }
+package               = { fg = "accent", bold = true }
+version               = { fg = "value" }
+repository            = { fg = "info" }
+size                  = { fg = "value" }
+path                  = { fg = "value" }
+license               = { fg = "note" }
+url                   = { fg = "link" }
+source                = { underline = true }
+depends               = { fg = "muted" }
+aur_votes             = { fg = "note" }
+aur_popularity        = { fg = "good" }
+arch_installs         = { fg = "good" }
+debian_installs       = { fg = "good" }
+rank                  = { fg = "good", bold = true }
+action.install        = { fg = "good", bold = true }
+action.install-dep    = { fg = "good" }
+action.mark           = { fg = "value", bold = true }
+action.mark-dep       = { fg = "value" }
+action.drift          = { fg = "warn", bold = true }
+action.remove         = { fg = "bad", bold = true }
+action.keep           = { fg = "muted" }
+action.absent         = { fg = "muted" }
+action.ambiguous      = { fg = "accent", bold = true }
+action.unknown        = { fg = "bad", bold = true }
+installed             = { fg = "good" }
+totals                = { fg = "accent", bold = true }
+grows                 = { fg = "bad" }
+shrinks               = { fg = "good" }
+setting               = { bold = true }
+from.environment      = { fg = "warn", bold = true }
+from.default          = { fg = "muted" }
+icon.installed.yes    = { fg = "good" }
+icon.installed.no     = { fg = "muted" }
+icon.explicit.yes     = { fg = "info" }
+icon.outdated.update  = { fg = "info" }
+icon.outdated.flagged = { fg = "warn" }
+icon.repository.aur   = { fg = "warn" }
+icon.repository.local = { fg = "note" }
+icon.system.arch      = { fg = "#1793d1" }
+icon.system.void      = { fg = "#478061" }
+icon.system.debian    = { fg = "#d70a53" }
+icon.system.fedora    = { fg = "#51a2da" }
+icon.system.openbsd   = { fg = "#f2ca30" }
+header                = { fg = "header" }
+```
+
+<!-- end of upkg config defaults -->

@@ -246,7 +246,9 @@ func (a *app) writeConfig(args []string, current bool) int {
 	return a.badSetting
 }
 
-// configTOML returns config defaults' or config current's text.
+// configTOML returns config defaults' or config current's text: a section
+// per table, under a rule and what it holds, its settings beside a brief
+// note, or, set, where from.
 func (a *app) configTOML(current bool) string {
 	var b strings.Builder
 	if current {
@@ -256,53 +258,127 @@ func (a *app) configTOML(current bool) string {
 		b.WriteString("# upkg's settings at their defaults: uncomment a line to change it.\n" +
 			"# See upkg-config(5).\n")
 	}
-	var only, set []string
+	var set []string
 	for _, k := range config.Keys {
-		if !k.EnvOnly {
-			continue
-		}
-		only = append(only, k.Name)
-		if value, ok := a.settings.Lookup(k.Name); ok && current {
+		if value, ok := a.settings.Lookup(k.Name); ok && k.EnvOnly && current {
 			set = append(set, k.Env+"="+value)
 		}
 	}
-	b.WriteString("#\n" + comment(strings.Join(only[:len(only)-1], ", ")+", and "+only[len(only)-1]+
-		" are set in the environment only, never in a file."))
-	if len(set) > 0 {
-		b.WriteString(comment("The environment sets: " + strings.Join(set, " ")))
+	section := ""
+	var lines []tomlLine
+	begin := func(name string) {
+		b.WriteString(alignLines(lines))
+		lines = nil
+		s := config.Sections[name]
+		b.WriteString("\n" + rule(s.Title) + comment(s.Doc))
+		if name == "" && len(set) > 0 {
+			b.WriteString(comment("The environment sets: " + strings.Join(set, " ")))
+		}
+		if name != "" {
+			fmt.Fprintf(&b, "[%s]\n", name)
+		} else {
+			b.WriteString("\n")
+		}
+		section = name
 	}
-	table := ""
+	begin("")
 	for _, k := range config.Keys {
 		if k.EnvOnly {
 			continue
 		}
 		if k.IsTable() {
-			if k.Name != table {
-				fmt.Fprintf(&b, "\n[%s]\n", k.Name)
+			if k.Name != section {
+				begin(k.Name)
 			} else {
-				b.WriteString("\n")
+				b.WriteString(alignLines(lines) + "\n")
+				lines = nil
 			}
-			b.WriteString(comment(k.Doc))
-			table = k.Name
+			kind := config.String
+			if k.Kind == config.Styles {
+				kind = config.Styles
+			}
 			for _, entry := range a.tableEntries(k.Name) {
-				kind := config.String
-				if k.Kind == config.Styles {
-					kind = config.Styles
+				note := ""
+				if k.Name == "style.icons" {
+					note = iconNote(entry[0])
 				}
-				b.WriteString(a.configLine(k.Name+"."+entry[0], entry[0], kind, entry[1], current))
+				lines = append(lines, a.configLine(k.Name+"."+entry[0], entry[0], kind, entry[1], note, current))
 			}
+			b.WriteString(alignLines(lines))
+			lines = nil
 			continue
 		}
-		name, gap := k.Name, "\n"
+		name, table := k.Name, ""
 		if dot := strings.LastIndex(k.Name, "."); dot > 0 {
-			if prefix := k.Name[:dot]; prefix != table {
-				fmt.Fprintf(&b, "\n[%s]\n", prefix)
-				table, gap = prefix, ""
-			}
-			name = k.Name[dot+1:]
+			name, table = k.Name[dot+1:], k.Name[:dot]
 		}
-		b.WriteString(gap + comment(k.Doc))
-		b.WriteString(a.configLine(k.Name, name, k.Kind, a.settingDefault(k.Name), current))
+		if table != section {
+			begin(table)
+		}
+		lines = append(lines, a.configLine(k.Name, name, k.Kind, a.settingDefault(k.Name), k.Doc, current))
+	}
+	return b.String() + alignLines(lines)
+}
+
+// iconNote returns an icon's note: every set's icon for its key.
+func iconNote(key string) string {
+	var notes []string
+	for _, set := range []string{"emoji", "nerd", "unicode"} {
+		icon := ui.IconSets[set][key]
+		if icon == "" {
+			continue
+		}
+		notes = append(notes, set+" "+icon)
+	}
+	return strings.Join(notes, "  ")
+}
+
+// rule returns a section's rule: its title between equals signs, to 80
+// columns.
+func rule(title string) string {
+	line := "# ==== " + title + " "
+	return line + strings.Repeat("=", max(4, 80-len(line))) + "\n"
+}
+
+// tomlLine is a setting's line: commented out or not, its key, value, and
+// note.
+type tomlLine struct {
+	commented        bool
+	key, value, note string
+}
+
+// alignLines writes lines with their keys, equals signs, and notes in
+// columns; a line too long for its note's column has its note above it.
+// The defaults, commented out, set the column, so that a value set, such
+// as a path, moves no other note; a setting's source follows its value.
+func alignLines(lines []tomlLine) string {
+	keys, column := 0, 0
+	for _, l := range lines {
+		keys = max(keys, len(l.key))
+	}
+	text := make([]string, len(lines))
+	for i, l := range lines {
+		text[i] = fmt.Sprintf("%-*s = %s", keys, l.key, l.value)
+		if l.commented {
+			text[i] = "# " + text[i]
+		}
+		if l.commented && l.note != "" && output.Width(text[i]) <= 44 {
+			column = max(column, output.Width(text[i]))
+		}
+	}
+	var b strings.Builder
+	for i, l := range lines {
+		switch {
+		case l.note == "":
+			b.WriteString(text[i])
+		case !l.commented:
+			b.WriteString(text[i] + "  # " + l.note)
+		case output.Width(text[i]) > column:
+			b.WriteString("# " + l.note + ":\n" + text[i])
+		default:
+			b.WriteString(text[i] + strings.Repeat(" ", column+2-output.Width(text[i])) + "# " + l.note)
+		}
+		b.WriteString("\n")
 	}
 	return b.String()
 }
@@ -331,12 +407,9 @@ func (a *app) tableEntries(table string) [][2]string {
 	case "style.fields":
 		entries = ui.DefaultColors()
 	case "style.icons":
-		// unicode's, as an example: the default, auto, depends on the
-		// terminal.
+		// Every key, with the default set's icon; "" where it has none.
 		for _, key := range ui.IconKeys {
-			if icon, ok := ui.IconSets["unicode"][key]; ok {
-				entries = append(entries, [2]string{key, icon})
-			}
+			entries = append(entries, [2]string{key, ui.IconSets[ui.Defaults["style.icons.set"]][key]})
 		}
 	}
 	seen := map[string]bool{}
@@ -356,19 +429,20 @@ func (a *app) tableEntries(table string) [][2]string {
 	return entries
 }
 
-// configLine returns a setting's line, key = value: with current and the
-// setting set, its value and where from; else its default, commented out.
-func (a *app) configLine(full, key string, kind config.Kind, fallback string, current bool) string {
+// configLine returns a setting's line: with current and the setting set,
+// its value, noting where from; else its default, commented out, noting
+// what it is.
+func (a *app) configLine(full, key string, kind config.Kind, fallback, note string, current bool) tomlLine {
 	if current {
 		if value, ok := a.settings.Lookup(full); ok && value != "" {
 			source := a.sources[full]
 			if home := a.env["HOME"]; home != "" && strings.HasPrefix(source, home+"/") {
 				source = "~" + source[len(home):]
 			}
-			return fmt.Sprintf("%s = %s  # %s\n", key, tomlValue(kind, value), source)
+			return tomlLine{key: key, value: tomlValue(kind, value), note: source}
 		}
 	}
-	return fmt.Sprintf("# %s = %s\n", key, tomlValue(kind, fallback))
+	return tomlLine{commented: true, key: key, value: tomlValue(kind, fallback), note: note}
 }
 
 // tomlValue writes a setting's value as TOML: a number or a boolean as it

@@ -144,24 +144,25 @@ func TestNoColorAndConsole(t *testing.T) {
 
 // Icons: style.icons.show auto shows them where the terminal can, not
 // without UTF-8 nor on the console, whatever the set; off, nowhere. The set
-// is style.icons.set; auto, nerd where the terminal has Nerd Font symbols,
-// else unicode.
+// is style.icons.set, emoji by default; auto, nerd where the terminal has
+// Nerd Font symbols, else unicode.
 func TestIconSet(t *testing.T) {
 	for _, c := range []struct {
 		show, set string
 		env       []string
 		want      string
 	}{
-		{"", "", []string{"TERM=foot", "LANG=en_US.UTF-8"}, "unicode"},
-		{"", "", []string{"TERM=xterm-ghostty", "LANG=en_US.UTF-8"}, "nerd"},
-		{"", "", []string{"TERM=xterm-256color", "TERM_PROGRAM=WezTerm", "LANG=en_US.UTF-8"}, "nerd"},
+		{"", "", []string{"TERM=foot", "LANG=en_US.UTF-8"}, "emoji"},
+		{"", "auto", []string{"TERM=foot", "LANG=en_US.UTF-8"}, "unicode"},
+		{"", "auto", []string{"TERM=xterm-ghostty", "LANG=en_US.UTF-8"}, "nerd"},
+		{"", "auto", []string{"TERM=xterm-256color", "TERM_PROGRAM=WezTerm", "LANG=en_US.UTF-8"}, "nerd"},
 		{"", "emoji", []string{"TERM=foot", "LANG=en_US.UTF-8"}, "emoji"},
 		{"auto", "emoji", []string{"TERM=foot", "LANG=C"}, "off"},
 		{"", "nerd", []string{"TERM=linux", "LANG=en_US.UTF-8"}, "off"},
 		{"off", "", []string{"TERM=xterm-ghostty", "LANG=en_US.UTF-8"}, "off"},
 		{"off", "emoji", []string{"TERM=foot", "LANG=en_US.UTF-8"}, "off"},
 	} {
-		s := config.Settings{"style.icons.show": c.show, "style.icons.set": c.set, "style.icons.Totals": "T"}
+		s := config.Settings{"style.icons.show": c.show, "style.icons.set": c.set, "style.icons.totals": "T"}
 		u, err := Setup("", s, c.env, terminal(true, true, 80))
 		if err != nil {
 			t.Fatal(err)
@@ -169,7 +170,7 @@ func TestIconSet(t *testing.T) {
 		if u.IconSet != c.want {
 			t.Errorf("%q, %q with %v: %s, want %s", c.show, c.set, c.env, u.IconSet, c.want)
 		}
-		if (u.Style.Icons != nil) != (c.want != "off") || c.want != "off" && u.Style.Icons["Totals"] != "T" {
+		if (u.Style.Icons != nil) != (c.want != "off") || c.want != "off" && u.Style.Icons["totals"] != "T" {
 			t.Errorf("%q, %q with %v: icons %v", c.show, c.set, c.env, u.Style.Icons)
 		}
 	}
@@ -201,5 +202,23 @@ func TestHeatmap(t *testing.T) {
 	u, _ = Setup("", config.Settings{"style.color": "16"}, env, terminal(true, true, 80))
 	if got := strings.Join(u.Style.Heat["size"], ","); got != "32,,31" {
 		t.Errorf("16 colors: %q", got)
+	}
+}
+
+// Icons stand alone in action, installed, and repository by default; off
+// for none, and none without icons.
+func TestIconsAlone(t *testing.T) {
+	env := []string{"TERM=foot", "LANG=en_US.UTF-8"}
+	u, _ := Setup("", config.Settings{}, env, terminal(true, true, 80))
+	if !u.Style.Alone["action"] || !u.Style.Alone["installed"] || !u.Style.Alone["repository"] || len(u.Style.Alone) != 3 {
+		t.Errorf("alone = %v", u.Style.Alone)
+	}
+	u, _ = Setup("", config.Settings{"style.icons.alone": "off"}, env, terminal(true, true, 80))
+	if u.Style.Alone != nil {
+		t.Errorf("alone with off: %v", u.Style.Alone)
+	}
+	u, _ = Setup("", config.Settings{"style.icons.show": "off"}, env, terminal(true, true, 80))
+	if u.Style.Alone != nil {
+		t.Errorf("alone without icons: %v", u.Style.Alone)
 	}
 }

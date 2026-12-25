@@ -266,10 +266,14 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 		for _, warning := range u.Warnings {
 			u.Error("%s", warning)
 		}
-		// The repository's icon, unless set: this system's logo.
+		// The repository's icon, unless set: this system's logo, in its
+		// color.
 		if icons := u.Style.Icons; icons != nil {
 			if _, set := icons["repository"]; !set && icons["system."+a.system] != "" {
 				icons["repository"] = icons["system."+a.system]
+				if code, set := u.Style.Colors["icon.system."+a.system]; set && u.Style.Colors["icon.repository"] == "" {
+					u.Style.Colors["icon.repository"] = code
+				}
 			}
 		}
 		a.runner = system.New(a.opts.dryRun)

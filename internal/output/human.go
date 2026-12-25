@@ -24,8 +24,11 @@ type Style struct {
 	Links   bool              // OSC 8 hyperlinks
 	// Icons go before values, beside the words: by field.value, or by field;
 	// outdated before an out-of-date version; header.FIELD is a header's,
-	// alone, in place of its label. nil for none.
+	// beside its label, or alone where the column is in Alone. nil for none.
 	Icons map[string]string
+	// Alone are the columns whose cells show their icon without the word:
+	// the repository's, the system's logo, or the AUR's.
+	Alone map[string]bool
 	// Heat are the heatmaps' columns, each a ramp of SGR codes from its
 	// lowest value to its highest; a value's code is by its place among
 	// the table's, and "" leaves its color alone.
@@ -101,13 +104,15 @@ func (s Style) link(url, text string) string {
 // its heatmap's code, over its field's color.
 func (s Style) decorate(t Table, row []string, i int, field, text, heat string) string {
 	value := cell(row, i)
-	if field == "version" && t.Get(row, "_outdated") != "" && s.Colors != nil {
-		text = esc + "[" + red + "m" + text + esc + "[39m"
-	} else if heat != "" {
-		text = s.sgr(heat, text)
-	} else {
-		text = s.paint(field, value, text)
-	}
+	text = s.withIcon(t, row, i, text, func(text string) string {
+		switch {
+		case field == "version" && t.Get(row, "_outdated") != "" && s.Colors != nil:
+			return esc + "[" + red + "m" + text + esc + "[39m"
+		case heat != "":
+			return s.sgr(heat, text)
+		}
+		return s.paint(field, value, text)
+	})
 	switch field {
 	case "name", "id", "package":
 		if i == keyIndex(t) {
@@ -178,20 +183,68 @@ func number(value string) (float64, bool) {
 func (s Style) text(t Table, row []string, i int) string {
 	field, value := t.Fields[i], cell(row, i)
 	text := Readable(field, value)
-	if s.Icons == nil || value == "" {
+	_, icon := s.icon(t, row, i)
+	switch {
+	case icon == "":
 		return text
-	}
-	icon, ok := s.Icons[field+"."+value]
-	if field == "version" && t.Get(row, "_outdated") != "" {
-		icon, ok = s.Icons["outdated"]
-	}
-	if !ok {
-		icon = s.Icons[field]
-	}
-	if icon == "" {
-		return text
+	case s.Alone[field]:
+		return icon
 	}
 	return icon + " " + text
+}
+
+// icon returns a cell's icon and its key: field.value's, else the field's;
+// "" for none.
+func (s Style) icon(t Table, row []string, i int) (key, icon string) {
+	field, value := t.Fields[i], cell(row, i)
+	if s.Icons == nil || value == "" {
+		return "", ""
+	}
+	key = field + "." + value
+	icon, ok := s.Icons[key]
+	switch {
+	case field == "version" && t.Get(row, "_outdated") != "":
+		key, icon, ok = s.outdatedIcon(t.Get(row, "_outdated"))
+	case field == "outdated":
+		key, icon, ok = s.outdatedIcon(value)
+	}
+	if !ok {
+		key, icon = field, s.Icons[field]
+	}
+	return key, icon
+}
+
+// withIcon colors a cell's text with color, but its icon, at its start,
+// with the icon's own color, icon.KEY, where it has one.
+func (s Style) withIcon(t Table, row []string, i int, text string, color func(string) string) string {
+	key, icon := s.icon(t, row, i)
+	code := s.Colors["icon."+key]
+	switch {
+	case icon == "" || code == "":
+		return color(text)
+	case text == icon:
+		return s.sgr(code, icon)
+	case strings.HasPrefix(text, icon+" "):
+		return s.sgr(code, icon) + " " + color(text[len(icon)+1:])
+	}
+	return color(text)
+}
+
+// outdatedIcon returns an out-of-date package's icon: outdated.update's
+// when a newer version can be installed, flagged or not, else its reason's,
+// such as outdated.flagged's, else outdated's.
+func (s Style) outdatedIcon(outdated string) (key, icon string, ok bool) {
+	reasons := strings.Split(outdated, ",")
+	if slices.Contains(reasons, "update") {
+		reasons = []string{"update"}
+	}
+	for _, reason := range reasons {
+		if icon, ok := s.Icons["outdated."+reason]; ok {
+			return "outdated." + reason, icon, true
+		}
+	}
+	icon, ok = s.Icons["outdated"]
+	return "outdated", icon, ok
 }
 
 // keyIndex returns the first name, id, or package field, or -1.
@@ -204,15 +257,29 @@ func keyIndex(t Table) int {
 	return -1
 }
 
-// label returns a column's header: its icon alone, else its label.
+// label returns a column's header: its icon beside its label, or alone
+// where its cells' icons are.
 func (s Style) label(field string) string {
-	if icon := s.Icons["header."+field]; icon != "" {
+	label, ok := s.Labels[field]
+	if !ok {
+		label = field
+	}
+	label = strings.ToUpper(label)
+	icon := s.Icons["header."+field]
+	switch {
+	case icon == "":
+		return label
+	case s.Alone[field]:
 		return icon
 	}
-	if label, ok := s.Labels[field]; ok {
-		return strings.ToUpper(label)
-	}
-	return strings.ToUpper(field)
+	return icon + " " + label
+}
+
+// fullLabel returns a column's header with its label, its icon beside it,
+// as if the column were not in Alone.
+func (s Style) fullLabel(field string) string {
+	s.Alone = nil
+	return s.label(field)
 }
 
 // Human writes a table: a header, aligned columns, every other row shaded,
@@ -244,6 +311,14 @@ func Human(w io.Writer, t Table, s Style) error {
 		for c, i := range columns {
 			shown[r][c] = s.text(t, row, i)
 			widths[c] = max(widths[c], Width(shown[r][c]))
+		}
+	}
+	// A header that is its icon alone has its label back where that does
+	// not widen its column, as over a value without an icon.
+	for c, i := range columns {
+		if full := s.fullLabel(t.Fields[i]); full != header[c] && Width(full) <= widths[c] {
+			header[c] = full
+			least[c] = Width(full)
 		}
 	}
 	fit(t, columns, widths, least, s)
@@ -443,11 +518,12 @@ func Details(w io.Writer, t Table, s Style) error {
 		styled := s.link(url, s.paint(titleField, cell(row, columns[0]), s.sgr("1", title)))
 		value := func(i int, text string) string {
 			field := t.Fields[i]
-			if (field == "version" || field == "outdated") && t.Get(row, "_outdated") != "" && s.Colors != nil {
-				text = esc + "[" + red + "m" + text + esc + "[39m"
-			} else {
-				text = s.paint(field, cell(row, i), text)
-			}
+			text = s.withIcon(t, row, i, text, func(text string) string {
+				if (field == "version" || field == "outdated") && t.Get(row, "_outdated") != "" && s.Colors != nil {
+					return esc + "[" + red + "m" + text + esc + "[39m"
+				}
+				return s.paint(field, cell(row, i), text)
+			})
 			switch field {
 			case "version":
 				text = s.link(t.Get(row, "source"), text)

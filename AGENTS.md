@@ -59,8 +59,9 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
 - **Settings are TOML**: `/etc/upkg/config.toml`, then
   `~/.config/upkg/config.toml`, merged key by key (a table's entries each),
   under the environment, under command-line options. One table, `config.Keys`,
-  gives each key's environment variable, type, and whether it is environment
-  only; `upkg config`, the type checks, and the docs follow it.
+  gives each key's environment variable, type, brief note, and whether it is
+  environment only, and `config.Sections` each table's title and explanation;
+  `upkg config`, the type checks, and the docs follow it.
 - **Environment only**: `system`, `host`, and `repology.repo` are the machine's,
   which a file shared by machines must not set; `lists` is for a run (tests,
   previews). A file that sets them gets a problem.
@@ -106,9 +107,12 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
   Foreground only, so zebra shading shows; a field the user styles keeps its
   style.
 - **Icons go beside words, never instead**: every cell reads without its icon,
-  and copying and grepping still work. A header may be an icon alone
-  (`header.FIELD`, none by default): it labels, and is neither copied nor
-  grepped; where icons are capped, it is its label.
+  and copying and grepping still work. Headers have icons beside their labels
+  (`header.FIELD`). A cell may be an icon alone only where its column is in
+  `style.icons.alone` (by default `action`, `installed`, and `repository`):
+  there the icon is the cell, so the repository's is the system's logo or the
+  AUR's, and core or extra is not told; the header is its icon alone too. Where
+  icons are capped, the words are back; text and json keep every word.
 
 ## ✍️ Conventions
 

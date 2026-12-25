@@ -3,137 +3,167 @@ exit 0
 --- stdout
 # upkg's settings as they are now: what is set, and where from, and the rest
 # at its defaults, commented out. See upkg-config(5).
-#
-# system, host, lists, and repology.repo are set in the environment only, never
-# in a file.
+
+# ==== General =================================================================
+# How upkg prints, and where it keeps its index. system, host, lists, and
+# repology.repo are this machine's, set in the environment only, never in a
+# file.
 # The environment sets: UPKG_SYSTEM=arch UPKG_HOST=hera
 # UPKG_LISTS=TMP/lists
 
-# The AUR helper on Arch: yay or paru; by default the first installed.
-# aur_helper = "yay"
+# aur_helper   = "yay"   # yay or paru; else the first installed
+cache        = "TMP/cache"  # environment
+# output       = "auto"  # human, text, json, or auto
+table        = "box"  # environment
+footer       = 9  # TMP/config/upkg/config.toml
+# links        = "auto"  # terminal hyperlinks: auto or off
+# search_order = "last"  # best matches first, or last by the prompt
 
-# The cache, which holds the package index.
-cache = "TMP/cache"  # environment
-
-# The output format: human, text, json, or auto (human on a terminal, else
-# text).
-# output = "auto"
-
-# The tables' style: box or plain.
-table = "box"  # environment
-
-# Repeat the header at the bottom of tables with more rows than this.
-footer = 9  # TMP/config/upkg/config.toml
-
-# Terminal hyperlinks: auto (none on the Linux console) or off.
-# links = "auto"
-
-# Where find puts the best matches: first or last, just above the prompt.
-# search_order = "last"
-
+# ==== Columns =================================================================
+# The columns of ls's and find's human tables, left to right; -c changes them
+# for a run.
 [columns]
-# ls's human columns.
-ls = ["name", "size"]  # TMP/config/upkg/config.toml
-
-# find's human columns.
+ls   = ["name", "size"]  # TMP/config/upkg/config.toml
 # find = ["name", "version", "installed", "repository", "size", "rank", "description"]
 
+# ==== Repology ================================================================
+# Repology knows each project's package names on every system. upkg asks it only
+# for names neither packages.map nor this system knows, a request a second, and
+# keeps the answers a week.
 [repology]
-# Whether upkg asks Repology for names neither packages.map nor this system
-# knows.
 enabled = false  # environment
 
+# ==== Style ===================================================================
+# How human output looks; text and json have no style. Colors are never more
+# than the terminal shows. A theme names them, picked by the terminal's
+# background for auto. The heatmap colors size, rank, and popularity by their
+# place among the table's values, from the theme's heat-low to heat-high: big
+# sizes hot, high rank and popularity cool.
 [style]
-# The colors: auto (the terminal's), truecolor, 256, 16, or off; never more than
-# the terminal shows.
-# color = "auto"
-
-# The theme: auto (style.dark or style.light, by the terminal's background), or
-# a theme's name.
-# theme = "auto"
-
-# The theme auto picks on a dark background.
-# dark = "dark"
-
-# The theme auto picks on a light background.
-# light = "light"
-
-# The columns colored by their values' place in the table, from heat-low to
-# heat-high: size, rank, aur_votes, aur_popularity, arch_installs,
-# debian_installs; or off. Big sizes are hot, high popularity and rank cool. A
-# field in style.fields keeps its color.
+# color   = "auto"   # auto, truecolor, 256, 16, or off
+# theme   = "auto"   # auto, or a theme's name
+# dark    = "dark"   # auto's on a dark background
+# light   = "light"  # and on a light one
+# colored by their place; off for none:
 # heatmap = ["size", "rank", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"]
 
+# ==== Icons ===================================================================
+# Icons go beside the words, never instead. show is whether: auto shows them
+# where the terminal can, with UTF-8 and not on the Linux console, else the
+# words alone. set is which: emoji, the default, unicode, nerd, or auto: nerd on
+# terminals with Nerd Font symbols, else unicode. Single icons change the set's,
+# by field.value or field; "" drops one; header.FIELD is a column's header's,
+# beside its label. alone lists columns whose cells, and header, show the icon
+# without the word: ✅ for installed, 🗼 for Arch's repositories; off for
+# none.
 [style.icons]
-# Whether icons go beside the words: auto (where the terminal shows them: UTF-8,
-# not the Linux console; else the words alone) or off.
-# show = "auto"
+# show  = "auto"   # auto (where the terminal can) or off
+# set   = "emoji"  # emoji, unicode, nerd, or auto
+# columns whose icons stand for their words; off for none:
+# alone = ["action", "installed", "repository"]
 
-# Which icons: auto (nerd on terminals with Nerd Font symbols, else unicode),
-# nerd, emoji, or unicode.
-# set = "auto"
+# action.install         = "📥"  # emoji 📥  nerd   unicode +
+# action.install-dep     = "📎"  # emoji 📎  nerd   unicode +
+# action.mark            = "📌"  # emoji 📌  nerd   unicode ✓
+# action.mark-dep        = "🔗"  # emoji 🔗  nerd   unicode ·
+# action.drift           = "🔀"  # emoji 🔀  nerd   unicode ~
+# action.remove          = "❌"  # emoji ❌  nerd   unicode ✗
+# action.keep            = "🔒"  # emoji 🔒  nerd   unicode =
+# action.absent          = "🚫"  # emoji 🚫  nerd   unicode ∅
+# action.ambiguous       = "❓"  # emoji ❓  nerd   unicode ?
+# action.unknown         = "❗"  # emoji ❗  nerd   unicode !
+# installed.yes          = "✅"  # emoji ✅  nerd   unicode ✓
+# installed.no           = "🔳"  # emoji 🔳  nerd   unicode ·
+# explicit.yes           = "📌"  # emoji 📌  nerd   unicode ✓
+# outdated.update        = "🆙"  # emoji 🆙  nerd 󰚰  unicode ↑
+# outdated.flagged       = "📅"  # emoji 📅  nerd   unicode ⚑
+# totals                 = "📊"  # emoji 📊  nerd   unicode Σ
+# repository.aur         = "🚧"  # emoji 🚧  nerd 󱌢
+# repository.local       = "🏠"  # emoji 🏠  nerd 
+# system.arch            = "🗼"  # emoji 🗼  nerd 
+# system.void            = "🌀"  # emoji 🌀  nerd 
+# system.debian          = "🍥"  # emoji 🍥  nerd 
+# system.fedora          = "🎩"  # emoji 🎩  nerd 
+# system.openbsd         = "🐡"  # emoji 🐡  nerd 
+# header.name            = "🔖"  # emoji 🔖  nerd 
+# header.package         = "📦"  # emoji 📦  nerd 
+# header.version         = "🔢"  # emoji 🔢  nerd 
+# header.repository      = "📚"  # emoji 📚  nerd 
+# header.installed       = "💾"  # emoji 💾  nerd 
+# header.explicit        = "📌"  # emoji 📌  nerd 
+# header.description     = "📝"  # emoji 📝  nerd 
+# header.size            = "📏"  # emoji 📏  nerd 
+# header.license         = "📜"  # emoji 📜  nerd 
+# header.url             = "🔗"  # emoji 🔗  nerd 
+# header.depends         = "🧩"  # emoji 🧩  nerd 
+# header.source          = "💻"  # emoji 💻  nerd 
+# header.path            = "📁"  # emoji 📁  nerd 
+# header.action          = "🎬"  # emoji 🎬  nerd 
+# header.arch_installs   = "🗼"  # emoji 🗼  nerd 
+# header.debian_installs = "🍥"  # emoji 🍥  nerd 
+# header.aur_votes       = "👍"  # emoji 👍  nerd 
+# header.aur_popularity  = "🔥"  # emoji 🔥  nerd 
+# header.rank            = "🏆"  # emoji 🏆  nerd 
+# header.outdated        = "⏰"  # emoji ⏰  nerd 
 
-# Single icons over the set's, by field.value, or field; "" for none.
-# header.FIELD is a column's header, alone, in place of its label.
-# action.install = "+"
-# action.install-dep = "+"
-# action.mark = "✓"
-# action.mark-dep = "·"
-# action.drift = "~"
-# action.remove = "✗"
-# action.keep = "="
-# action.absent = "∅"
-# action.ambiguous = "?"
-# action.unknown = "!"
-# installed.yes = "✓"
-# installed.no = "·"
-# explicit.yes = "✓"
-# outdated = "↑"
-# Totals = "Σ"
-
+# ==== Labels ==================================================================
+# The headers' labels, by field, over the built-in ones.
 [style.labels]
-# The human headers' labels, by field.
 repository = "REPOSITORY"  # TMP/config/upkg/config.toml
-# installed = "INS"
+# installed  = "INS"
 
+# ==== Field styles ============================================================
+# Styles, by field, or field.value, over the theme's: a table of fg and bg, and
+# bold, dim, italic, and underline; or its words, "bold warn". Colors are names,
+# such as red, color208 of the 256, #c678dd, or the theme's roles and palette.
+# header is the headers' style, zebra the shaded rows', and icon.KEY an icon's,
+# as style.icons names them; "" for none.
 [style.fields]
-# The human output's styles, by field, or field.value, over the theme's: a table
-# of fg and bg, colors such as red, color208, #c678dd, or the theme's roles and
-# palette, and bold, dim, italic, and underline; or its words, "bold warn".
-# header is the headers', zebra the shaded rows'.
-# zebra = { fg = "zebra" }
-name = "1;36"  # TMP/config/upkg/config.toml
-# package = { fg = "accent", bold = true }
-# version = { fg = "value" }
-# repository = { fg = "info" }
-# size = { fg = "value" }
-# path = { fg = "value" }
-# license = { fg = "note" }
-# url = { fg = "link" }
-# source = { underline = true }
-# depends = { fg = "muted" }
-# aur_votes = { fg = "note" }
-# aur_popularity = { fg = "good" }
-# arch_installs = { fg = "good" }
-# debian_installs = { fg = "good" }
-# rank = { fg = "good", bold = true }
-# action.install = { fg = "good", bold = true }
-# action.install-dep = { fg = "good" }
-# action.mark = { fg = "value", bold = true }
-# action.mark-dep = { fg = "value" }
-action.drift = "33"  # TMP/config/upkg/config.toml
-# action.remove = { fg = "bad", bold = true }
-# action.keep = { fg = "muted" }
-# action.absent = { fg = "muted" }
-# action.ambiguous = { fg = "accent", bold = true }
-# action.unknown = { fg = "bad", bold = true }
-# installed = { fg = "good" }
-# Totals = { fg = "accent", bold = true }
-# grows = { fg = "bad" }
-# shrinks = { fg = "good" }
-# setting = { bold = true }
-# from.environment = { fg = "warn", bold = true }
-# from.default = { fg = "muted" }
-# header = { fg = "header" }
+# zebra                 = { fg = "zebra" }
+name                  = "1;36"  # TMP/config/upkg/config.toml
+# package               = { fg = "accent", bold = true }
+# version               = { fg = "value" }
+# repository            = { fg = "info" }
+# size                  = { fg = "value" }
+# path                  = { fg = "value" }
+# license               = { fg = "note" }
+# url                   = { fg = "link" }
+# source                = { underline = true }
+# depends               = { fg = "muted" }
+# aur_votes             = { fg = "note" }
+# aur_popularity        = { fg = "good" }
+# arch_installs         = { fg = "good" }
+# debian_installs       = { fg = "good" }
+# rank                  = { fg = "good", bold = true }
+# action.install        = { fg = "good", bold = true }
+# action.install-dep    = { fg = "good" }
+# action.mark           = { fg = "value", bold = true }
+# action.mark-dep       = { fg = "value" }
+action.drift          = "33"  # TMP/config/upkg/config.toml
+# action.remove         = { fg = "bad", bold = true }
+# action.keep           = { fg = "muted" }
+# action.absent         = { fg = "muted" }
+# action.ambiguous      = { fg = "accent", bold = true }
+# action.unknown        = { fg = "bad", bold = true }
+# installed             = { fg = "good" }
+# totals                = { fg = "accent", bold = true }
+# grows                 = { fg = "bad" }
+# shrinks               = { fg = "good" }
+# setting               = { bold = true }
+# from.environment      = { fg = "warn", bold = true }
+# from.default          = { fg = "muted" }
+# icon.installed.yes    = { fg = "good" }
+# icon.installed.no     = { fg = "muted" }
+# icon.explicit.yes     = { fg = "info" }
+# icon.outdated.update  = { fg = "info" }
+# icon.outdated.flagged = { fg = "warn" }
+# icon.repository.aur   = { fg = "warn" }
+# icon.repository.local = { fg = "note" }
+# icon.system.arch      = { fg = "#1793d1" }
+# icon.system.void      = { fg = "#478061" }
+# icon.system.debian    = { fg = "#d70a53" }
+# icon.system.fedora    = { fg = "#51a2da" }
+# icon.system.openbsd   = { fg = "#f2ca30" }
+# header                = { fg = "header" }
 --- stderr
 upkg: error: TMP/config/upkg/config.toml:4: unknown setting: bogus

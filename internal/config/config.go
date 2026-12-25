@@ -30,8 +30,8 @@ const (
 )
 
 // Key is a setting: its name in config.toml, dotted under its table, its
-// environment variable, "" for none, its kind, and what it sets, which
-// config defaults and current write above it. EnvOnly settings are the
+// environment variable, "" for none, its kind, and what it sets, briefly,
+// which config defaults and current write beside it. EnvOnly settings are the
 // machine's, which a config file shared across machines must not set, or
 // for a run, such as lists for tests and previews.
 type Key struct {
@@ -44,53 +44,88 @@ type Key struct {
 // Keys are the settings, in the order config prints them.
 var Keys = []Key{
 	{Name: "system", Env: "UPKG_SYSTEM", Kind: String, EnvOnly: true,
-		Doc: "Act for another system: arch, void, debian, fedora, or openbsd."},
+		Doc: "act for another system: arch, void, debian, fedora, or openbsd"},
 	{Name: "host", Env: "UPKG_HOST", Kind: String, EnvOnly: true,
-		Doc: "This host's name in hosts/."},
+		Doc: "this host's name in hosts/"},
 	{Name: "lists", Env: "UPKG_LISTS", Kind: String, EnvOnly: true,
-		Doc: "The directory of hosts/, lists/, and packages.map."},
+		Doc: "the directory of hosts/, lists/, and packages.map"},
 	{Name: "aur_helper", Env: "UPKG_AUR_HELPER", Kind: String,
-		Doc: "The AUR helper on Arch: yay or paru; by default the first installed."},
+		Doc: "yay or paru; else the first installed"},
 	{Name: "cache", Env: "UPKG_CACHE", Kind: String,
-		Doc: "The cache, which holds the package index."},
+		Doc: "holds the package index"},
 	{Name: "output", Env: "UPKG_OUTPUT", Kind: String,
-		Doc: "The output format: human, text, json, or auto (human on a terminal, else text)."},
+		Doc: "human, text, json, or auto"},
 	{Name: "table", Env: "UPKG_TABLE", Kind: String,
-		Doc: "The tables' style: box or plain."},
+		Doc: "box or plain"},
 	{Name: "footer", Env: "UPKG_FOOTER", Kind: Int,
-		Doc: "Repeat the header at the bottom of tables with more rows than this."},
+		Doc: "the header again under tables of more rows"},
 	{Name: "links", Env: "UPKG_LINKS", Kind: String,
-		Doc: "Terminal hyperlinks: auto (none on the Linux console) or off."},
+		Doc: "terminal hyperlinks: auto or off"},
 	{Name: "search_order", Env: "UPKG_SEARCH_ORDER", Kind: String,
-		Doc: "Where find puts the best matches: first or last, just above the prompt."},
+		Doc: "best matches first, or last by the prompt"},
 	{Name: "columns.ls", Env: "UPKG_LS_COLUMNS", Kind: List,
-		Doc: "ls's human columns."},
+		Doc: ""},
 	{Name: "columns.find", Env: "UPKG_FIND_COLUMNS", Kind: List,
-		Doc: "find's human columns."},
+		Doc: ""},
 	{Name: "repology.enabled", Env: "UPKG_REPOLOGY", Kind: Bool,
-		Doc: "Whether upkg asks Repology for names neither packages.map nor this system knows."},
+		Doc: "ask Repology names no one here knows"},
 	{Name: "repology.repo", Env: "UPKG_REPOLOGY_REPO", Kind: String, EnvOnly: true,
-		Doc: "Repology's repository for this system, such as debian_13."},
+		Doc: "Repology's repository for this system, such as debian_13"},
 	{Name: "style.color", Env: "UPKG_COLOR", Kind: String,
-		Doc: "The colors: auto (the terminal's), truecolor, 256, 16, or off; never more than the terminal shows."},
+		Doc: "auto, truecolor, 256, 16, or off"},
 	{Name: "style.theme", Env: "UPKG_THEME", Kind: String,
-		Doc: "The theme: auto (style.dark or style.light, by the terminal's background), or a theme's name."},
+		Doc: "auto, or a theme's name"},
 	{Name: "style.dark", Kind: String,
-		Doc: "The theme auto picks on a dark background."},
+		Doc: "auto's on a dark background"},
 	{Name: "style.light", Kind: String,
-		Doc: "The theme auto picks on a light background."},
+		Doc: "and on a light one"},
 	{Name: "style.heatmap", Env: "UPKG_HEATMAP", Kind: List,
-		Doc: "The columns colored by their values' place in the table, from heat-low to heat-high: size, rank, aur_votes, aur_popularity, arch_installs, debian_installs; or off. Big sizes are hot, high popularity and rank cool. A field in style.fields keeps its color."},
+		Doc: "colored by their place; off for none"},
 	{Name: "style.icons.show", Env: "UPKG_ICONS", Kind: String,
-		Doc: "Whether icons go beside the words: auto (where the terminal shows them: UTF-8, not the Linux console; else the words alone) or off."},
+		Doc: "auto (where the terminal can) or off"},
 	{Name: "style.icons.set", Env: "UPKG_ICON_SET", Kind: String,
-		Doc: "Which icons: auto (nerd on terminals with Nerd Font symbols, else unicode), nerd, emoji, or unicode."},
+		Doc: "emoji, unicode, nerd, or auto"},
+	{Name: "style.icons.alone", Kind: List,
+		Doc: "columns whose icons stand for their words; off for none"},
 	{Name: "style.icons", Kind: Table,
-		Doc: "Single icons over the set's, by field.value, or field; \"\" for none. header.FIELD is a column's header, alone, in place of its label."},
+		Doc: "by field.value or field; \"\" for none"},
 	{Name: "style.labels", Kind: Table,
-		Doc: "The human headers' labels, by field."},
+		Doc: "by field"},
 	{Name: "style.fields", Kind: Styles,
-		Doc: "The human output's styles, by field, or field.value, over the theme's: a table of fg and bg, colors such as red, color208, #c678dd, or the theme's roles and palette, and bold, dim, italic, and underline; or its words, \"bold warn\". header is the headers', zebra the shaded rows'."},
+		Doc: "by field, or field.value"},
+}
+
+// Section is a part of config.toml: a table, or "" for the top, with its
+// title and what it holds, which config defaults and current write above
+// its settings.
+type Section struct{ Title, Doc string }
+
+// Sections are config.toml's parts, by table.
+var Sections = map[string]Section{
+	"": {"General", "How upkg prints, and where it keeps its index. system, host, lists, and " +
+		"repology.repo are this machine's, set in the environment only, never in a file."},
+	"columns": {"Columns", "The columns of ls's and find's human tables, left to right; -c changes " +
+		"them for a run."},
+	"repology": {"Repology", "Repology knows each project's package names on every system. upkg asks " +
+		"it only for names neither packages.map nor this system knows, a request a second, and " +
+		"keeps the answers a week."},
+	"style": {"Style", "How human output looks; text and json have no style. Colors are never more " +
+		"than the terminal shows. A theme names them, picked by the terminal's background for auto. " +
+		"The heatmap colors size, rank, and popularity by their place among the table's values, " +
+		"from the theme's heat-low to heat-high: big sizes hot, high rank and popularity cool."},
+	"style.icons": {"Icons", "Icons go beside the words, never instead. show is whether: auto shows " +
+		"them where the terminal can, with UTF-8 and not on the Linux console, else the words " +
+		"alone. set is which: emoji, the default, unicode, nerd, or auto: nerd on terminals with " +
+		"Nerd Font symbols, else unicode. " +
+		"Single icons change the set's, by field.value or field; \"\" drops one; header.FIELD is a " +
+		"column's header's, beside its label. alone lists columns whose cells, and header, show the " +
+		"icon without the word: ✅ for installed, 🗼 for Arch's repositories; off for none."},
+	"style.labels": {"Labels", "The headers' labels, by field, over the built-in ones."},
+	"style.fields": {"Field styles", "Styles, by field, or field.value, over the theme's: a table of " +
+		"fg and bg, and bold, dim, italic, and underline; or its words, \"bold warn\". Colors are " +
+		"names, such as red, color208 of the 256, #c678dd, or the theme's roles and palette. header " +
+		"is the headers' style, zebra the shaded rows', and icon.KEY an icon's, as style.icons " +
+		"names them; \"\" for none."},
 }
 
 // IsTable reports a table of entries, whose keys are free: Table or Styles.

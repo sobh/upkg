@@ -348,21 +348,97 @@ func TestHeat(t *testing.T) {
 	}
 }
 
-// header.FIELD is the header alone, in place of the label; without icons,
-// the label.
+// header.FIELD goes beside the header's label, alone where the column's
+// cells are; without icons, the label.
 func TestHeaderIcons(t *testing.T) {
 	table := Table{Fields: []string{"name", "installed"}, Rows: [][]string{{"bat", "yes"}}}
-	for icons, want := range map[*map[string]string]string{
-		{"header.installed": "✓"}: "│ ✓   │", {"header.installed": ""}: "│ INS │", nil: "│ INS │",
+	for _, c := range []struct {
+		icons map[string]string
+		alone bool
+		want  string
+	}{
+		{map[string]string{"header.installed": "✓"}, false, "│ ✓ INS │"},
+		{map[string]string{"header.installed": "✓"}, true, "│ ✓   │"},
+		{map[string]string{"header.installed": ""}, false, "│ INS │"},
+		{nil, true, "│ INS │"},
 	} {
 		var b strings.Builder
-		s := Style{Box: true, Unicode: true, Labels: map[string]string{"installed": "ins"}}
-		if icons != nil {
-			s.Icons = *icons
+		s := Style{Box: true, Unicode: true, Labels: map[string]string{"installed": "ins"}, Icons: c.icons}
+		if c.alone {
+			s.Alone = map[string]bool{"installed": true}
 		}
 		Human(&b, table, s)
-		if !strings.Contains(b.String(), want) {
-			t.Errorf("%v: no %q in:\n%s", icons, want, b.String())
+		if !strings.Contains(b.String(), c.want) {
+			t.Errorf("%v, alone %v: no %q in:\n%s", c.icons, c.alone, c.want, b.String())
 		}
+	}
+}
+
+// An out-of-date version, and the outdated column, take outdated.update's
+// icon when a newer version can be installed, flagged or not; else
+// outdated.flagged's.
+func TestOutdatedIcons(t *testing.T) {
+	table := Table{Fields: []string{"name", "version", "outdated", "_outdated"}, Rows: [][]string{
+		{"a", "1.0", "update", "update"}, {"b", "2.0", "flagged", "flagged"},
+		{"c", "3.0", "flagged,update", "flagged,update"},
+	}}
+	var b strings.Builder
+	Human(&b, table, Style{Box: true, Unicode: true, Icons: map[string]string{"outdated.update": "U", "outdated.flagged": "D"}})
+	out := b.String()
+	for _, want := range []string{"U 1.0", "U update", "D 2.0", "D flagged", "U 3.0", "U flagged,update"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+}
+
+// An icon with a style of its own, icon.KEY, takes it; its text keeps the
+// field's, and an icon without one, the cell's: installed no's, dim.
+func TestIconColors(t *testing.T) {
+	table := Table{Fields: []string{"name", "installed"}, Rows: [][]string{{"a", "yes"}, {"b", "no"}}}
+	var b strings.Builder
+	Human(&b, table, Style{Colors: map[string]string{"installed": "32", "icon.installed.yes": "34"},
+		Icons: map[string]string{"installed.yes": "✓", "installed.no": "·"}})
+	out := b.String()
+	for _, want := range []string{"\x1b[34m✓" + resetFore + " \x1b[32myes", "\x1b[2m· no"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%q", want, out)
+		}
+	}
+}
+
+// A column in Alone shows its icon without the word, in the icon's color,
+// a field's icon too: the system's logo for every official repository.
+func TestIconsAlone(t *testing.T) {
+	table := Table{Fields: []string{"name", "installed", "repository"}, Rows: [][]string{
+		{"a", "yes", "aur"}, {"b", "no", "extra"},
+	}}
+	var b strings.Builder
+	Human(&b, table, Style{Box: true, Unicode: true, Alone: map[string]bool{"installed": true, "repository": true},
+		Icons: map[string]string{"installed.yes": "✓", "installed.no": "·", "repository.aur": "A", "repository": "L"}})
+	out := b.String()
+	for _, want := range []string{"│ ✓         │ A          │", "│ ·         │ L          │"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	b.Reset()
+	Human(&b, table, Style{Colors: map[string]string{"icon.installed.yes": "34"}, Alone: map[string]bool{"installed": true},
+		Icons: map[string]string{"installed.yes": "✓"}})
+	if !strings.Contains(b.String(), "\x1b[34m✓"+resetFore) {
+		t.Errorf("no colored icon in:\n%q", b.String())
+	}
+}
+
+// An Alone column's header keeps its label where that does not widen the
+// column, as where a value has no icon.
+func TestAloneHeaderLabel(t *testing.T) {
+	table := Table{Fields: []string{"name", "installed", "repository"}, Rows: [][]string{{"a", "yes", "testing"}}}
+	var b strings.Builder
+	Human(&b, table, Style{Box: true, Unicode: true, Labels: map[string]string{"installed": "ins", "repository": "repo"},
+		Alone: map[string]bool{"installed": true, "repository": true},
+		Icons: map[string]string{"installed.yes": "✓", "header.installed": "I", "header.repository": "R"}})
+	if out := b.String(); !strings.Contains(out, "│ I │ R REPO  │") {
+		t.Errorf("headers:\n%s", out)
 	}
 }

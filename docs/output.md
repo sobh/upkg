@@ -53,7 +53,7 @@ json keep every field without `-c`.
 | `debian_installs`             | Share of Debian systems with it installed, from [popcon](https://popcon.debian.org/)              |
 | `aur_votes`, `aur_popularity` | The AUR's votes and popularity score                                                              |
 | `rank`                        | 0 to 100, combining them                                                                          |
-| `outdated`                    | Why the version is out of date: `update`, `flagged`, `upstream`                                   |
+| `outdated`                    | Why the version is out of date: `update` (a newer one to install), `flagged` (by the AUR)         |
 
 The [index](index.md) adds them to every package, so they are there on Void,
 Fedora, and OpenBSD too. The rank grows 20 for each tenfold share of systems
@@ -132,7 +132,7 @@ in roles, so a theme changes them all:
 name=bold accent  package=bold accent  version=value  repository=info
 size=value  path=value  license=note  url=link  source=underline
 depends=muted  aur_votes=note  aur_popularity=good  arch_installs=good
-debian_installs=good  rank=bold good  installed=good  Totals=bold accent
+debian_installs=good  rank=bold good  installed=good  totals=bold accent
 grows=bad  shrinks=good
 action.install=bold good  action.install-dep=good  action.mark=bold value
 action.mark-dep=value  action.drift=bold warn  action.remove=bold bad
@@ -199,28 +199,30 @@ zebra  = { bg = "polar" }
 
 ### 🔣 Icons
 
-Icons go beside the words, never instead of them, so that every cell reads, and
-copies and greps, without its icon; only a header can be an icon alone:
+Icons go beside the words, so that every cell reads, and copies and greps,
+without its icon; a header, or a column you list in `style.icons.alone`, can be
+an icon alone:
 
-| Set       | apply's actions          | Installed | Others                                        |
-| --------- | ------------------------ | --------- | --------------------------------------------- |
-| `unicode` | `+ install`, `~ drift`   | `✓ yes`   | `↑` before an out-of-date version, `Σ Totals` |
-| `emoji`   | `📥 install`, `🔶 drift` | `✅ yes`  | `🔺`, `📊`, `📦 aur`                          |
-| `nerd`    | Nerd Font glyphs         | ``        | the system's logo before its repositories     |
+| Set       | apply's actions          | Installed | Others                                                                 |
+| --------- | ------------------------ | --------- | ---------------------------------------------------------------------- |
+| `unicode` | `+ install`, `~ drift`   | `✓ yes`   | `↑` before an updatable version, `Σ Totals`                            |
+| `emoji`   | `📥 install`, `🔀 drift` | `✅ yes`  | `🆙`, `📅` when flagged, `📊`, `🚧 aur`, `🏠 local`, a mark per system |
+| `nerd`    | Nerd Font glyphs         | ``        | the system's logo before its repositories                              |
 
 Two settings, apart:
 
 - `style.icons.show` (`UPKG_ICONS`) is whether icons show: `auto`, the default,
   shows them where the terminal can, and the words alone where it cannot:
   without UTF-8, or on the Linux console; `off`, never.
-- `style.icons.set` (`UPKG_ICON_SET`) is which: `auto`, the default, is `nerd`
-  on Ghostty and WezTerm, which bundle Nerd Font symbols, and `unicode`
-  elsewhere: fonts cannot be told from outside, so set `nerd` or `emoji` where
-  yours has them. The set never turns icons on where the terminal cannot show
-  them.
+- `style.icons.set` (`UPKG_ICON_SET`) is which: `emoji`, the default, `unicode`,
+  `nerd`, or `auto`: `nerd` on Ghostty and WezTerm, which bundle Nerd Font
+  symbols, and `unicode` elsewhere. Fonts cannot be told from outside, so set
+  `unicode` where yours has no emoji, or `nerd` where it has Nerd Font symbols.
+  The set never turns icons on where the terminal cannot show them.
 
 Emoji are only those that show as emoji by themselves, which terminals agree are
-two columns wide.
+two columns wide. The systems' are 🗼 Arch, 🌀 Void, 🍥 Debian, 🎩 Fedora, and
+🐡 OpenBSD, before the repositories on that system.
 
 `[style.icons]` changes single icons, by `field.value` or by field, and `""`
 drops one; a theme's `[icons]` does too, under the settings':
@@ -233,19 +235,53 @@ installed.no   = ""
 ```
 
 The icons' keys are apply's `action.*`, `installed.yes` and `.no`,
-`explicit.yes`, `outdated`, `Totals`, `repository.aur`, and `system.arch`,
-`.void`, `.debian`, `.fedora`, and `.openbsd`, the repository's icon on that
-system. `upkg config defaults` lists them with `unicode`'s.
+`explicit.yes`, `outdated.update` (a newer version to install) and
+`outdated.flagged`, `totals`, `repository.aur`, `repository.local` (installed by
+hand), and `system.arch`, `.void`, `.debian`, `.fedora`, and `.openbsd`, the
+repository's icon on that system. `upkg config defaults` lists them with each
+set's.
 
-`header.FIELD` makes a column's header its icon alone, in place of its label; no
-set has any, so headers stay words until you pick columns. Where icons are off,
-the header is its label again, as `[style.labels]` icons would not be:
+`header.FIELD` is a column's header's icon, beside its label, `📏 SIZE`; or
+alone, where the column is in `style.icons.alone`, as its cells' icons are,
+unless its label fits without widening the column. The `emoji` and `nerd` sets
+have one for every package column: 🔖 name, 🔢 version, 📚 repository, 💾
+installed, 📏 size, 🏆 rank, 📝 description, and the rest in
+`upkg config defaults`. Where icons are off, the header is its label alone:
 
 ```toml
 [style.icons]
-header.installed = "✓"           # ✓ over the column, INS on the console
-header.rank      = "★"
+header.rank = "★"                # ★ RANK, RANK on the console
+header.size = ""                 # SIZE alone
 ```
+
+`style.icons.alone` lists columns whose cells show their icon without the word,
+by default `action`, `installed`, and `repository`, and `["off"]` none. There
+the repository is only where a package comes from: `🗼` for Arch's repositories,
+whether core or extra, `🚧` for the AUR, `🏠` installed by hand. Where icons are
+off, the words are back; text and json always have them.
+
+```toml
+[style.icons]
+alone = ["installed"]          # ✅ alone; 📥 install, 🚧 aur
+```
+
+`nerd`'s and `unicode`'s icons are text, so they take colors; emoji keep their
+own. An icon takes its cell's color, unless `[style.fields]` gives it one as
+`icon.KEY`. By default `installed.yes` is `good`, `installed.no` `muted`,
+`explicit.yes` and `outdated.update` `info`, `outdated.flagged` and
+`repository.aur` `warn`, `repository.local` `note`, and the systems' logos their
+brand colors: Arch `#1793d1`, Void `#478061`, Debian `#d70a53`, Fedora
+`#51a2da`, and OpenBSD `#f2ca30`. apply's actions keep their rows' colors.
+
+```toml
+[style.fields]
+icon.repository.aur = "bad"      # the AUR's icon red
+icon.system.arch    = ""         # Arch's logo in its cell's color
+```
+
+> [!NOTE]
+> TOML cannot hold both a key and keys under it, so `installed` and
+> `installed.yes` cannot both be set in one table.
 
 ### 🌡️ Heatmaps
 
