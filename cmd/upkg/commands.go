@@ -266,6 +266,12 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 		for _, warning := range u.Warnings {
 			u.Error("%s", warning)
 		}
+		// The repository's icon, unless set: this system's logo.
+		if icons := u.Style.Icons; icons != nil {
+			if _, set := icons["repository"]; !set && icons["system."+a.system] != "" {
+				icons["repository"] = icons["system."+a.system]
+			}
+		}
 		a.runner = system.New(a.opts.dryRun)
 		// Text and json are the rows alone: the commands, and what they
 		// print, go to stderr.

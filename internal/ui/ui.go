@@ -49,7 +49,7 @@ const defaultColors = "zebra=zebra:name=bold accent:package=bold accent:version=
 // Defaults are the values of the settings Setup reads, when not set.
 var Defaults = map[string]string{
 	"output": Auto, "search_order": "last", "table": "box", "footer": "4", "links": "auto",
-	"style.color": Auto, "style.theme": Auto, "style.dark": "dark", "style.light": "light",
+	"style.color": Auto, "style.theme": Auto, "style.icons.set": Auto, "style.dark": "dark", "style.light": "light",
 }
 
 // defaultLabels are the human headers' labels; [style.labels] adds to them.
@@ -69,6 +69,8 @@ type UI struct {
 	// Theme the theme human output uses, and where it is.
 	Background, BackgroundWhy string
 	Theme                     *theme.Theme
+	// IconSet is the icon set human output uses, and why.
+	IconSet, IconSetWhy string
 	// Warnings are settings upkg cannot use and leaves out, such as a style
 	// it cannot read.
 	Warnings []string
@@ -154,6 +156,9 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 			u.Style.Links = s.Get("links") != "off"
 		}
 	}
+	if set := s.Or("style.icons.set", Defaults["style.icons.set"]); set != Auto && set != "off" && IconSets[set] == nil {
+		return nil, &Problem{fmt.Sprintf("Unknown style.icons.set: %s (auto, nerd, emoji, unicode, or off)", set), 1}
+	}
 	// The colors: style.color, else the terminal's, capped by what the
 	// terminal can show.
 	depth := u.Terminal.Depth
@@ -163,6 +168,12 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 			return nil, &Problem{fmt.Sprintf("Unknown style.color: %s (auto, truecolor, 256, 16, or off)", name), 1}
 		}
 		depth = min(set, u.Terminal.Max)
+	}
+	// Icons don't need colors: the set's and the settings' now, the theme's
+	// with it below.
+	if human {
+		u.IconSet, u.IconSetWhy = iconSet(s, u.Terminal)
+		u.Style.Icons = icons(u.IconSet, s, nil)
 	}
 	if depth == color.None {
 		return u, nil
@@ -196,6 +207,7 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 		key, _ := color.ParseNames("key", names)
 		u.Style.Key = key.SGR(depth)
 		u.Style.Colors = colors
+		u.Style.Icons = icons(u.IconSet, s, u.Theme)
 		u.dim, u.command, u.reset = "\x1b[2m", "\x1b[33m", "\x1b[0m"
 	}
 	if tty.IsTerminal(os.Stderr) {
@@ -370,6 +382,92 @@ func pairs(spec string) map[string]string {
 	for _, pair := range strings.Split(spec, ":") {
 		if key, value, found := strings.Cut(pair, "="); found && key != "" {
 			m[key] = value
+		}
+	}
+	return m
+}
+
+// IconKeys are the icons a set has, in the order config defaults writes
+// them: by field.value, or by field; outdated is an out-of-date version's,
+// and system.NAME the repository's on that system.
+var IconKeys = []string{
+	"action.install", "action.install-dep", "action.mark", "action.mark-dep", "action.drift",
+	"action.remove", "action.keep", "action.absent", "action.ambiguous", "action.unknown",
+	"installed.yes", "installed.no", "explicit.yes", "outdated", "Totals",
+	"repository.aur", "system.arch", "system.void", "system.debian", "system.fedora", "system.openbsd",
+}
+
+// IconSets are the icon sets by name. unicode's are in every UTF-8 font;
+// emoji's show as emoji without a variation selector, which terminals
+// width differently; nerd's are Nerd Font glyphs, the systems' logos
+// among them.
+var IconSets = map[string]map[string]string{
+	"unicode": {
+		"action.install": "+", "action.install-dep": "+", "action.mark": "✓", "action.mark-dep": "·",
+		"action.drift": "~", "action.remove": "✗", "action.keep": "=", "action.absent": "∅",
+		"action.ambiguous": "?", "action.unknown": "!",
+		"installed.yes": "✓", "installed.no": "·", "explicit.yes": "✓", "outdated": "↑", "Totals": "Σ",
+	},
+	"emoji": {
+		"action.install": "📥", "action.install-dep": "📎", "action.mark": "📌", "action.mark-dep": "🔗",
+		"action.drift": "🔶", "action.remove": "❌", "action.keep": "🔒", "action.absent": "🚫",
+		"action.ambiguous": "❓", "action.unknown": "❗",
+		"installed.yes": "✅", "installed.no": "⬜", "explicit.yes": "📌", "outdated": "🔺", "Totals": "📊",
+		"repository.aur": "📦",
+	},
+	"nerd": {
+		"action.install": "\uf067", "action.install-dep": "\uf0c1", "action.mark": "\uf00c", "action.mark-dep": "\uf0c1",
+		"action.drift": "\uf071", "action.remove": "\uf1f8", "action.keep": "\uf023", "action.absent": "\uf05e",
+		"action.ambiguous": "\uf128", "action.unknown": "\uf12a",
+		"installed.yes": "\uf00c", "installed.no": "\uf10c", "explicit.yes": "\uf08d", "outdated": "\uf062",
+		"Totals": "\uf080", "repository.aur": "\uf187",
+		"system.arch": "\uf303", "system.void": "\uf32e", "system.debian": "\uf306", "system.fedora": "\uf30a",
+		"system.openbsd": "\uf1b2",
+	},
+}
+
+// IconSet picks the icon set, as Setup does, for config terminal.
+func IconSet(s config.Settings, f term.Facts) (set, why string) { return iconSet(s, f) }
+
+// iconSet picks the icon set: style.icons.set, else, for auto, nerd on
+// terminals that bundle Nerd Font symbols, unicode on other UTF-8 ones;
+// capped by the terminal: none without UTF-8, nor on the Linux console,
+// whose fonts have few symbols. It returns the set and why.
+func iconSet(s config.Settings, f term.Facts) (set, why string) {
+	set = s.Or("style.icons.set", Defaults["style.icons.set"])
+	switch {
+	case set == "off":
+		return "off", "style.icons.set is off"
+	case !f.UTF8:
+		return "off", "the locale is not UTF-8"
+	case f.Term == "linux":
+		return "off", "the Linux console's fonts have few symbols"
+	case set != Auto:
+		return set, "style.icons.set is " + set
+	case f.Program == "ghostty" || f.Program == "WezTerm":
+		return "nerd", f.Program + " has Nerd Font symbols"
+	}
+	return "unicode", "a UTF-8 terminal"
+}
+
+// icons returns the icons of a set, with the theme's and the settings'
+// over them; nil for none.
+func icons(set string, s config.Settings, t *theme.Theme) map[string]string {
+	if set == "off" {
+		return nil
+	}
+	m := map[string]string{}
+	for key, icon := range IconSets[set] {
+		m[key] = icon
+	}
+	if t != nil {
+		for key, icon := range t.Icons {
+			m[key] = icon
+		}
+	}
+	for key, icon := range s.Table("style.icons") {
+		if key != "set" {
+			m[key] = icon
 		}
 	}
 	return m

@@ -37,6 +37,7 @@ type Theme struct {
 	Text       string // its file's text
 	Background string // dark or light
 	Names      color.Names
+	Icons      map[string]string // over the icon set's, by field.value or field
 }
 
 // file is a theme file's keys.
@@ -45,6 +46,7 @@ type file struct {
 	Extends    string
 	Palette    map[string]string
 	Roles      map[string]any
+	Icons      map[string]string
 }
 
 var themeName = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
@@ -110,6 +112,7 @@ func load(name string, dirs []string, depth int) (*Theme, []error) {
 		}
 	}
 	t.Names = color.Names{Colors: map[string]color.Color{}, Styles: map[string]color.Style{}}
+	t.Icons = map[string]string{}
 	t.Background = f.Background
 	if base != "" {
 		parent, errs := load(base, dirs, depth+1)
@@ -117,6 +120,7 @@ func load(name string, dirs []string, depth int) (*Theme, []error) {
 		if parent != nil {
 			maps.Copy(t.Names.Colors, parent.Names.Colors)
 			maps.Copy(t.Names.Styles, parent.Names.Styles)
+			maps.Copy(t.Icons, parent.Icons)
 			if t.Background == "" {
 				t.Background = parent.Background
 			}
@@ -138,6 +142,7 @@ func load(name string, dirs []string, depth int) (*Theme, []error) {
 		}
 		t.Names.Colors[key] = c
 	}
+	maps.Copy(t.Icons, f.Icons)
 	// Roles may name the palette's colors and the base's roles.
 	baseRoles := maps.Clone(t.Names.Styles)
 	for _, key := range sorted(f.Roles) {

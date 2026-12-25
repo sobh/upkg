@@ -56,6 +56,29 @@ exit 0
 # The theme auto picks on a light background.
 # light = "light"
 
+[style.icons]
+# The icons beside the words: auto (nerd on terminals with Nerd Font symbols,
+# else unicode), nerd, emoji, unicode, or off; none without UTF-8 or on the
+# Linux console.
+# set = "auto"
+
+# Single icons over the set's, by field.value, or field; "" for none.
+# action.install = "+"
+# action.install-dep = "+"
+# action.mark = "✓"
+# action.mark-dep = "·"
+# action.drift = "~"
+# action.remove = "✗"
+# action.keep = "="
+# action.absent = "∅"
+# action.ambiguous = "?"
+# action.unknown = "!"
+# installed.yes = "✓"
+# installed.no = "·"
+# explicit.yes = "✓"
+# outdated = "↑"
+# Totals = "Σ"
+
 [style.labels]
 # The human headers' labels, by field.
 # repository = "REPO"

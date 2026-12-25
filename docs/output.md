@@ -197,6 +197,40 @@ zebra  = { bg = "polar" }
 - A problem in a theme, such as a color that is not one, is a warning; that role
   keeps its base's style.
 
+### 🔣 Icons
+
+Icons go beside the words, never instead of them, so that every cell reads, and
+copies and greps, without its icon:
+
+| Set       | apply's actions          | Installed | Others                                        |
+| --------- | ------------------------ | --------- | --------------------------------------------- |
+| `unicode` | `+ install`, `~ drift`   | `✓ yes`   | `↑` before an out-of-date version, `Σ Totals` |
+| `emoji`   | `📥 install`, `🔶 drift` | `✅ yes`  | `🔺`, `📊`, `📦 aur`                          |
+| `nerd`    | Nerd Font glyphs         | ``        | the system's logo before its repositories     |
+| `off`     | `install`, `drift`       | `yes`     | none                                          |
+
+`style.icons.set` (`UPKG_ICONS`) picks one; `auto`, the default, is `nerd` on
+Ghostty and WezTerm, which bundle Nerd Font symbols, and `unicode` on other
+UTF-8 terminals: fonts cannot be told from outside, so set `nerd` or `emoji`
+where yours has them. What the terminal cannot show caps it: no icons without
+UTF-8, nor on the Linux console, whatever is set. Emoji are only those that show
+as emoji by themselves, which terminals agree are two columns wide.
+
+`[style.icons]` changes single icons, by `field.value` or by field, and `""`
+drops one; a theme's `[icons]` does too, under the settings':
+
+```toml
+[style.icons]
+set            = "emoji"
+action.install = "🚀"
+installed.no   = ""
+```
+
+The icons' keys are apply's `action.*`, `installed.yes` and `.no`,
+`explicit.yes`, `outdated`, `Totals`, `repository.aur`, and `system.arch`,
+`.void`, `.debian`, `.fedora`, and `.openbsd`, the repository's icon on that
+system. `upkg config defaults` lists them with `unicode`'s.
+
 ### 🖥️ Colors and the terminal
 
 upkg writes each style with the colors the terminal shows: 24-bit colors as they
@@ -216,7 +250,7 @@ everywhere, so they follow its theme.
 default `auto`, what upkg finds. It caps only where the terminal is known to
 show less: `truecolor` on the Linux console is still 16. `upkg config terminal`
 prints what upkg finds and uses. Piped, and in text and json, there are no
-colors.
+colors, nor icons.
 
 Headers name `repository` `REPO` and `installed` `INS`; `[style.labels]` changes
 or adds labels, such as `repository = "REPOSITORY"`. `table = "plain"` drops the

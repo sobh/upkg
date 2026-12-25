@@ -15,6 +15,7 @@ import (
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/repology"
 	"github.com/sobh/upkg/internal/system"
+	"github.com/sobh/upkg/internal/term"
 	"github.com/sobh/upkg/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -107,7 +108,7 @@ func (a *app) showConfig() int {
 			rows = append(rows, []string{k.Name, k.Env, value, source})
 			continue
 		}
-		entries := a.settings.Table(k.Name)
+		entries := a.tableSettings(k.Name)
 		keys := make([]string, 0, len(entries))
 		for key := range entries {
 			keys = append(keys, key)
@@ -122,6 +123,18 @@ func (a *app) showConfig() int {
 		return code
 	}
 	return a.badSetting
+}
+
+// tableSettings returns a table's entries, without the settings named
+// under it, as style.icons.set under style.icons.
+func (a *app) tableSettings(table string) map[string]string {
+	entries := a.settings.Table(table)
+	for key := range entries {
+		if k, _ := config.Lookup(table + "." + key); !k.IsTable() {
+			delete(entries, key)
+		}
+	}
+	return entries
 }
 
 // settingNames returns the settings' names, tables' as TABLE.KEY.
@@ -162,7 +175,7 @@ func (a *app) completeSettings(*cobra.Command, []string, string) ([]string, cobr
 			names = append(names, k.Name+"\t"+k.Env)
 			continue
 		}
-		for key := range a.settings.Table(k.Name) {
+		for key := range a.tableSettings(k.Name) {
 			names = append(names, k.Name+"."+key)
 		}
 	}
@@ -264,7 +277,12 @@ func (a *app) configTOML(current bool) string {
 			continue
 		}
 		if k.IsTable() {
-			fmt.Fprintf(&b, "\n[%s]\n%s", k.Name, comment(k.Doc))
+			if k.Name != table {
+				fmt.Fprintf(&b, "\n[%s]\n", k.Name)
+			} else {
+				b.WriteString("\n")
+			}
+			b.WriteString(comment(k.Doc))
 			table = k.Name
 			for _, entry := range a.tableEntries(k.Name) {
 				kind := config.String
@@ -312,13 +330,21 @@ func (a *app) tableEntries(table string) [][2]string {
 		entries = ui.DefaultLabels()
 	case "style.fields":
 		entries = ui.DefaultColors()
+	case "style.icons":
+		// unicode's, as an example: the default, auto, depends on the
+		// terminal.
+		for _, key := range ui.IconKeys {
+			if icon, ok := ui.IconSets["unicode"][key]; ok {
+				entries = append(entries, [2]string{key, icon})
+			}
+		}
 	}
 	seen := map[string]bool{}
 	for _, e := range entries {
 		seen[e[0]] = true
 	}
 	var added []string
-	for key := range a.settings.Table(table) {
+	for key := range a.tableSettings(table) {
 		if !seen[key] {
 			added = append(added, key)
 		}
@@ -479,11 +505,18 @@ func (a *app) showTerminal(args []string) int {
 		{"utf-8", yes[f.UTF8]},
 		{"background", strings.TrimSpace(u.Background + " (" + u.BackgroundWhy + ")")},
 		{"theme", u.Theme.Name + " (" + where + ")"},
+		{"icons", iconsUsed(a.settings, f)},
 	}
 	if u.Background == "" {
 		rows[len(rows)-2][1] = "not asked: style.theme names one"
 	}
 	return a.done(a.render(output.Table{Fields: []string{"fact", "value"}, Rows: rows}, false, a.columnsFor("", "")))
+}
+
+// iconsUsed returns the icon set human output uses, and why.
+func iconsUsed(s config.Settings, f term.Facts) string {
+	set, why := ui.IconSet(s, f)
+	return set + " (" + why + ")"
 }
 
 // showTheme prints a theme's file: NAME's, else the one in use.

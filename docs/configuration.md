@@ -92,6 +92,10 @@ theme = "auto"                   # dark, light, or a theme's name
 dark  = "dark"                   # what auto picks on a dark background
 light = "light"                  # and on a light one
 
+[style.icons]
+set = "auto"                     # nerd, emoji, unicode, or off
+# action.install = "+"           # single icons
+
 [style.labels]                   # header labels, by field
 repository = "REPO"
 installed  = "INS"
@@ -118,28 +122,30 @@ zebra        = { bg = "color236" }            # the shaded rows; "" for none
 
 ## 🔧 Settings
 
-| Key                  | Environment               | Type    | Default                        | Sets                                                                                                        |
-| -------------------- | ------------------------- | ------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `system`             | `UPKG_SYSTEM` only        | string  | found from the package manager | Act for another system: `arch`, `void`, `debian`, `fedora`, `openbsd`                                       |
-| `host`               | `UPKG_HOST` only          | string  | the host name, no domain       | This host's name in `hosts/`                                                                                |
-| `lists`              | `UPKG_LISTS` only         | string  | `~/.config/upkg`               | The directory of `hosts/`, `lists/`, and `packages.map`                                                     |
-| `aur_helper`         | `UPKG_AUR_HELPER`         | string  | `yay`, else `paru`             | The AUR helper on Arch                                                                                      |
-| `cache`              | `UPKG_CACHE`              | string  | `/var/cache/upkg`              | The [index](index.md)'s cache                                                                               |
-| `output`             | `UPKG_OUTPUT`             | string  | `auto`                         | The output format: `human`, `text`, `json`, or `auto` (human on a terminal, else text)                      |
-| `table`              | `UPKG_TABLE`              | string  | `box`                          | The tables' style: `box` or `plain`                                                                         |
-| `footer`             | `UPKG_FOOTER`             | number  | `4`                            | Repeat the header at the bottom of tables with more rows than this                                          |
-| `links`              | `UPKG_LINKS`              | string  | `auto`                         | Terminal hyperlinks: `auto` (none on the Linux console), or `off`                                           |
-| `search_order`       | `UPKG_SEARCH_ORDER`       | string  | `last`                         | Where `find` puts the best matches: `first` or `last`                                                       |
-| `columns.ls`         | `UPKG_LS_COLUMNS`         | list    | see [output](output.md)        | `ls`'s human columns                                                                                        |
-| `columns.find`       | `UPKG_FIND_COLUMNS`       | list    | see [output](output.md)        | `find`'s human columns                                                                                      |
-| `repology.enabled`   | `UPKG_REPOLOGY`           | boolean | `true`                         | Whether upkg asks [Repology](index.md#-repology)                                                            |
-| `repology.repo`      | `UPKG_REPOLOGY_REPO` only | string  | from `/etc/os-release`         | Repology's repository for this system, such as `debian_13`                                                  |
-| `style.color`        | `UPKG_COLOR`              | string  | `auto`                         | The colors: `auto` (the terminal's), `truecolor`, `256`, `16`, or `off`; never more than the terminal shows |
-| `style.theme`        | `UPKG_THEME`              | string  | `auto`                         | The theme: `auto` (`style.dark` or `style.light`, by the terminal's background), or a theme's name          |
-| `style.dark`         |                           | string  | `dark`                         | The theme `auto` picks on a dark background                                                                 |
-| `style.light`        |                           | string  | `light`                        | The theme `auto` picks on a light background                                                                |
-| `style.labels.FIELD` |                           | string  | `REPO`, `INS`                  | A header's label                                                                                            |
-| `style.fields.FIELD` |                           | string  | see [output](output.md)        | A field's style, or `FIELD.VALUE`'s: words such as `bold #c678dd`                                           |
+| Key                  | Environment               | Type    | Default                        | Sets                                                                                                                                                                 |
+| -------------------- | ------------------------- | ------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `system`             | `UPKG_SYSTEM` only        | string  | found from the package manager | Act for another system: `arch`, `void`, `debian`, `fedora`, `openbsd`                                                                                                |
+| `host`               | `UPKG_HOST` only          | string  | the host name, no domain       | This host's name in `hosts/`                                                                                                                                         |
+| `lists`              | `UPKG_LISTS` only         | string  | `~/.config/upkg`               | The directory of `hosts/`, `lists/`, and `packages.map`                                                                                                              |
+| `aur_helper`         | `UPKG_AUR_HELPER`         | string  | `yay`, else `paru`             | The AUR helper on Arch                                                                                                                                               |
+| `cache`              | `UPKG_CACHE`              | string  | `/var/cache/upkg`              | The [index](index.md)'s cache                                                                                                                                        |
+| `output`             | `UPKG_OUTPUT`             | string  | `auto`                         | The output format: `human`, `text`, `json`, or `auto` (human on a terminal, else text)                                                                               |
+| `table`              | `UPKG_TABLE`              | string  | `box`                          | The tables' style: `box` or `plain`                                                                                                                                  |
+| `footer`             | `UPKG_FOOTER`             | number  | `4`                            | Repeat the header at the bottom of tables with more rows than this                                                                                                   |
+| `links`              | `UPKG_LINKS`              | string  | `auto`                         | Terminal hyperlinks: `auto` (none on the Linux console), or `off`                                                                                                    |
+| `search_order`       | `UPKG_SEARCH_ORDER`       | string  | `last`                         | Where `find` puts the best matches: `first` or `last`                                                                                                                |
+| `columns.ls`         | `UPKG_LS_COLUMNS`         | list    | see [output](output.md)        | `ls`'s human columns                                                                                                                                                 |
+| `columns.find`       | `UPKG_FIND_COLUMNS`       | list    | see [output](output.md)        | `find`'s human columns                                                                                                                                               |
+| `repology.enabled`   | `UPKG_REPOLOGY`           | boolean | `true`                         | Whether upkg asks [Repology](index.md#-repology)                                                                                                                     |
+| `repology.repo`      | `UPKG_REPOLOGY_REPO` only | string  | from `/etc/os-release`         | Repology's repository for this system, such as `debian_13`                                                                                                           |
+| `style.color`        | `UPKG_COLOR`              | string  | `auto`                         | The colors: `auto` (the terminal's), `truecolor`, `256`, `16`, or `off`; never more than the terminal shows                                                          |
+| `style.theme`        | `UPKG_THEME`              | string  | `auto`                         | The theme: `auto` (`style.dark` or `style.light`, by the terminal's background), or a theme's name                                                                   |
+| `style.dark`         |                           | string  | `dark`                         | The theme `auto` picks on a dark background                                                                                                                          |
+| `style.light`        |                           | string  | `light`                        | The theme `auto` picks on a light background                                                                                                                         |
+| `style.icons.set`    | `UPKG_ICONS`              | string  | `auto`                         | The icons beside the words: `auto` (`nerd` on Ghostty and WezTerm, else `unicode`), `nerd`, `emoji`, `unicode`, or `off`; none without UTF-8 or on the Linux console |
+| `style.icons.KEY`    |                           | string  | the set's                      | A single icon, by `field.value` or field; `""` for none                                                                                                              |
+| `style.labels.FIELD` |                           | string  | `REPO`, `INS`                  | A header's label                                                                                                                                                     |
+| `style.fields.FIELD` |                           | string  | see [output](output.md)        | A field's style, or `FIELD.VALUE`'s: words such as `bold #c678dd`                                                                                                    |
 
 In the environment, a list is separated by commas or spaces, and a boolean is
 `on`, `true`, `yes`, or `1`, or `off`, `false`, `no`, or `0`. Tables are set in

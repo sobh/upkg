@@ -10,4 +10,5 @@ colors used	16
 utf-8	no
 background	dark (the Linux console is)
 theme	dark (built in)
+icons	off (the locale is not UTF-8)
 --- stderr

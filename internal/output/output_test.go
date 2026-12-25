@@ -293,3 +293,28 @@ func TestPaintByValue(t *testing.T) {
 		t.Errorf("drift: %q", got)
 	}
 }
+
+// Icons go before values, by field.value, else field; an out-of-date
+// version takes outdated's; columns make room for them.
+func TestIcons(t *testing.T) {
+	table := Table{Fields: []string{"name", "version", "installed", "_outdated"}, Rows: [][]string{
+		{"bat", "1.0", "yes", ""}, {"fd", "2.0", "no", "update"},
+	}}
+	var b strings.Builder
+	Human(&b, table, Style{Box: true, Unicode: true, Icons: map[string]string{"installed.yes": "✓", "installed": "·", "outdated": "↑"}})
+	out := b.String()
+	for _, want := range []string{"✓ yes", "· no", "↑ 2.0"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "↑ 1.0") {
+		t.Errorf("an up-to-date version marked:\n%s", out)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		if Width(line) != Width(strings.SplitN(out, "\n", 2)[0]) {
+			t.Errorf("rows of different widths:\n%s", out)
+			break
+		}
+	}
+}

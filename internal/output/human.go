@@ -18,6 +18,9 @@ type Style struct {
 	Footer  int               // the header is repeated at the bottom over this many rows
 	Labels  map[string]string // header labels by field
 	Links   bool              // OSC 8 hyperlinks
+	// Icons go before values, beside the words: by field.value, or by field;
+	// outdated before an out-of-date version. nil for none.
+	Icons map[string]string
 }
 
 const (
@@ -106,6 +109,26 @@ func (s Style) decorate(t Table, row []string, i int, field, text string) string
 	return text
 }
 
+// text returns a row's cell as shown: readable, after its icon.
+func (s Style) text(t Table, row []string, i int) string {
+	field, value := t.Fields[i], cell(row, i)
+	text := Readable(field, value)
+	if s.Icons == nil || value == "" {
+		return text
+	}
+	icon, ok := s.Icons[field+"."+value]
+	if field == "version" && t.Get(row, "_outdated") != "" {
+		icon, ok = s.Icons["outdated"]
+	}
+	if !ok {
+		icon = s.Icons[field]
+	}
+	if icon == "" {
+		return text
+	}
+	return icon + " " + text
+}
+
 // keyIndex returns the first name, id, or package field, or -1.
 func keyIndex(t Table) int {
 	for i, name := range t.Fields {
@@ -150,7 +173,7 @@ func Human(w io.Writer, t Table, s Style) error {
 	for r, row := range t.Rows {
 		shown[r] = make([]string, n)
 		for c, i := range columns {
-			shown[r][c] = Readable(t.Fields[i], cell(row, i))
+			shown[r][c] = s.text(t, row, i)
 			widths[c] = max(widths[c], Width(shown[r][c]))
 		}
 	}
@@ -320,9 +343,9 @@ func Details(w io.Writer, t Table, s Style) error {
 	}
 	valueWidth, titleWidth := 0, 0
 	for _, row := range t.Rows {
-		titleWidth = max(titleWidth, Width(cell(row, columns[0])))
+		titleWidth = max(titleWidth, Width(s.text(t, row, columns[0])))
 		for _, i := range columns[1:] {
-			valueWidth = max(valueWidth, Width(Readable(t.Fields[i], cell(row, i))))
+			valueWidth = max(valueWidth, Width(s.text(t, row, i)))
 		}
 	}
 	valueWidth = max(valueWidth, titleWidth-nameWidth-3)
@@ -338,12 +361,12 @@ func Details(w io.Writer, t Table, s Style) error {
 			out.WriteString("\n")
 		}
 		titleField := t.Fields[columns[0]]
-		title := cell(row, columns[0])
+		title := s.text(t, row, columns[0])
 		url := t.Get(row, "url")
 		if url == "" {
 			url = t.Get(row, "source")
 		}
-		styled := s.link(url, s.paint(titleField, title, s.sgr("1", title)))
+		styled := s.link(url, s.paint(titleField, cell(row, columns[0]), s.sgr("1", title)))
 		value := func(i int, text string) string {
 			field := t.Fields[i]
 			if (field == "version" || field == "outdated") && t.Get(row, "_outdated") != "" && s.Colors != nil {
@@ -374,7 +397,7 @@ func Details(w io.Writer, t Table, s Style) error {
 					continue
 				}
 				shown++
-				text := Readable(t.Fields[i], cell(row, i))
+				text := s.text(t, row, i)
 				out.WriteString(shade("  "+key(pad(t.Fields[i], nameWidth))+"  "+value(i, text)+
 					strings.Repeat(" ", max(0, valueWidth-Width(text)))) + "\n")
 			}
@@ -390,7 +413,7 @@ func Details(w io.Writer, t Table, s Style) error {
 				continue
 			}
 			shown++
-			for k, piece := range Wrap(Readable(t.Fields[i], cell(row, i)), valueWidth) {
+			for k, piece := range Wrap(s.text(t, row, i), valueWidth) {
 				name := ""
 				if k == 0 {
 					name = t.Fields[i]

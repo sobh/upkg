@@ -236,6 +236,37 @@ picks on a dark and on a light background; by default
 .Cm dark
 and
 .Cm light .
+.It Ic style.icons.set , Ev UPKG_ICONS
+The icons beside the words:
+.Cm auto ,
+the default,
+.Cm nerd
+on Ghostty and WezTerm, which bundle Nerd Font symbols, else
+.Cm unicode ;
+.Cm nerd ,
+.Cm emoji ,
+.Cm unicode ,
+or
+.Cm off .
+None without UTF-8, nor on the Linux console, whatever is set.
+.It Ic style.icons . Ns Ar key
+A single icon over the set's, by
+.Ar field . Ns Ar value
+or
+.Ar field ;
+an empty one drops it.
+The keys are apply's
+.Cm action.* ,
+.Cm installed.yes
+and
+.Cm .no ,
+.Cm explicit.yes ,
+.Cm outdated ,
+.Cm Totals ,
+.Cm repository.aur ,
+and
+.Cm system . Ns Ar name ,
+the repository's icon on that system.
 .It Ic style.labels . Ns Ar field
 The label of a field's header, which adds to or changes the built-in ones:
 .Cm repository
@@ -344,6 +375,10 @@ The theme it takes its palette and roles from; by default the built-in theme
 of its background.
 .It Ic palette . Ns Ar name
 A color, named for the roles.
+.It Ic icons . Ns Ar key
+An icon, as for
+.Ic style.icons ,
+under the settings'.
 .It Ic roles . Ns Ar role
 A style, as for
 .Ic style.fields ,
