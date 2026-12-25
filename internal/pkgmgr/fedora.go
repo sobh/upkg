@@ -36,7 +36,9 @@ func (b *fedora) Install(r *system.Runner, names []string, reinstall bool) error
 	return nil
 }
 
-func (b *fedora) Remove(r *system.Runner, names []string) error {
+// Remove removes with dnf, which removes the packages that depend on them
+// too, cascade or not, after asking.
+func (b *fedora) Remove(r *system.Runner, names []string, cascade bool) error {
 	return r.RunRoot(append([]string{"dnf", "remove"}, names...)...)
 }
 

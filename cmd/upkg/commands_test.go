@@ -131,3 +131,34 @@ func TestDryRunInstalled(t *testing.T) {
 		t.Errorf("add -f:\n%s", got)
 	}
 }
+
+// A removal that fails names the packages that depend on those removed,
+// and how to remove them too.
+func TestRemoveDependents(t *testing.T) {
+	dir := t.TempDir()
+	stubs := filepath.Join(dir, "bin")
+	os.Mkdir(stubs, 0o755)
+	os.WriteFile(filepath.Join(stubs, "sudo"), []byte("#!/bin/sh\nexec \"$@\"\n"), 0o755)
+	os.WriteFile(filepath.Join(stubs, "pacman"), []byte(`#!/bin/sh
+case "$1" in
+-Rsn) echo "error: failed to prepare transaction" >&2; exit 1 ;;
+-Qi) printf 'Name            : odin\nRequired By     : odinls-bin\n' ;;
+-Si|-Q) exit 0 ;;
+esac
+exit 1
+`), 0o755)
+	fixture, _ := filepath.Abs("testdata/catalog")
+	cmd := exec.Command(buildUpkg(t), "rm", "odin")
+	cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
+		"XDG_CONFIG_HOME=" + dir, "UPKG_CACHE=" + filepath.Join(dir, "cache"),
+		"UPKG_CATALOG=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("succeeded:\n%s", out)
+	}
+	want := "upkg: error: Installed packages depend on odin: odinls-bin. " +
+		"Remove them too with upkg rm odin odinls-bin, or upkg rm -C odin.\n"
+	if !strings.HasSuffix(string(out), want) {
+		t.Errorf("output:\n%s\nwant it to end with\n%s", out, want)
+	}
+}

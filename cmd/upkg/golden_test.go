@@ -126,6 +126,7 @@ var dryRuns = [][]string{
 	{"add", "-f", "bat"},
 	{"install", "bat"},
 	{"rm", "bat"},
+	{"rm", "-C", "bat"},
 	{"up"},
 	{"clean"},
 	{"clean", "-a"},

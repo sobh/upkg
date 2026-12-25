@@ -21,8 +21,39 @@ func (b *void) Install(r *system.Runner, names []string, reinstall bool) error {
 	return r.RunRoot(append([]string{"xbps-install", flags}, names...)...)
 }
 
-func (b *void) Remove(r *system.Runner, names []string) error {
+// Remove removes with xbps-remove -R; with cascade, it removes the
+// packages that depend on them too, which xbps-remove cannot find itself.
+func (b *void) Remove(r *system.Runner, names []string, cascade bool) error {
+	if cascade {
+		names = append(names, Cascade(b, names)...)
+	}
 	return r.RunRoot(append([]string{"xbps-remove", "-R"}, names...)...)
+}
+
+// Dependents reads xbps-query -X, each package's reverse dependencies.
+func (b *void) Dependents(names []string) []string {
+	wanted := setOf(names)
+	var found []string
+	for _, name := range names {
+		out, _ := quiet("xbps-query", "-X", name)
+		for _, pkgver := range lines(out) {
+			if dependent := voidName(strings.TrimSpace(pkgver)); !wanted[dependent] {
+				found = append(found, dependent)
+			}
+		}
+	}
+	return uniqueSorted(found)
+}
+
+// voidPkgver matches a name-version_revision.
+var voidPkgver = regexp.MustCompile(`^(.+)-[^-]+_[0-9]+$`)
+
+// voidName returns the name of a pkgver, or a name as it is.
+func voidName(pkgver string) string {
+	if m := voidPkgver.FindStringSubmatch(pkgver); m != nil {
+		return m[1]
+	}
+	return pkgver
 }
 
 func (b *void) Upgrade(r *system.Runner) error { return r.RunRoot("xbps-install", "-Su") }

@@ -28,7 +28,8 @@ type Backend interface {
 	// Install installs packages; with reinstall, it installs them again.
 	Install(r *system.Runner, names []string, reinstall bool) error
 	// Remove removes packages, and the dependencies they alone needed.
-	Remove(r *system.Runner, names []string) error
+	// With cascade, it removes the packages that depend on them too.
+	Remove(r *system.Runner, names []string, cascade bool) error
 	// Upgrade syncs the package lists and upgrades every package.
 	Upgrade(r *system.Runner) error
 	// Search returns name, version, repository, installed, description.

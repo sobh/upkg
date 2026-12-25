@@ -21,13 +21,36 @@ func (b *openbsd) Install(r *system.Runner, names []string, reinstall bool) erro
 
 // Remove deletes the packages, then the dependencies nothing needs any
 // more: with names, pkg_delete -a deletes only those not installed
-// manually.
-func (b *openbsd) Remove(r *system.Runner, names []string) error {
+// manually. With cascade, it deletes the packages that depend on them too,
+// which pkg_delete cannot find itself.
+func (b *openbsd) Remove(r *system.Runner, names []string, cascade bool) error {
+	if cascade {
+		names = append(names, Cascade(b, names)...)
+	}
 	if err := r.RunRoot(append([]string{"pkg_delete"}, names...)...); err != nil {
 		return err
 	}
 	return r.RunRoot("pkg_delete", "-a")
 }
+
+// Dependents reads pkg_info -qR, the packages that require each, as
+// name-version.
+func (b *openbsd) Dependents(names []string) []string {
+	wanted := setOf(names)
+	var found []string
+	for _, name := range names {
+		out, _ := quiet("pkg_info", "-qR", name)
+		for _, pkgver := range lines(out) {
+			if dependent := openbsdVersion.ReplaceAllString(strings.TrimSpace(pkgver), ""); !wanted[dependent] {
+				found = append(found, dependent)
+			}
+		}
+	}
+	return uniqueSorted(found)
+}
+
+// openbsdVersion matches a package's version, after its name.
+var openbsdVersion = regexp.MustCompile(`-[0-9].*`)
 
 func (b *openbsd) Upgrade(r *system.Runner) error { return r.RunRoot("pkg_add", "-u") }
 

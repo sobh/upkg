@@ -20,7 +20,9 @@ func (b *debian) Install(r *system.Runner, names []string, reinstall bool) error
 	return r.RunRoot(append(args, names...)...)
 }
 
-func (b *debian) Remove(r *system.Runner, names []string) error {
+// Remove removes with apt-get, which removes the packages that depend on
+// them too, cascade or not, after asking.
+func (b *debian) Remove(r *system.Runner, names []string, cascade bool) error {
 	return r.RunRoot(append([]string{"apt-get", "remove", "--autoremove"}, names...)...)
 }
 

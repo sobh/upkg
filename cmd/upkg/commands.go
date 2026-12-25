@@ -358,8 +358,17 @@ func (a *app) commandTree() *cobra.Command {
 }
 
 func (a *app) packageCommands() []*cobra.Command {
-	var reinstall, installedOnly bool
+	var reinstall, installedOnly, cascade bool
 	var lo listOptions
+	remove := alias(a.command("rm [-C] PACKAGE...", "Remove packages and the dependencies they alone needed", details{
+		long: `Remove packages, and the dependencies nothing else needs. With -C, remove the
+packages that depend on them too; without, when other packages depend on
+them, the package manager refuses, and upkg names those.` + packageNote,
+		example: `  upkg rm bat
+  upkg rm bat delta
+  upkg -n rm -C odin`}, a.completePackages(true),
+		func(args []string) int { return a.remove(args, cascade) }), "remove")
+	remove.Flags().BoolVarP(&cascade, "cascade", "C", false, "Remove the packages that depend on them too")
 	install := alias(a.command("add [-f] PACKAGE...", "Install packages", details{
 		long: `Install packages, and on Arch, from the AUR with yay or paru those only the
 AUR has. -f reinstalls them, and builds AUR packages again, -git ones from
@@ -426,10 +435,7 @@ packages.`,
 	}
 	return []*cobra.Command{
 		install,
-		alias(a.command("rm PACKAGE...", "Remove packages and the dependencies they alone needed", details{
-			long: `Remove packages, and the dependencies nothing else needs.` + packageNote,
-			example: `  upkg rm bat
-  upkg rm bat delta`}, a.completePackages(true), a.remove), "remove"),
+		remove,
 		alias(a.command("up", "Sync the package lists and upgrade everything", details{
 			long: `Sync the package lists and upgrade every package; on Arch with yay or paru,
 the AUR's too, and -git packages from their latest commits.`,

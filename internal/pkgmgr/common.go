@@ -70,6 +70,33 @@ func notInstalled(pkg string) {
 	fmt.Fprintf(os.Stderr, "upkg: error: %s is not installed.\n", pkg)
 }
 
+// DependentsBackend is a backend whose package manager will not remove a
+// package that others depend on: it names those others.
+type DependentsBackend interface {
+	// Dependents returns the installed packages that depend on any of
+	// the names, but are not among them.
+	Dependents(names []string) []string
+}
+
+// Cascade returns the installed packages that depend on any of the names,
+// and those that depend on them in turn, sorted.
+func Cascade(b DependentsBackend, names []string) []string {
+	seen := setOf(names)
+	var found []string
+	for next := names; len(next) > 0; {
+		var more []string
+		for _, name := range b.Dependents(next) {
+			if !seen[name] {
+				seen[name] = true
+				more = append(more, name)
+			}
+		}
+		found = append(found, more...)
+		next = more
+	}
+	return uniqueSorted(found)
+}
+
 // pick returns the records of the names, reporting each that is not
 // installed; with no names, every record.
 func pick(records Records, names []string) (Records, error) {

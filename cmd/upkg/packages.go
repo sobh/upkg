@@ -283,7 +283,9 @@ func (a *app) installCommand(args []string, reinstall bool) int {
 }
 
 // remove removes packages and their unneeded dependencies.
-func (a *app) remove(args []string) int {
+// With cascade, it removes the packages that depend on them too; without,
+// a failed removal names those, and how to remove them too.
+func (a *app) remove(args []string, cascade bool) int {
 	if len(args) == 0 {
 		return a.usage("%s needs at least one package.", a.name())
 	}
@@ -291,8 +293,17 @@ func (a *app) remove(args []string) int {
 	if len(names) == 0 {
 		return exitOK
 	}
-	if err := a.backend().Remove(a.runner, names); err != nil {
-		return a.failure(err)
+	b := a.backend()
+	if err := b.Remove(a.runner, names, cascade); err != nil {
+		code := a.failure(err)
+		if d, ok := b.(pkgmgr.DependentsBackend); ok && !cascade {
+			if dependents := pkgmgr.Cascade(d, names); len(dependents) > 0 {
+				a.ui.Error("Installed packages depend on %s: %s. Remove them too with upkg rm %s, or upkg rm -C %s.",
+					strings.Join(names, " "), strings.Join(dependents, " "),
+					strings.Join(append(append([]string{}, names...), dependents...), " "), strings.Join(names, " "))
+			}
+		}
+		return code
 	}
 	return exitOK
 }

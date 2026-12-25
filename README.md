@@ -88,6 +88,17 @@ does not know is passed on as it is.
 | `upkg clean`            | `paccache -rk3`       | `xbps-remove -O`   | `apt-get autoclean`           | `dnf clean packages`    | `PKG_CACHE` files         |
 | `upkg autorm`           | `pacman -Rns` orphans | `xbps-remove -o`   | `apt-get autoremove`          | `dnf autoremove`        | `pkg_delete -a`           |
 
+`upkg rm` removes packages and the dependencies nothing else needs. pacman,
+`xbps-remove`, and `pkg_delete` refuse to remove a package that others depend
+on; upkg then names those, and how to remove them too. `-C` (`--cascade`) does:
+pacman gets `-Rsnc`, and on Void and OpenBSD upkg finds the dependents, and
+theirs, with `xbps-query -X` and `pkg_info -qR`. `apt-get` and `dnf` remove the
+dependents themselves, after asking.
+
+```sh
+upkg -n rm -C odin    # sudo pacman -Rsnc odin
+```
+
 `upkg ls` lists every installed package, or those named, as `find` lists its
 results: with its version, repository, size, rank, and description, and why it
 is outdated. They are in name order; `-s FIELD` (`--sort`) sorts by another

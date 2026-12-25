@@ -68,8 +68,33 @@ func (b *arch) Helper() string {
 	return ""
 }
 
-func (b *arch) Remove(r *system.Runner, names []string) error {
-	return r.RunRoot(append([]string{"pacman", "-Rsn"}, names...)...)
+// Remove removes with pacman -Rsn, and with cascade -Rsnc, which removes
+// the packages that depend on them too.
+func (b *arch) Remove(r *system.Runner, names []string, cascade bool) error {
+	flags := "-Rsn"
+	if cascade {
+		flags = "-Rsnc"
+	}
+	return r.RunRoot(append([]string{"pacman", flags}, names...)...)
+}
+
+// Dependents reads the Required By of pacman -Qi.
+func (b *arch) Dependents(names []string) []string {
+	out, _ := quiet(append([]string{"pacman", "-Qi"}, names...)...)
+	wanted := setOf(names)
+	var found []string
+	for _, line := range lines(out) {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(key) != "Required By" {
+			continue
+		}
+		for _, name := range strings.Fields(value) {
+			if name != "None" && !wanted[name] {
+				found = append(found, name)
+			}
+		}
+	}
+	return uniqueSorted(found)
 }
 
 // Upgrade upgrades with yay or paru when one is there, so that AUR packages

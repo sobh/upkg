@@ -158,8 +158,32 @@ or
 or the helper
 .Ev UPKG_AUR_HELPER
 names.
-.It Cm rm Ar package ...
+.It Cm rm Oo Fl C Oc Ar package ...
 Remove packages, and the dependencies they alone needed.
+.Xr pacman 8 ,
+.Xr xbps-remove 1 ,
+and
+.Xr pkg_delete 1
+refuse to remove a package that others depend on;
+.Nm
+then names those, and how to remove them too.
+With
+.Fl C
+.Pq Fl \-cascade ,
+remove them too:
+.Xr pacman 8
+gets
+.Fl Rsnc ,
+and on Void and OpenBSD
+.Nm
+finds them, and those that depend on them, with
+.Ql xbps-query -X
+and
+.Ql pkg_info -qR .
+.Xr apt-get 8
+and
+.Xr dnf 8
+remove them themselves, after asking.
 .It Cm up
 Sync the package lists and upgrade every package; it takes no arguments.
 On Arch Linux with
