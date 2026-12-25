@@ -8,7 +8,8 @@ import (
 
 // Readable returns a value as people read it in human output: lines of
 // code, stars, and votes in thousands or millions, such as 56.9k for 56854;
-// a catalog's size in bytes in MiB, such as 6.91 MiB for 7245660; versions without a -git commit, such as 0.10.10.462-1; other values as
+// sizes in bytes in B, KiB, MiB, or GiB, such as 6.91 MiB for 7245660;
+// versions without a -git commit, such as 0.10.10.462-1; other values as
 // they are.
 func Readable(field, value string) string {
 	switch field {
@@ -22,8 +23,9 @@ func Readable(field, value string) string {
 	return value
 }
 
-// mebibytes writes a count of bytes in MiB; other sizes, such as a package
-// manager's 6.91 MiB, stay as they are.
+// mebibytes writes a count of bytes in the largest unit under which it is
+// at least 1, as pacman does: 512 B, 4.63 KiB, 6.91 MiB, 1.20 GiB; other
+// sizes, such as an older snapshot's 6.91 MiB, stay as they are.
 func mebibytes(value string) string {
 	if value == "" || strings.Trim(value, "0123456789") != "" {
 		return value
@@ -32,7 +34,15 @@ func mebibytes(value string) string {
 	if err != nil {
 		return value
 	}
-	return fmt.Sprintf("%.2f MiB", count/(1<<20))
+	switch {
+	case count >= 1<<30:
+		return fmt.Sprintf("%.2f GiB", count/(1<<30))
+	case count >= 1<<20:
+		return fmt.Sprintf("%.2f MiB", count/(1<<20))
+	case count >= 1<<10:
+		return fmt.Sprintf("%.2f KiB", count/(1<<10))
+	}
+	return value + " B"
 }
 
 // thousands writes a count in thousands or millions; the limits are where

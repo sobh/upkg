@@ -1,8 +1,6 @@
 package pkgmgr
 
 import (
-	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/sobh/upkg/internal/system"
@@ -94,10 +92,8 @@ func (b *fedora) Info(names []string) (Records, error) {
 		names...)...)
 	records := tabbed(out)
 	for _, f := range records {
-		if len(f) > 3 && f[3] != "" {
-			if bytes, err := strconv.ParseFloat(f[3], 64); err == nil {
-				f[3] = fmt.Sprintf("%.2f MiB", bytes/1048576)
-			}
+		if len(f) > 3 && f[3] == "0" {
+			f[3] = "" // a meta package's
 		}
 	}
 	if out == "" && err == nil {

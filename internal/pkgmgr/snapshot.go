@@ -144,7 +144,7 @@ func snapshotTable(out string) []byte {
 		if f["Name"] != "" {
 			provides := providedVersion.ReplaceAllString(list(f["Provides"]), "")
 			table.WriteString(strings.Join([]string{
-				f["Name"], f["Version"], f["Repository"], mib(f["Installed Size"]),
+				f["Name"], f["Version"], f["Repository"], bytesOf(f["Installed Size"]),
 				list(f["Licenses"]), list(f["URL"]), list(f["Depends On"]),
 				list(f["Description"]), provides, f["Description"], list(f["Groups"]),
 			}, "\t"))

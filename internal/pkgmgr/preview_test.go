@@ -10,7 +10,7 @@ func TestArchPreview(t *testing.T) {
 -Si) printf 'Repository      : extra\nName            : kitty\nVersion         : 0.51.1-1\nDescription     : A terminal\nInstalled Size  : 81.93 MiB\n\nRepository      : extra\nName            : librsync\nVersion         : 1:2.3.4-2\nDescription     : Deltas\nInstalled Size  : 101.00 KiB\n\n' ;;
 esac`})
 	records, err := For("arch", Env{Cache: t.TempDir()}).Preview([]string{"kitty"}, InstallOptions{})
-	want := "librsync|1:2.3.4-2|extra|0.10 MiB|Deltas\nkitty|0.51.1-1|extra|81.93 MiB|A terminal"
+	want := "librsync|1:2.3.4-2|extra|103424|Deltas\nkitty|0.51.1-1|extra|85909832|A terminal"
 	if got := inventory(records); got != want || err != nil {
 		t.Errorf("got\n%s\nwant\n%s\n%v", got, want, err)
 	}

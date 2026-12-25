@@ -142,9 +142,9 @@ manager cannot preview, it asks as it does.
 $ upkg add kitty
 NAME                     VERSION    REPO   SIZE       EXPLICIT  RANK  DESCRIPTION
 kitty                    0.51.1-1   extra  81.93 MiB  yes       77    A modern, hackable, …
-kitty-shell-integration  0.51.1-1   extra  0.09 MiB   no        77    Shell integration …
-kitty-terminfo           0.51.1-1   extra  0.00 MiB   no        79    Terminfo for kitty, …
-librsync                 1:2.3.4-2  extra  0.10 MiB   no        91    Library for calculating …
+kitty-shell-integration  0.51.1-1   extra  93.23 KiB  no        77    Shell integration …
+kitty-terminfo           0.51.1-1   extra  3.63 KiB   no        79    Terminfo for kitty, …
+librsync                 1:2.3.4-2  extra  98.38 KiB  no        91    Library for calculating …
 upkg: Proceed with installation? [Y/n]
 ```
 
@@ -194,9 +194,9 @@ So do upkg's own: `names` (name), `group` (group, packages), `group packages`
 (id, package), `catalog find` (id, description), `catalog tags` (tag, packages),
 `catalog ids` (id, and with `-d` description), and `catalog show` (every field).
 A system that lacks a field leaves it empty, such as Debian's search versions.
-Sizes are in MiB, but the catalog's `size` is in bytes, and in MiB only in human
-output. In `info`, `repository` is the system's package repository, such as
-Arch's `extra`, and `source` the project's code repository, from the catalog.
+Sizes are in bytes, and in human output in B, KiB, MiB, or GiB, as pacman prints
+them. In `info`, `repository` is the system's package repository, such as Arch's
+`extra`, and `source` the project's code repository, from the catalog.
 
 ### 📈 Popularity
 
@@ -402,7 +402,7 @@ changes that.
 | `description`, `license` | The package manager, else the repository                                       |
 | `url`                    | The package manager; the repository's homepage when that is only the repo page |
 | `repo`                   | `url` on a known forge, else a source URL in the package's build recipe        |
-| `size`                   | Installed size from the package manager, such as `6.91 MiB`                    |
+| `size`                   | Installed size from the package manager, in bytes, such as `7245660`           |
 | `language`, `loc`        | The repository's primary language, and its bytes divided by 35                 |
 | `stars`                  | The repository's stars: GitHub's and Codeberg's stars, GitLab's star count     |
 

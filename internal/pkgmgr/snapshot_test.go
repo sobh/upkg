@@ -40,7 +40,8 @@ esac
 	})
 }
 
-// The snapshot Go writes is the shell's, byte for byte.
+// The snapshot Go writes is the recorded one, byte for byte: the shell's,
+// but for the sizes, in bytes.
 func TestWritePacmanSnapshot(t *testing.T) {
 	pacmanStubs(t)
 	t.Setenv("COLUMNS", "40")
@@ -55,7 +56,7 @@ func TestWritePacmanSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 		if want := recorded(t, "arch/snapshot/"+name); string(got) != want {
-			t.Errorf("%s differs from the shell's:\n--- got\n%s--- want\n%s", name, got, want)
+			t.Errorf("%s differs from the recorded one:\n--- got\n%s--- want\n%s", name, got, want)
 		}
 		if info, _ := os.Stat(filepath.Join(dir, name)); info.Mode().Perm() != 0o644 {
 			t.Errorf("%s: mode %v", name, info.Mode().Perm())

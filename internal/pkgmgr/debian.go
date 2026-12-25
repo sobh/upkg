@@ -1,7 +1,6 @@
 package pkgmgr
 
 import (
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -80,8 +79,8 @@ func (b *debian) Info(names []string) (Records, error) {
 	flush := func() {
 		if f["Package"] != "" {
 			size := ""
-			if kib, err := strconv.ParseFloat(f["Installed-Size"], 64); err == nil {
-				size = fmt.Sprintf("%.2f MiB", kib/1024)
+			if kib, err := strconv.ParseInt(f["Installed-Size"], 10, 64); err == nil && kib > 0 {
+				size = strconv.FormatInt(kib*1024, 10)
 			}
 			depends := strings.ReplaceAll(parens.ReplaceAllString(f["Depends"], ""), ", ", " ")
 			records = append(records, []string{

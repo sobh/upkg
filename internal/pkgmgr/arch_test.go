@@ -38,7 +38,7 @@ func TestParsePacmanInfo(t *testing.T) {
 	}
 	rg, git := records[0], records[1]
 	if strings.Join(rg[:3], "|") != "ripgrep|16.0.0-1|extra" || rg[6] != "glibc libgcc pcre2" ||
-		!strings.HasSuffix(rg[3], " MiB") || rg[5] != "https://github.com/BurntSushi/ripgrep" {
+		rg[3] != "4387379" || rg[5] != "https://github.com/BurntSushi/ripgrep" {
 		t.Errorf("ripgrep = %q", rg)
 	}
 	if git[0] != "git" || !strings.Contains(git[6], "perl-error") {
@@ -53,13 +53,13 @@ func TestOwner(t *testing.T) {
 	}
 }
 
-func TestMiB(t *testing.T) {
+func TestBytesOf(t *testing.T) {
 	for size, want := range map[string]string{
-		"4284.55 KiB": "4.18 MiB", "8657KB": "8.45 MiB", "74MB": "74.00 MiB",
-		"0B": "", "6200B": "0.01 MiB", "1.2 GiB": "1228.80 MiB", "": "",
+		"4284.55 KiB": "4387379", "8657KB": "8864768", "74MB": "77594624",
+		"0B": "", "6200B": "6200", "6200": "6200", "1.2 GiB": "1288490189", "": "",
 	} {
-		if got := mib(size); got != want {
-			t.Errorf("mib(%q) = %q, want %q", size, got, want)
+		if got := bytesOf(size); got != want {
+			t.Errorf("bytesOf(%q) = %q, want %q", size, got, want)
 		}
 	}
 }

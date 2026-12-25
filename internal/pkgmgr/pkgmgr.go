@@ -6,8 +6,8 @@ package pkgmgr
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -199,9 +199,9 @@ func uniqueSorted(names []string) []string {
 	return out
 }
 
-// mib returns a size, such as "4284.55 KiB", "5388KB", or "12 MB", in MiB,
-// or "" for none, such as a meta package's.
-func mib(size string) string {
+// bytesOf returns a size, such as "4284.55 KiB", "5388KB", or "12 MB", in
+// bytes, or "" for none, such as a meta package's.
+func bytesOf(size string) string {
 	size = strings.TrimSpace(size)
 	if size == "" {
 		return ""
@@ -214,15 +214,14 @@ func mib(size string) string {
 	unit := strings.ToUpper(strings.TrimSpace(size[end:]))
 	switch {
 	case strings.HasPrefix(unit, "K"):
-		number /= 1024
-	case strings.HasPrefix(unit, "G"):
-		number *= 1024
+		number *= 1 << 10
 	case strings.HasPrefix(unit, "M"):
-	default:
-		number /= 1048576
+		number *= 1 << 20
+	case strings.HasPrefix(unit, "G"):
+		number *= 1 << 30
 	}
 	if number == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%.2f MiB", number)
+	return strconv.FormatInt(int64(math.Round(number)), 10)
 }

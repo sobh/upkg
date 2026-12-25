@@ -271,7 +271,7 @@ func parsePacmanInfo(out string) Records {
 		if fields["Name"] != "" {
 			records = append(records, []string{
 				fields["Name"], fields["Version"], fields["Repository"],
-				mib(fields["Installed Size"]), fields["Licenses"], fields["URL"],
+				bytesOf(fields["Installed Size"]), fields["Licenses"], fields["URL"],
 				fields["Depends On"], fields["Description"],
 			})
 		}

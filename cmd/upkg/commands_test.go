@@ -193,7 +193,7 @@ esac
 	}
 	out, err := run("n\n", "add", "kitty")
 	if err == nil || !strings.Contains(out, "kitty\t0.51.1-1\textra\t85909832\tyes\tA terminal") ||
-		!strings.Contains(out, "librsync\t1:2.3.4-2\textra\t104858\tno\tDeltas") ||
+		!strings.Contains(out, "librsync\t1:2.3.4-2\textra\t103424\tno\tDeltas") ||
 		!strings.Contains(out, "Proceed with installation? [Y/n]") || strings.Contains(out, "error") {
 		t.Errorf("no: %v\n%s", err, out)
 	}

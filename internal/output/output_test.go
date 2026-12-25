@@ -85,7 +85,8 @@ func TestReadable(t *testing.T) {
 		{"version", "2.20261219.1-1", "2.20261219.1-1"},
 		{"version", "1.2.3.abcdef-1", "1.2.3.abcdef-1"},
 		{"description", "56854", "56854"},
-		{"size", "7245660", "6.91 MiB"}, {"size", "0", "0.00 MiB"}, {"size", "", ""},
+		{"size", "7245660", "6.91 MiB"}, {"size", "0", "0 B"}, {"size", "512", "512 B"},
+		{"size", "4739", "4.63 KiB"}, {"size", "1288490189", "1.20 GiB"}, {"size", "", ""},
 		{"size", "6.91 MiB", "6.91 MiB"},
 	} {
 		if got := Readable(c.field, c.value); got != c.want {

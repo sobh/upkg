@@ -131,7 +131,7 @@ func (b *void) Info(names []string) (Records, error) {
 			version = f["pkgver"][len(name)+1:]
 		}
 		records = append(records, []string{
-			name, version, f["repository"], mib(f["installed_size"]), f["license"],
+			name, version, f["repository"], bytesOf(f["installed_size"]), f["license"],
 			f["homepage"], versions.ReplaceAllString(f["run_depends"], ""), f["short_desc"],
 		})
 	}
