@@ -467,10 +467,11 @@ completes itself in zsh, bash, and fish: their scripts come from
 generates, and ask upkg for each completion. It completes every command and
 option, the values of `-o`, `-c`, `-s`, `-k`, and `-j`, group names, catalog ids
 with their descriptions, and the system's own package names: the ones it can
-install for `add` and `info`, with the AUR's on Arch, and the installed ones for
-`rm`, `files`, and `ls`. `owner` completes commands, and files once the word has
-a slash. The same cobra commands parse and run upkg's command line, so the
-completions always match it.
+install for `add`, `info`, and `find`, with the AUR's on Arch, and the installed
+ones for `rm`, `files`, and `ls`. `owner` completes commands, and files once the
+word has a slash. The old names complete only when no command's name starts the
+word: `ins` completes to `install`, while `up` stays `up`. The same cobra
+commands parse and run upkg's command line, so the completions always match it.
 
 The package names come from the same lists as `upkg names [-i] PREFIX`. The
 installable ones are cached for a day in `/var/cache/upkg/names/`, so completing

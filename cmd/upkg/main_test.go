@@ -51,6 +51,33 @@ func TestAliases(t *testing.T) {
 	}
 }
 
+// A word completes to the aliases only when no command's name starts it.
+func TestCompleteAliases(t *testing.T) {
+	root := (&app{}).commandTree()
+	group, _, _ := root.Find([]string{"group"})
+	catalog, _, _ := root.Find([]string{"catalog"})
+	for _, test := range []struct {
+		cmd    *cobra.Command
+		prefix string
+		want   string
+	}{
+		{root, "", ""}, {root, "up", ""}, {root, "r", ""}, {root, "h", ""},
+		{root, "ins", "install"}, {root, "se", "search"}, {root, "ver", "versions"},
+		{root, "pru", "prune"}, {root, "re", "remove"}, {root, "li", "list"},
+		{root, "na", ""}, {root, "x", ""},
+		{group, "i", "install"}, {group, "a", ""},
+		{catalog, "u", "update"}, {catalog, "se", "search"}, {catalog, "s", ""},
+	} {
+		var got []string
+		for _, completion := range aliasesOf(test.cmd, test.prefix) {
+			got = append(got, strings.SplitN(completion, "\t", 2)[0])
+		}
+		if strings.Join(got, " ") != test.want {
+			t.Errorf("%s %q: %q; want %q", test.cmd.Name(), test.prefix, got, test.want)
+		}
+	}
+}
+
 // Every command in the help has examples, but the maintainers'.
 func TestCommandsHaveExamples(t *testing.T) {
 	var walk func(cmd *cobra.Command)

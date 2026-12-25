@@ -127,7 +127,7 @@ func (a *app) command(use, short string, d details, args cobra.CompletionFunc, r
 // are no words, else prints its help, and else reports the unknown one.
 func (a *app) parent(use, short string, d details, alone func() int) *cobra.Command {
 	cmd := &cobra.Command{Use: use, Short: short, Long: d.long, Example: d.example,
-		ValidArgsFunction: cobra.NoFileCompletions, Args: cobra.ArbitraryArgs}
+		ValidArgsFunction: completeAliases, Args: cobra.ArbitraryArgs}
 	cmd.RunE = func(cmd *cobra.Command, words []string) error {
 		a.running = cmd
 		if len(words) == 0 && alone != nil {
@@ -308,6 +308,7 @@ func (a *app) commandTree() *cobra.Command {
 	root := &cobra.Command{Use: "upkg [OPTION...] COMMAND [ARGUMENT...]",
 		Short: "One package command and package catalog", Long: rootHelp,
 		Args: cobra.ArbitraryArgs, SilenceErrors: true, SilenceUsage: true,
+		ValidArgsFunction: completeAliases,
 		CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true},
 		PersistentPreRunE: func(cmd *cobra.Command, words []string) error { return a.setup(cmd, words) }}
 	root.RunE = func(cmd *cobra.Command, words []string) error {
@@ -585,7 +586,40 @@ func completeCommands(cmd *cobra.Command, args []string, prefix string) ([]cobra
 			names = append(names, cobra.CompletionWithDesc(sub.Name(), sub.Short))
 		}
 	}
+	if len(names) == 0 {
+		names = aliasesOf(parent, prefix)
+	}
 	return names, cobra.ShellCompDirectiveNoFileComp
+}
+
+// completeAliases completes a command's first word to its subcommands'
+// aliases; cobra completes their names.
+func completeAliases(cmd *cobra.Command, args []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	if len(args) > 0 {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	return aliasesOf(cmd, prefix), cobra.ShellCompDirectiveNoFileComp
+}
+
+// aliasesOf returns the aliases of a command's subcommands that start with
+// a prefix, when none of their names does: an old name, such as ins for
+// install, still completes, and the names stay the only ones listed.
+func aliasesOf(cmd *cobra.Command, prefix string) []cobra.Completion {
+	var aliases []cobra.Completion
+	for _, sub := range cmd.Commands() {
+		if sub.Hidden {
+			continue
+		}
+		if strings.HasPrefix(sub.Name(), prefix) {
+			return nil
+		}
+		for _, alias := range sub.Aliases {
+			if strings.HasPrefix(alias, prefix) {
+				aliases = append(aliases, cobra.CompletionWithDesc(alias, sub.Short))
+			}
+		}
+	}
+	return aliases
 }
 
 // completeIDs completes catalog ids, with their descriptions.
