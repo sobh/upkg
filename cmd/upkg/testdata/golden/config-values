@@ -3,6 +3,6 @@ exit 0
 --- stdout
 box
 hera
-name,version,installed,origin,size,rank,description
+name,version,installed,origin,size,rank,worth,description
 arch
 --- stderr

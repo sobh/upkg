@@ -472,32 +472,49 @@ of lists, and with -l LIST in that list, as ~NAME with -d, for apply.` + package
 		return pflag.NormalizedName(name)
 	})
 
-	find := alias(a.command("find [-i] TERM...", "Search the package lists", details{
+	var findOrigin, findOutdated string
+	find := alias(a.command("find [-i] [--origin ORIGIN] TERM...", "Search the package lists", details{
 		long: `Search the system's package lists, and on Arch the AUR's, for the packages
 whose name or description has every term: the package named TERM first, then
 the system's, then the AUR's, each highest ranked first. In human output the
 most relevant come last, just above the prompt, unless UPKG_SEARCH_ORDER is
-first.`,
+first. --origin keeps those from official, community, or local, and
+--outdated those whose version is up to date (none), has an update, or is
+flagged; several of either separated by commas.`,
 		example: `  upkg find ripgrep
-  upkg find -i font mono`}, a.completePackages(false),
-		func(args []string) int { return a.searchCommand(args, installedOnly) }), "search")
+  upkg find -i font mono
+  upkg find --origin official fzf`}, a.completePackages(false),
+		func(args []string) int { return a.searchCommand(args, installedOnly, findOrigin, findOutdated) }), "search")
 	find.Flags().BoolVarP(&installedOnly, "installed", "i", false, "Installed packages only")
+	find.Flags().StringVar(&findOrigin, "origin", "", "Only the packages from `ORIGIN`: official, community, or local; several separated by commas")
+	find.RegisterFlagCompletionFunc("origin", values(pkgmgr.Official, pkgmgr.Community, pkgmgr.Local))
+	find.Flags().StringVar(&findOutdated, "outdated", "", "Only the packages whose version is `STATE`: none (installed, up to date), update, or flagged; several separated by commas")
+	find.RegisterFlagCompletionFunc("outdated", values(outdatedStates...))
 
-	list := alias(a.command("ls [-eu] [-s FIELD] [PACKAGE...]", "List installed packages", details{
+	list := alias(a.command("ls [-eu] [--origin ORIGIN] [--outdated STATE] [-s FIELD] [PACKAGE...]", "List installed packages", details{
 		long: `List the installed packages, or those named, as find lists its results:
-with their versions, repositories, sizes, ranks, and descriptions, and why
-each is outdated: an update, a flag on Arch or the AUR, or a newer version
-upstream. They are in name order, or with -s by a field: numbers the largest
-first, and in human output, as find, the largest last. -e lists only the
-packages installed by name, not as dependencies; -u only those with an
-update.`,
+with their versions, repositories, origins, sizes, ranks, and descriptions,
+and why each is outdated: an update, or a flag on the AUR. They are in name
+order, or with -s by a field: numbers the largest first, and in human output,
+as find, the largest last. -e lists only the packages installed by name, not
+as dependencies; -u only those with an update; --origin only those from
+official, community, or local; --outdated only those whose version is up to
+date (none), has an update, or is flagged; several of either separated by
+commas.`,
 		example: `  upkg ls
   upkg ls -e -s size
   upkg ls -u
+  upkg ls --origin community
+  upkg ls --origin community,local
+  upkg ls --outdated update,flagged
   upkg ls bash zsh`}, a.completePackages(true),
 		func(args []string) int { return a.list(args, lo) }), "list", "versions")
 	list.Flags().BoolVarP(&lo.explicit, "explicit", "e", false, "Only the packages installed by name")
 	list.Flags().BoolVarP(&lo.upgradable, "upgradable", "u", false, "Only the packages with an update")
+	list.Flags().StringVar(&lo.origin, "origin", "", "Only the packages from `ORIGIN`: official, community, or local; several separated by commas")
+	list.RegisterFlagCompletionFunc("origin", values(pkgmgr.Official, pkgmgr.Community, pkgmgr.Local))
+	list.Flags().StringVar(&lo.outdated, "outdated", "", "Only the packages whose version is `STATE`: none (up to date), update, or flagged; several separated by commas")
+	list.RegisterFlagCompletionFunc("outdated", values(outdatedStates...))
 	list.Flags().StringVarP(&lo.sort, "sort", "s", "name", "Sort by `FIELD`, such as size or rank; -FIELD reverses")
 	list.RegisterFlagCompletionFunc("sort", values(listFields...))
 
@@ -741,7 +758,7 @@ func (a *app) completeColumns(_ *cobra.Command, _ []string, word string) ([]cobr
 	var columns []cobra.Completion
 	for _, column := range []string{"name", "version", "repository", "origin", "installed", "description",
 		"arch_installs", "debian_installs", "aur_votes", "aur_popularity", "rank",
-		"outdated"} {
+		"outdated", "worth"} {
 		if strings.HasPrefix(column, prefix) {
 			columns = append(columns, done+column)
 		}

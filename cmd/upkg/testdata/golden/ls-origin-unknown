@@ -1,0 +1,6 @@
+$ upkg ls --origin bogus
+exit 1
+--- stdout
+--- stderr
+upkg: error: No such origin: bogus; the origins: official, community, local
+Usage: upkg ls [-eu] [--origin ORIGIN] [--outdated STATE] [-s FIELD] [PACKAGE...]

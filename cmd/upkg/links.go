@@ -1,12 +1,55 @@
 package main
 
 import (
+	"math"
 	"slices"
+	"strconv"
 
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/pkgmgr"
 	"github.com/sobh/upkg/internal/popularity"
 )
+
+// addDerived fills the fields upkg works out from others, where a table
+// has them: origin, from the repository, and worth, from rank and size.
+func (a *app) addDerived(t output.Table) {
+	a.addOrigins(t)
+	addWorth(t)
+}
+
+// addWorth fills a table's worth, where it has one and it is empty: rank
+// per log of size, rank ÷ log₂(size in KiB), one decimal; sizes under
+// 2 KiB as 2, so that the divisor is never under 1. Empty without a rank or
+// a size. Rows short of it are lengthened, in place.
+func addWorth(t output.Table) {
+	worth, rank, size := slices.Index(t.Fields, "worth"), slices.Index(t.Fields, "rank"), slices.Index(t.Fields, "size")
+	if worth < 0 || rank < 0 || size < 0 {
+		return
+	}
+	for r, row := range t.Rows {
+		for len(row) < len(t.Fields) {
+			row = append(row, "")
+		}
+		if row[worth] == "" {
+			row[worth] = worthOf(row[rank], row[size])
+		}
+		t.Rows[r] = row
+	}
+}
+
+// worthOf returns a rank's worth for a size in bytes, as addWorth works it
+// out: "" without either.
+func worthOf(rank, size string) string {
+	r, err := strconv.ParseFloat(rank, 64)
+	if err != nil {
+		return ""
+	}
+	bytes, err := strconv.ParseFloat(size, 64)
+	if err != nil || bytes <= 0 {
+		return ""
+	}
+	return strconv.FormatFloat(r/math.Log2(max(bytes/1024, 2)), 'f', 1, 64)
+}
 
 // addOrigins fills a table's origin, where it has one and it is empty, from
 // each row's repository, as this system tells where a package comes from;

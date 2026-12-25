@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sobh/upkg/internal/config"
+	"github.com/sobh/upkg/internal/output"
 )
 
 func terminal(stdout, stderr bool, width int) Terminal {
@@ -205,12 +206,15 @@ func TestHeatmap(t *testing.T) {
 	}
 }
 
-// Icons stand alone in action, installed, and origin by default; off
+// Icons stand alone in action, installed, explicit, outdated, origin, rank, and
+// worth by default; off
 // for none, and none without icons.
 func TestIconsAlone(t *testing.T) {
 	env := []string{"TERM=foot", "LANG=en_US.UTF-8"}
 	u, _ := Setup("", config.Settings{}, env, terminal(true, true, 80))
-	if !u.Style.Alone["action"] || !u.Style.Alone["installed"] || !u.Style.Alone["origin"] || len(u.Style.Alone) != 3 {
+	if !u.Style.Alone["action"] || !u.Style.Alone["installed"] || !u.Style.Alone["explicit"] ||
+		!u.Style.Alone["outdated"] || !u.Style.Alone["origin"] || !u.Style.Alone["rank"] ||
+		!u.Style.Alone["worth"] || len(u.Style.Alone) != 7 {
 		t.Errorf("alone = %v", u.Style.Alone)
 	}
 	u, _ = Setup("", config.Settings{"style.icons.alone": "off"}, env, terminal(true, true, 80))
@@ -235,5 +239,42 @@ func TestNerdWidth(t *testing.T) {
 	}
 	if _, err := Setup("", config.Settings{"style.icons.nerd": "thin"}, env, terminal(true, true, 80)); err == nil {
 		t.Error("style.icons.nerd thin")
+	}
+}
+
+// The icons' widths are measured on a terminal, once each, and Width
+// counts them so; not when piped, nor without icons.
+func TestMeasureIcons(t *testing.T) {
+	var asked []string
+	tty := terminal(true, true, 80)
+	tty.Measure = func(texts []string) map[string]int {
+		asked = texts
+		return map[string]int{"📦": 1}
+	}
+	env := []string{"TERM=foot", "LANG=en_US.UTF-8"}
+	u, _ := Setup("", config.Settings{"style.icons.totals": "📦", "style.icons.header.name": "📦"}, env, tty)
+	t.Cleanup(func() { output.SetMeasured(nil) })
+	if u.IconWidths["📦"] != 1 || output.Width("📦") != 1 {
+		t.Errorf("widths %v, Width %d", u.IconWidths, output.Width("📦"))
+	}
+	if strings.Count(strings.Join(asked, " "), "📦") != 1 {
+		t.Errorf("asked: %v", asked)
+	}
+	asked = nil
+	tty.IsTerminal = func(*os.File) bool { return false }
+	if u, _ := Setup("", config.Settings{}, env, tty); u.IconWidths != nil || asked != nil {
+		t.Errorf("piped: %v, asked %v", u.IconWidths, asked)
+	}
+}
+
+// style.icons.info puts header icons beside info's field names; off by
+// default.
+func TestTitleIcons(t *testing.T) {
+	env := []string{"TERM=foot", "LANG=en_US.UTF-8"}
+	if u, _ := Setup("", config.Settings{}, env, terminal(true, true, 80)); u.Style.TitleIcons {
+		t.Error("on by default")
+	}
+	if u, _ := Setup("", config.Settings{"style.icons.info": "true"}, env, terminal(true, true, 80)); !u.Style.TitleIcons {
+		t.Error("off with true")
 	}
 }

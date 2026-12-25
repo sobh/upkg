@@ -3,4 +3,4 @@ exit 1
 --- stdout
 --- stderr
 upkg: error: aur could be aur_votes or aur_popularity.
-Usage: upkg ls [-eu] [-s FIELD] [PACKAGE...]
+Usage: upkg ls [-eu] [--origin ORIGIN] [--outdated STATE] [-s FIELD] [PACKAGE...]

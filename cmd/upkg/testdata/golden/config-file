@@ -12,18 +12,20 @@ footer	UPKG_FOOTER	9	TMP/config/upkg/config.toml
 links	UPKG_LINKS	auto	default
 search_order	UPKG_SEARCH_ORDER	last	default
 columns.ls	UPKG_LS_COLUMNS	name,size	TMP/config/upkg/config.toml
-columns.find	UPKG_FIND_COLUMNS	name,version,installed,origin,size,rank,description	default
+columns.find	UPKG_FIND_COLUMNS	name,version,installed,origin,size,rank,worth,description	default
+columns.info	UPKG_INFO_COLUMNS	description,url,source,size,origin,repository,version,outdated,depends,license,rank,worth,arch_installs,debian_installs,aur_popularity,aur_votes	default
 repology.enabled	UPKG_REPOLOGY	false	environment
 repology.repo	UPKG_REPOLOGY_REPO	arch	default
 style.color	UPKG_COLOR	auto	default
 style.theme	UPKG_THEME	auto	default
 style.dark		dark	default
 style.light		light	default
-style.heatmap	UPKG_HEATMAP	size,rank,aur_votes,aur_popularity,arch_installs,debian_installs	default
+style.heatmap	UPKG_HEATMAP	size,rank,worth,aur_votes,aur_popularity,arch_installs,debian_installs	default
 style.icons.show	UPKG_ICONS	auto	default
 style.icons.set	UPKG_ICON_SET	emoji	default
 style.icons.nerd		wide	default
-style.icons.alone		action,installed,origin	default
+style.icons.info		false	default
+style.icons.alone		action,installed,explicit,outdated,origin,rank,worth	default
 style.labels.repository		REPOSITORY	TMP/config/upkg/config.toml
 style.fields.action.drift		33	TMP/config/upkg/config.toml
 style.fields.name		1;36	TMP/config/upkg/config.toml

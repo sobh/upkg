@@ -247,7 +247,7 @@ func TestDetailsZebra(t *testing.T) {
 				shaded = append(shaded, strings.Fields(strings.NewReplacer("│", " ", "\x1b[7m", " ", "\x1b[0m", " ").Replace(line))[0])
 			}
 		}
-		if strings.Join(shaded, " ") != "repository" {
+		if strings.Join(shaded, " ") != "Repository" {
 			t.Errorf("box %v: shaded %v", box, shaded)
 		}
 	}
@@ -340,7 +340,7 @@ func TestHeat(t *testing.T) {
 	var b strings.Builder
 	s.Heat = map[string][]string{"size": {"32", "31"}}
 	Human(&b, Table{Fields: []string{"name", "size"}, Rows: [][]string{{"a", "1"}, {"b", "2048"}}}, s)
-	if out := b.String(); !strings.Contains(out, "\x1b[32m1 B") || !strings.Contains(out, "\x1b[31m2.00 KiB") {
+	if out := b.String(); !strings.Contains(out, "\x1b[32m1   B") || !strings.Contains(out, "\x1b[31m2.00 KiB") {
 		t.Errorf("no heat in:\n%q", out)
 	}
 	if (Style{Heat: s.Heat}).heat(table) != nil {
@@ -454,5 +454,85 @@ func TestRoomy(t *testing.T) {
 	}
 	if got := (Style{NarrowNerd: true}).roomy("\uf0c0"); got != "\uf0c0" {
 		t.Errorf("nerd, narrow: %q", got)
+	}
+}
+
+// A text's width counts its icons as measured: ⛩️ one column where the
+// terminal moves one, and ⛩ within it not again.
+func TestMeasuredWidth(t *testing.T) {
+	SetMeasured(map[string]int{"⛩️": 1, "📦": 2})
+	t.Cleanup(func() { SetMeasured(nil) })
+	if got := Width("⛩️ extra"); got != 7 {
+		t.Errorf("⛩️ extra: %d", got)
+	}
+	if got := Width("📦 ⛩️⛩️"); got != 5 {
+		t.Errorf("📦 ⛩️⛩️: %d", got)
+	}
+	if len(measured) != 1 {
+		t.Errorf("measured as Unicode says, kept: %v", measured)
+	}
+}
+
+// Details keeps the words beside the icons of columns that stand alone in
+// tables.
+func TestDetailsKeepWords(t *testing.T) {
+	table := Table{Fields: []string{"name", "origin"}, Rows: [][]string{{"fzf", "official"}}}
+	var b strings.Builder
+	Details(&b, table, Style{Box: true, Unicode: true, Alone: map[string]bool{"origin": true},
+		Icons: map[string]string{"origin.official": "O"}})
+	if !strings.Contains(b.String(), "O official") {
+		t.Errorf("no word in:\n%s", b.String())
+	}
+}
+
+// Details names fields by their titles, after their header icons only
+// with TitleIcons.
+func TestDetailsTitles(t *testing.T) {
+	table := Table{Fields: []string{"name", "aur_votes", "debian_installs", "url"}, Rows: [][]string{{"fzf", "12", "3.75%", "u"}}}
+	var b strings.Builder
+	Details(&b, table, Style{Box: true, Unicode: true, TitleIcons: true, Icons: map[string]string{"header.aur_votes": "V"}})
+	for _, want := range []string{"│ V AUR Votes ", "│ Debian Installs ", "│ URL "} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("no %q in:\n%s", want, b.String())
+		}
+	}
+	b.Reset()
+	Details(&b, table, Style{Box: true, Unicode: true, Icons: map[string]string{"header.aur_votes": "V"}})
+	if !strings.Contains(b.String(), "│ AUR Votes ") {
+		t.Errorf("an icon without TitleIcons:\n%s", b.String())
+	}
+}
+
+// Sizes are right-aligned, bytes' unit padded as wide as KiB's, so that
+// their numbers end in one column.
+func TestSizeAlignment(t *testing.T) {
+	table := Table{Fields: []string{"name", "size"}, Rows: [][]string{{"a", "512"}, {"b", "4739"}, {"c", "1288490189"}}}
+	var b strings.Builder
+	Human(&b, table, Style{Box: true, Unicode: true})
+	for _, want := range []string{"│  512   B │", "│ 4.63 KiB │", "│ 1.20 GiB │", "│     SIZE │"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("no %q in:\n%s", want, b.String())
+		}
+	}
+}
+
+// An installed, checked version with nothing to update has outdated.none's
+// icon; one not installed, or not checked, none.
+func TestUpToDateIcon(t *testing.T) {
+	icons := map[string]string{"outdated.none": "=", "outdated.update": "U"}
+	table := Table{Fields: []string{"name", "version", "installed", "_outdated"}, Rows: [][]string{
+		{"a", "1.0", "yes", ""}, {"b", "2.0", "no", ""}, {"c", "3.0", "yes", "update"},
+	}}
+	var b strings.Builder
+	Human(&b, table, Style{Box: true, Unicode: true, Icons: icons})
+	for _, want := range []string{"│ = 1.0   │", "│ 2.0     │", "│ U 3.0   │"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("no %q in:\n%s", want, b.String())
+		}
+	}
+	b.Reset()
+	Human(&b, Table{Fields: []string{"name", "version"}, Rows: [][]string{{"a", "1.0"}}}, Style{Icons: icons})
+	if strings.Contains(b.String(), "=") {
+		t.Errorf("an unchecked version marked:\n%s", b.String())
 	}
 }

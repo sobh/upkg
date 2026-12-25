@@ -80,8 +80,8 @@ links        = "auto"
 search_order = "last"
 
 [columns]
-ls   = ["name", "version", "repository", "size", "rank", "description"]
-find = ["name", "version", "installed", "repository", "size", "rank", "description"]
+ls   = ["name", "version", "origin", "size", "rank", "worth", "description"]
+find = ["name", "version", "installed", "origin", "size", "rank", "worth", "description"]
 
 [repology]
 enabled = true
@@ -127,34 +127,36 @@ Every setting at its default, as `upkg config defaults` prints it, is
 
 ## 🔧 Settings
 
-| Key                  | Environment               | Type    | Default                        | Sets                                                                                                        |
-| -------------------- | ------------------------- | ------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `system`             | `UPKG_SYSTEM` only        | string  | found from the package manager | Act for another system: `arch`, `void`, `debian`, `fedora`, `openbsd`                                       |
-| `host`               | `UPKG_HOST` only          | string  | the host name, no domain       | This host's name in `hosts/`                                                                                |
-| `lists`              | `UPKG_LISTS` only         | string  | `~/.config/upkg`               | The directory of `hosts/`, `lists/`, and `packages.map`                                                     |
-| `aur_helper`         | `UPKG_AUR_HELPER`         | string  | `yay`, else `paru`             | The AUR helper on Arch                                                                                      |
-| `cache`              | `UPKG_CACHE`              | string  | `/var/cache/upkg`              | The [index](index.md)'s cache                                                                               |
-| `output`             | `UPKG_OUTPUT`             | string  | `auto`                         | The output format: `human`, `text`, `json`, or `auto` (human on a terminal, else text)                      |
-| `table`              | `UPKG_TABLE`              | string  | `box`                          | The tables' style: `box` or `plain`                                                                         |
-| `footer`             | `UPKG_FOOTER`             | number  | `4`                            | Repeat the header at the bottom of tables with more rows than this                                          |
-| `links`              | `UPKG_LINKS`              | string  | `auto`                         | Terminal hyperlinks: `auto` (none on the Linux console), or `off`                                           |
-| `search_order`       | `UPKG_SEARCH_ORDER`       | string  | `last`                         | Where `find` puts the best matches: `first` or `last`                                                       |
-| `columns.ls`         | `UPKG_LS_COLUMNS`         | list    | see [output](output.md)        | `ls`'s human columns                                                                                        |
-| `columns.find`       | `UPKG_FIND_COLUMNS`       | list    | see [output](output.md)        | `find`'s human columns                                                                                      |
-| `repology.enabled`   | `UPKG_REPOLOGY`           | boolean | `true`                         | Whether upkg asks [Repology](index.md#-repology)                                                            |
-| `repology.repo`      | `UPKG_REPOLOGY_REPO` only | string  | from `/etc/os-release`         | Repology's repository for this system, such as `debian_13`                                                  |
-| `style.color`        | `UPKG_COLOR`              | string  | `auto`                         | The colors: `auto` (the terminal's), `truecolor`, `256`, `16`, or `off`; never more than the terminal shows |
-| `style.theme`        | `UPKG_THEME`              | string  | `auto`                         | The theme: `auto` (`style.dark` or `style.light`, by the terminal's background), or a theme's name          |
-| `style.dark`         |                           | string  | `dark`                         | The theme `auto` picks on a dark background                                                                 |
-| `style.light`        |                           | string  | `light`                        | The theme `auto` picks on a light background                                                                |
-| `style.heatmap`      | `UPKG_HEATMAP`            | list    | size, rank, popularity         | The columns colored by their values' place in the table, from `heat-low` to `heat-high`; `off` for none     |
-| `style.icons.show`   | `UPKG_ICONS`              | string  | `auto`                         | Whether icons show: `auto` (where the terminal can: UTF-8, not the Linux console) or `off`                  |
-| `style.icons.set`    | `UPKG_ICON_SET`           | string  | `emoji`                        | Which icons: `emoji`, `unicode`, `nerd`, or `auto` (`nerd` on Ghostty and WezTerm, else `unicode`)          |
-| `style.icons.nerd`   |                           | string  | `wide`                         | How your font draws Nerd Font icons: `wide`, over the next column, or `narrow` (Mono fonts)                 |
-| `style.icons.alone`  |                           | list    | action, installed, origin      | Columns whose cells show their value's icon without the word; `off` for none                                |
-| `style.icons.KEY`    |                           | string  | the set's                      | A single icon, by `field.value` or field; `""` for none; `header.FIELD` a header's                          |
-| `style.labels.FIELD` |                           | string  | `REPO`, `INS`                  | A header's label                                                                                            |
-| `style.fields.FIELD` |                           | string  | see [output](output.md)        | A field's style, or `FIELD.VALUE`'s: words such as `bold #c678dd`                                           |
+| Key                  | Environment               | Type    | Default                                                    | Sets                                                                                                        |
+| -------------------- | ------------------------- | ------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `system`             | `UPKG_SYSTEM` only        | string  | found from the package manager                             | Act for another system: `arch`, `void`, `debian`, `fedora`, `openbsd`                                       |
+| `host`               | `UPKG_HOST` only          | string  | the host name, no domain                                   | This host's name in `hosts/`                                                                                |
+| `lists`              | `UPKG_LISTS` only         | string  | `~/.config/upkg`                                           | The directory of `hosts/`, `lists/`, and `packages.map`                                                     |
+| `aur_helper`         | `UPKG_AUR_HELPER`         | string  | `yay`, else `paru`                                         | The AUR helper on Arch                                                                                      |
+| `cache`              | `UPKG_CACHE`              | string  | `/var/cache/upkg`                                          | The [index](index.md)'s cache                                                                               |
+| `output`             | `UPKG_OUTPUT`             | string  | `auto`                                                     | The output format: `human`, `text`, `json`, or `auto` (human on a terminal, else text)                      |
+| `table`              | `UPKG_TABLE`              | string  | `box`                                                      | The tables' style: `box` or `plain`                                                                         |
+| `footer`             | `UPKG_FOOTER`             | number  | `4`                                                        | Repeat the header at the bottom of tables with more rows than this                                          |
+| `links`              | `UPKG_LINKS`              | string  | `auto`                                                     | Terminal hyperlinks: `auto` (none on the Linux console), or `off`                                           |
+| `search_order`       | `UPKG_SEARCH_ORDER`       | string  | `last`                                                     | Where `find` puts the best matches: `first` or `last`                                                       |
+| `columns.ls`         | `UPKG_LS_COLUMNS`         | list    | see [output](output.md)                                    | `ls`'s human columns                                                                                        |
+| `columns.find`       | `UPKG_FIND_COLUMNS`       | list    | see [output](output.md)                                    | `find`'s human columns                                                                                      |
+| `columns.info`       | `UPKG_INFO_COLUMNS`       | list    | see [output](output.md)                                    | `info`'s fields, in order, under the name                                                                   |
+| `repology.enabled`   | `UPKG_REPOLOGY`           | boolean | `true`                                                     | Whether upkg asks [Repology](index.md#-repology)                                                            |
+| `repology.repo`      | `UPKG_REPOLOGY_REPO` only | string  | from `/etc/os-release`                                     | Repology's repository for this system, such as `debian_13`                                                  |
+| `style.color`        | `UPKG_COLOR`              | string  | `auto`                                                     | The colors: `auto` (the terminal's), `truecolor`, `256`, `16`, or `off`; never more than the terminal shows |
+| `style.theme`        | `UPKG_THEME`              | string  | `auto`                                                     | The theme: `auto` (`style.dark` or `style.light`, by the terminal's background), or a theme's name          |
+| `style.dark`         |                           | string  | `dark`                                                     | The theme `auto` picks on a dark background                                                                 |
+| `style.light`        |                           | string  | `light`                                                    | The theme `auto` picks on a light background                                                                |
+| `style.heatmap`      | `UPKG_HEATMAP`            | list    | size, rank, popularity                                     | The columns colored by their values' place in the table, from `heat-low` to `heat-high`; `off` for none     |
+| `style.icons.show`   | `UPKG_ICONS`              | string  | `auto`                                                     | Whether icons show: `auto` (where the terminal can: UTF-8, not the Linux console) or `off`                  |
+| `style.icons.set`    | `UPKG_ICON_SET`           | string  | `emoji`                                                    | Which icons: `emoji`, `unicode`, `nerd`, or `auto` (`nerd` on Ghostty and WezTerm, else `unicode`)          |
+| `style.icons.nerd`   |                           | string  | `wide`                                                     | How your font draws Nerd Font icons: `wide`, over the next column, or `narrow` (Mono fonts)                 |
+| `style.icons.info`   |                           | boolean | `false`                                                    | Header icons beside `info`'s field names                                                                    |
+| `style.icons.alone`  |                           | list    | action, installed, explicit, outdated, origin, rank, worth | Columns whose cells show their value's icon without the word; `off` for none                                |
+| `style.icons.KEY`    |                           | string  | the set's                                                  | A single icon, by `field.value` or field; `""` for none; `header.FIELD` a header's                          |
+| `style.labels.FIELD` |                           | string  | `REPO`, `INS`                                              | A header's label                                                                                            |
+| `style.fields.FIELD` |                           | string  | see [output](output.md)                                    | A field's style, or `FIELD.VALUE`'s: words such as `bold #c678dd`                                           |
 
 In the environment, a list is separated by commas or spaces, and a boolean is
 `on`, `true`, `yes`, or `1`, or `off`, `false`, `no`, or `0`. Tables are set in
@@ -247,8 +249,10 @@ search_order = "last"             # best matches first, or last by the prompt
 # The columns of ls's and find's human tables, left to right; -c changes them
 # for a run.
 [columns]
-ls   = ["name", "version", "origin", "size", "rank", "description"]
-find = ["name", "version", "installed", "origin", "size", "rank", "description"]
+ls   = ["name", "version", "origin", "size", "rank", "worth", "description"]
+find = ["name", "version", "installed", "origin", "size", "rank", "worth", "description"]
+# after the name, which titles each:
+info = ["description", "url", "source", "size", "origin", "repository", "version", "outdated", "depends", "license", "rank", "worth", "arch_installs", "debian_installs", "aur_popularity", "aur_votes"]
 
 # ==== Repology ================================================================
 # Repology knows each project's package names on every system. upkg asks it only
@@ -269,7 +273,7 @@ theme   = "auto"   # auto, or a theme's name
 dark    = "dark"   # auto's on a dark background
 light   = "light"  # and on a light one
 # colored by their place; off for none:
-heatmap = ["size", "rank", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"]
+heatmap = ["size", "rank", "worth", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"]
 
 # ==== Icons ===================================================================
 # Icons go beside the words, never instead. show is whether: auto shows them
@@ -283,10 +287,12 @@ heatmap = ["size", "rank", "aur_votes", "aur_popularity", "arch_installs", "debi
 # whose cells, and header, show the icon without the word: ✅ for installed,
 # 🗼 for Arch's repositories; off for none.
 [style.icons]
-show  = "auto"                             # auto (where the terminal can) or off
-set   = "emoji"                            # emoji, unicode, nerd, or auto
-nerd  = "wide"                             # wide (a space after each Nerd Font icon) or narrow (Mono fonts)
-alone = ["action", "installed", "origin"]  # columns whose icons stand for their words; off for none
+show  = "auto"   # auto (where the terminal can) or off
+set   = "emoji"  # emoji, unicode, nerd, or auto
+nerd  = "wide"   # wide (a space after each Nerd Font icon) or narrow (Mono fonts)
+info  = false    # header icons beside info's field names
+# columns whose icons stand for their words; off for none:
+alone = ["action", "installed", "explicit", "outdated", "origin", "rank", "worth"]
 
 action.install         = "📥"  # emoji 📥  nerd   unicode +
 action.install-dep     = "📎"  # emoji 📎  nerd   unicode +
@@ -301,8 +307,10 @@ action.unknown         = "❗"  # emoji ❗  nerd   unicode !
 installed.yes          = "✅"  # emoji ✅  nerd   unicode ✓
 installed.no           = "🔳"  # emoji 🔳  nerd   unicode ·
 explicit.yes           = "📌"  # emoji 📌  nerd   unicode ✓
-outdated.update        = "🆙"  # emoji 🆙  nerd 󰚰  unicode ↑
-outdated.flagged       = "📅"  # emoji 📅  nerd   unicode ⚑
+explicit.no            = "🔗"  # emoji 🔗  nerd   unicode ·
+outdated.none          = "✅"  # emoji ✅  nerd   unicode =
+outdated.update        = "⏳"  # emoji ⏳  nerd 󰚰  unicode ↑
+outdated.flagged       = "🚩"  # emoji 🚩  nerd   unicode ⚑
 totals                 = "📊"  # emoji 📊  nerd   unicode Σ
 origin.community       = "👥"  # emoji 👥  nerd 
 origin.local           = "🏠"  # emoji 🏠  nerd 
@@ -310,7 +318,7 @@ system.arch            = "🗼"  # emoji 🗼  nerd 
 system.void            = "🌀"  # emoji 🌀  nerd 
 system.debian          = "🍥"  # emoji 🍥  nerd 
 system.fedora          = "🎩"  # emoji 🎩  nerd 
-system.openbsd         = "🐡"  # emoji 🐡  nerd 
+system.openbsd         = "🐡"  # emoji 🐡  nerd 
 header.name            = "🔖"  # emoji 🔖  nerd 
 header.package         = "📦"  # emoji 📦  nerd 
 header.version         = "🔢"  # emoji 🔢  nerd 
@@ -332,6 +340,7 @@ header.aur_popularity  = "🔥"  # emoji 🔥  nerd 
 header.rank            = "🏆"  # emoji 🏆  nerd 
 header.outdated        = "⏰"  # emoji ⏰  nerd 
 header.origin          = "🧭"  # emoji 🧭  nerd 
+header.worth           = "💎"  # emoji 💎  nerd 
 
 # ==== Labels ==================================================================
 # The headers' labels, by field, over the built-in ones.
@@ -382,6 +391,8 @@ from.default          = { fg = "muted" }
 icon.installed.yes    = { fg = "good" }
 icon.installed.no     = { fg = "muted" }
 icon.explicit.yes     = { fg = "info" }
+icon.explicit.no      = { fg = "muted" }
+icon.outdated.none    = { fg = "good" }
 icon.outdated.update  = { fg = "info" }
 icon.outdated.flagged = { fg = "warn" }
 icon.origin.community = { fg = "warn" }

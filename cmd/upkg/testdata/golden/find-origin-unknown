@@ -1,0 +1,6 @@
+$ upkg find --origin official,bogus fzf
+exit 1
+--- stdout
+--- stderr
+upkg: error: No such origin: bogus; the origins: official, community, local
+Usage: upkg find [-i] [--origin ORIGIN] TERM...

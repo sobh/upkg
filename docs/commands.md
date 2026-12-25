@@ -93,17 +93,25 @@ and `-git` ones when their repository has new commits; without one,
 
 `find` lists the package named the term first, then the system's packages, then
 the AUR's, each highest ranked first; `-i` (`--installed`) lists installed ones
-only. In human output the most relevant come last, just above the prompt;
-`UPKG_SEARCH_ORDER=first` puts them first.
+only, `--origin` those from `official`, `community`, or `local`, and
+`--outdated` those whose version is up to date (`none`), has an `update`, or is
+`flagged`; several of either separated by commas. In human output the most
+relevant come last, just above the prompt; `UPKG_SEARCH_ORDER=first` puts them
+first.
 
 `ls` lists every installed package, or those named, in name order, with its
-version, repository, size, rank, and description, and why it is outdated. `-e`
-(`--explicit`) lists only the packages installed by name, `-u` (`--upgradable`)
-only those with an update, and `-s FIELD` sorts.
+version, repository, origin, size, rank, and description, and why it is
+outdated. `-e` (`--explicit`) lists only the packages installed by name, `-u`
+(`--upgradable`) only those with an update, `--origin` only those from
+`official`, `community`, or `local` (`--origin community,local`), `--outdated`
+only those whose version is up to date (`none`), has an `update`, or is
+`flagged`, and `-s FIELD` sorts.
 
 ```sh
 upkg ls -e -s size    # what you installed, the largest last
 upkg ls -s -name      # Z to A
+upkg ls --origin community   # on Arch, what came from the AUR
+upkg ls --outdated flagged   # what the AUR flags out of date
 ```
 
 Arch reads pacman's local database, and the repository from the index: a package

@@ -178,9 +178,19 @@ just above the prompt.
 A list: the columns of
 .Cm ls Ns 's
 human output; by default
-.Cm name , version , origin , size , rank ,
+.Cm name , version , origin , size , rank , worth ,
 and
 .Cm description .
+.It Ic columns.info , Ev UPKG_INFO_COLUMNS
+A list: the fields of
+.Cm info Ns 's
+human output, in order, under the name, which titles each package; by
+default
+.Cm description , url , source , size , origin , repository , version ,
+.Cm outdated , depends , license , rank , worth , arch_installs ,
+.Cm debian_installs , aur_popularity ,
+and
+.Cm aur_votes .
 .It Ic columns.find , Ev UPKG_FIND_COLUMNS
 A list: the columns of
 .Cm find Ns 's
@@ -244,7 +254,7 @@ to
 .Cm heat-high :
 a big size is hot, a high rank or popularity cool.
 By default
-.Cm size , rank , aur_votes , aur_popularity , arch_installs ,
+.Cm size , rank , worth , aur_votes , aur_popularity , arch_installs ,
 and
 .Cm debian_installs ;
 .Cm off
@@ -275,13 +285,18 @@ How your font draws Nerd Font icons, which upkg cannot tell:
 the default, over the next column, so upkg puts a space after each; or
 .Cm narrow ,
 within one column, as Symbols Nerd Font Mono does.
+.It Ic style.icons.info
+Whether
+.Cm info
+puts header icons beside its field names; by default
+.Cm false .
 .It Ic style.icons.alone
 Columns whose cells show their icon without the word: the origin's is the
 system's logo, the community's, or this machine's, not which repository.
 By default
-.Cm action , installed ,
+.Cm action , installed , explicit , outdated , origin , rank ,
 and
-.Cm origin ;
+.Cm worth ;
 .Cm off
 for none.
 Where icons are off, the words are back.
@@ -296,8 +311,11 @@ The keys are apply's
 .Cm installed.yes
 and
 .Cm .no ,
-.Cm explicit.yes ,
-.Cm outdated.update
+.Cm explicit.yes
+and
+.Cm .no ,
+.Cm outdated.none ,
+.Cm outdated.update ,
 and
 .Cm outdated.flagged ,
 also an out-of-date version's, update's first,
@@ -383,7 +401,8 @@ action.ambiguous=bold accent action.unknown=bold bad
 setting=bold from.environment=bold warn from.default=muted
 zebra=zebra
 icon.installed.yes=good icon.installed.no=muted
-icon.explicit.yes=info icon.outdated.update=info
+icon.explicit.yes=info icon.explicit.no=muted
+icon.outdated.none=good icon.outdated.update=info
 icon.outdated.flagged=warn icon.origin.community=warn
 icon.origin.local=note icon.system.arch=#1793d1
 icon.system.void=#478061 icon.system.debian=#d70a53

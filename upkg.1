@@ -163,7 +163,7 @@ upgrades only the first,
 only the second.
 Also
 .Cm upgrade .
-.It Cm find Oo Fl i Oc Ar term ...
+.It Cm find Oo Fl i Oc Oo Fl \-origin Ar origin Oc Oo Fl \-outdated Ar state Oc Ar term ...
 Search the package lists, and on Arch the AUR's, for the packages whose name
 or description has every term: the package named
 .Ar term
@@ -174,19 +174,45 @@ is
 .Cm first .
 .Fl i
 .Pq Fl \-installed
-searches the installed packages only.
+searches the installed packages only;
+.Fl \-origin
+keeps those from
+.Cm official , community ,
+or
+.Cm local ;
+.Fl \-outdated
+those whose version is up to date
+.Pq Cm none ,
+has an
+.Cm update ,
+or is
+.Cm flagged ;
+several of either separated by commas.
 Also
 .Cm search .
 .It Cm info Ar package ...
 Describe packages, from the package index, and on Arch the AUR's.
-.It Cm ls Oo Fl eu Oc Oo Fl s Ar field Oc Op Ar package ...
+.It Cm ls Oo Fl eu Oc Oo Fl \-origin Ar origin Oc Oo Fl \-outdated Ar state Oc Oo Fl s Ar field Oc Op Ar package ...
 List the installed packages, or those named, with why each is outdated.
 .Fl e
 .Pq Fl \-explicit
 lists only those installed by name,
 .Fl u
 .Pq Fl \-upgradable
-only those with an update.
+only those with an update;
+.Fl \-origin
+only those from
+.Cm official , community ,
+or
+.Cm local ;
+.Fl \-outdated
+only those whose version is up to date
+.Pq Cm none ,
+has an
+.Cm update ,
+or is
+.Cm flagged ;
+several of either separated by commas.
 .Fl s Ar field
 .Pq Fl \-sort
 sorts by
@@ -336,13 +362,13 @@ The query commands print the same fields on every system:
 .Bl -tag -width "owner" -compact
 .It Cm find
 name, version, repository, installed, description, the popularity fields,
-size
+size, origin, worth
 .It Cm info
 name, version, repository, size, license, url, depends, description, source,
-the popularity fields
+the popularity fields, origin, worth
 .It Cm ls
 name, version, repository, size, explicit, description, the popularity
-fields
+fields, origin, worth
 .It Cm files
 package, path
 .It Cm owner

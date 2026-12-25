@@ -24,7 +24,9 @@ footer       = 9  # TMP/config/upkg/config.toml
 # for a run.
 [columns]
 ls   = ["name", "size"]  # TMP/config/upkg/config.toml
-# find = ["name", "version", "installed", "origin", "size", "rank", "description"]
+# find = ["name", "version", "installed", "origin", "size", "rank", "worth", "description"]
+# after the name, which titles each:
+# info = ["description", "url", "source", "size", "origin", "repository", "version", "outdated", "depends", "license", "rank", "worth", "arch_installs", "debian_installs", "aur_popularity", "aur_votes"]
 
 # ==== Repology ================================================================
 # Repology knows each project's package names on every system. upkg asks it only
@@ -45,7 +47,7 @@ enabled = false  # environment
 # dark    = "dark"   # auto's on a dark background
 # light   = "light"  # and on a light one
 # colored by their place; off for none:
-# heatmap = ["size", "rank", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"]
+# heatmap = ["size", "rank", "worth", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"]
 
 # ==== Icons ===================================================================
 # Icons go beside the words, never instead. show is whether: auto shows them
@@ -59,10 +61,12 @@ enabled = false  # environment
 # whose cells, and header, show the icon without the word: ✅ for installed,
 # 🗼 for Arch's repositories; off for none.
 [style.icons]
-# show  = "auto"                             # auto (where the terminal can) or off
-# set   = "emoji"                            # emoji, unicode, nerd, or auto
-# nerd  = "wide"                             # wide (a space after each Nerd Font icon) or narrow (Mono fonts)
-# alone = ["action", "installed", "origin"]  # columns whose icons stand for their words; off for none
+# show  = "auto"   # auto (where the terminal can) or off
+# set   = "emoji"  # emoji, unicode, nerd, or auto
+# nerd  = "wide"   # wide (a space after each Nerd Font icon) or narrow (Mono fonts)
+# info  = false    # header icons beside info's field names
+# columns whose icons stand for their words; off for none:
+# alone = ["action", "installed", "explicit", "outdated", "origin", "rank", "worth"]
 
 # action.install         = "📥"  # emoji 📥  nerd   unicode +
 # action.install-dep     = "📎"  # emoji 📎  nerd   unicode +
@@ -77,8 +81,10 @@ enabled = false  # environment
 # installed.yes          = "✅"  # emoji ✅  nerd   unicode ✓
 # installed.no           = "🔳"  # emoji 🔳  nerd   unicode ·
 # explicit.yes           = "📌"  # emoji 📌  nerd   unicode ✓
-# outdated.update        = "🆙"  # emoji 🆙  nerd 󰚰  unicode ↑
-# outdated.flagged       = "📅"  # emoji 📅  nerd   unicode ⚑
+# explicit.no            = "🔗"  # emoji 🔗  nerd   unicode ·
+# outdated.none          = "✅"  # emoji ✅  nerd   unicode =
+# outdated.update        = "⏳"  # emoji ⏳  nerd 󰚰  unicode ↑
+# outdated.flagged       = "🚩"  # emoji 🚩  nerd   unicode ⚑
 # totals                 = "📊"  # emoji 📊  nerd   unicode Σ
 # origin.community       = "👥"  # emoji 👥  nerd 
 # origin.local           = "🏠"  # emoji 🏠  nerd 
@@ -86,7 +92,7 @@ enabled = false  # environment
 # system.void            = "🌀"  # emoji 🌀  nerd 
 # system.debian          = "🍥"  # emoji 🍥  nerd 
 # system.fedora          = "🎩"  # emoji 🎩  nerd 
-# system.openbsd         = "🐡"  # emoji 🐡  nerd 
+# system.openbsd         = "🐡"  # emoji 🐡  nerd 
 # header.name            = "🔖"  # emoji 🔖  nerd 
 # header.package         = "📦"  # emoji 📦  nerd 
 # header.version         = "🔢"  # emoji 🔢  nerd 
@@ -108,6 +114,7 @@ enabled = false  # environment
 # header.rank            = "🏆"  # emoji 🏆  nerd 
 # header.outdated        = "⏰"  # emoji ⏰  nerd 
 # header.origin          = "🧭"  # emoji 🧭  nerd 
+# header.worth           = "💎"  # emoji 💎  nerd 
 
 # ==== Labels ==================================================================
 # The headers' labels, by field, over the built-in ones.
@@ -158,6 +165,8 @@ action.drift          = "33"  # TMP/config/upkg/config.toml
 # icon.installed.yes    = { fg = "good" }
 # icon.installed.no     = { fg = "muted" }
 # icon.explicit.yes     = { fg = "info" }
+# icon.explicit.no      = { fg = "muted" }
+# icon.outdated.none    = { fg = "good" }
 # icon.outdated.update  = { fg = "info" }
 # icon.outdated.flagged = { fg = "warn" }
 # icon.origin.community = { fg = "warn" }

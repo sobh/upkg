@@ -96,6 +96,10 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
   environment; `internal/color` writes 24-bit and palette colors as the nearest
   the terminal shows, by OKLab distance. The 16 named colors stay the terminal's
   own, so they follow its theme.
+- **Icons are measured, not guessed**: on a terminal, upkg asks it the columns
+  it moves for each icon in use (CSI 6n, ended by DA1, in one exchange), and
+  `output.Width` counts them so; how wide a font draws a glyph no terminal
+  tells, so Nerd Font icons get a space after them (`style.icons.nerd`).
 - **Detection caps preferences**: style settings are preferences, safe in a file
   shared by machines, and what the terminal cannot do caps them: no icons
   without UTF-8, no Nerd glyphs or emoji on the Linux console, colors
@@ -113,9 +117,10 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
 - **Icons go beside words, never instead**: every cell reads without its icon,
   and copying and grepping still work. Headers have icons beside their labels
   (`header.FIELD`). A cell may be an icon alone only where its column is in
-  `style.icons.alone` (by default `action`, `installed`, and `origin`): there
-  the icon is the cell; the header is its icon alone too. Where icons are
-  capped, the words are back; text and json keep every word.
+  `style.icons.alone` (by default `action`, `installed`, `explicit`, `outdated`,
+  `origin`, `rank`, and `worth`): there the icon is the cell; the header is its
+  icon alone too. Where icons are capped, the words are back; text and json keep
+  every word.
 
 ## ✍️ Conventions
 

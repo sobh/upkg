@@ -1,0 +1,6 @@
+$ upkg ls --outdated stale
+exit 1
+--- stdout
+--- stderr
+upkg: error: No such state: stale; the states: none, update, flagged
+Usage: upkg ls [-eu] [--origin ORIGIN] [--outdated STATE] [-s FIELD] [PACKAGE...]

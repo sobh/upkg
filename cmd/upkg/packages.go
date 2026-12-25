@@ -17,6 +17,7 @@ import (
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/pkgmap"
 	"github.com/sobh/upkg/internal/pkgmgr"
+	"github.com/sobh/upkg/internal/recipe"
 	"github.com/sobh/upkg/internal/repology"
 	"github.com/sobh/upkg/internal/system"
 	"github.com/sobh/upkg/internal/ui"
@@ -27,11 +28,11 @@ var (
 	popularityFields = []string{"arch_installs", "debian_installs", "aur_votes",
 		"aur_popularity", "rank", "outdated"}
 	searchFields = append(append([]string{"name", "version", "repository", "installed",
-		"description"}, popularityFields...), "size", "origin")
+		"description"}, popularityFields...), "size", "origin", "worth")
 	infoFields = append(append([]string{"name", "version", "repository", "size",
-		"license", "url", "depends", "description", "source"}, popularityFields...), "origin")
+		"license", "url", "depends", "description", "source"}, popularityFields...), "origin", "worth")
 	listFields = append(append([]string{"name", "version", "repository", "size", "explicit",
-		"description"}, popularityFields...), "origin")
+		"description"}, popularityFields...), "origin", "worth")
 	filesFields = []string{"package", "path"}
 	ownerFields = []string{"path", "package", "version"}
 )
@@ -222,20 +223,50 @@ func (a *app) unknownName(name, column string) string {
 // looks up is not asked again on every run.
 func (a *app) repology() *repology.Client {
 	if a.repologyClient == nil {
-		root := a.cacheDir()
-		_, override := a.settings.Lookup("cache")
-		if !cache.Writable(root, filepath.Join(root, "repology"), override) {
-			home := a.env["XDG_CACHE_HOME"]
-			if home == "" {
-				home = filepath.Join(a.env["HOME"], ".cache")
-			}
-			if a.env["HOME"] != "" || a.env["XDG_CACHE_HOME"] != "" {
-				root, override = filepath.Join(home, "upkg"), true
-			}
-		}
-		a.repologyClient = repology.New(root, override)
+		a.repologyClient = repology.New(a.answersCache("repology"))
 	}
 	return a.repologyClient
+}
+
+// answersCache returns the cache to keep a site's answers in, under dir:
+// upkg's, else, where this user cannot write it, the user's own; and
+// whether it is not upkg's own.
+func (a *app) answersCache(dir string) (root string, override bool) {
+	root = a.cacheDir()
+	_, override = a.settings.Lookup("cache")
+	if !cache.Writable(root, filepath.Join(root, dir), override) {
+		home := a.env["XDG_CACHE_HOME"]
+		if home == "" {
+			home = filepath.Join(a.env["HOME"], ".cache")
+		}
+		if a.env["HOME"] != "" || a.env["XDG_CACHE_HOME"] != "" {
+			root, override = filepath.Join(home, "upkg"), true
+		}
+	}
+	return root, override
+}
+
+// addRecipeSources fills, on Arch, the source of info's rows that have
+// none, as their homepage is not on a forge, from the recipe the package is
+// built from: what it downloads.
+func (a *app) addRecipeSources(rows [][]string) {
+	if a.system != "arch" {
+		return
+	}
+	source, repository := slices.Index(infoFields, "source"), slices.Index(infoFields, "repository")
+	var recipes *recipe.Client
+	for _, row := range rows {
+		if len(row) <= source || row[source] != "" || row[0] == "" || row[repository] == "" || row[repository] == "local" {
+			continue
+		}
+		if recipes == nil {
+			recipes = recipe.New(a.answersCache("recipes"))
+		}
+		if !recipes.Cached(row[repository], row[0]) {
+			a.ui.Info("Reading %s's recipe for its source...", row[0])
+		}
+		row[source] = recipes.Source(row[repository], row[0])
+	}
 }
 
 // repologyRepo returns Repology's repository of a column.
@@ -710,11 +741,103 @@ func (a *app) upgrade(args []string) int {
 }
 
 // searchCommand searches the package lists for terms.
-func (a *app) searchCommand(args []string, installedOnly bool) int {
+func (a *app) searchCommand(args []string, installedOnly bool, origin, outdated string) int {
 	if len(args) == 0 {
 		return a.usage("%s needs at least one term.", a.name())
 	}
-	return a.search(args, installedOnly)
+	origins, code, bad := a.origins(origin)
+	if bad {
+		return code
+	}
+	states, code, bad := a.outdatedStates(outdated)
+	if bad {
+		return code
+	}
+	return a.search(args, installedOnly, origins, states)
+}
+
+// outdatedStates are a version's states, as --outdated takes them: none,
+// installed and up to date; update, a newer one to install; flagged out of
+// date.
+var outdatedStates = []string{"none", "update", "flagged"}
+
+// outdatedStates reads --outdated: states separated by commas; nil for
+// none.
+func (a *app) outdatedStates(value string) (map[string]bool, int, bool) {
+	if value == "" {
+		return nil, exitOK, false
+	}
+	states := map[string]bool{}
+	for _, state := range strings.Split(value, ",") {
+		if !slices.Contains(outdatedStates, state) {
+			return nil, a.usage("No such state: %s; the states: %s", state, strings.Join(outdatedStates, ", ")), true
+		}
+		states[state] = true
+	}
+	return states, exitOK, false
+}
+
+// keepOutdated keeps the rows whose version is in one of states, all of
+// them for none: none matches an installed package with nothing to update,
+// as a package not installed has no state but flagged.
+func keepOutdated(fields []string, rows [][]string, states map[string]bool) [][]string {
+	if states == nil {
+		return rows
+	}
+	outdated, installed := slices.Index(fields, "outdated"), slices.Index(fields, "installed")
+	kept := rows[:0]
+	for _, row := range rows {
+		reasons := strings.Split(row[outdated], ",")
+		upToDate := row[outdated] == "" && (installed < 0 || row[installed] == "yes")
+		if states["none"] && upToDate ||
+			states["update"] && slices.Contains(reasons, "update") ||
+			states["flagged"] && slices.Contains(reasons, "flagged") {
+			kept = append(kept, row)
+		}
+	}
+	return kept
+}
+
+// origins reads --origin: origins separated by commas, each official,
+// community, or local; nil for none.
+func (a *app) origins(value string) (map[string]bool, int, bool) {
+	if value == "" {
+		return nil, exitOK, false
+	}
+	origins := map[string]bool{}
+	for _, origin := range strings.Split(value, ",") {
+		switch origin {
+		case pkgmgr.Official, pkgmgr.Community, pkgmgr.Local:
+			origins[origin] = true
+		default:
+			return nil, a.usage("No such origin: %s; the origins: official, community, local", origin), true
+		}
+	}
+	return origins, exitOK, false
+}
+
+// keepOrigins keeps the rows whose origin is one of origins, all of them
+// for none; a system that tells no package's origin yet is an error, not
+// a list of nothing.
+func (a *app) keepOrigins(fields []string, rows [][]string, origins map[string]bool) ([][]string, int, bool) {
+	if origins == nil {
+		return rows, exitOK, false
+	}
+	a.addDerived(output.Table{Fields: fields, Rows: rows})
+	origin := slices.Index(fields, "origin")
+	told := false
+	kept := rows[:0]
+	for _, row := range rows {
+		told = told || row[origin] != ""
+		if origins[row[origin]] {
+			kept = append(kept, row)
+		}
+	}
+	if !told && len(rows) > 0 {
+		a.ui.Error("Where packages come from is not told on %s yet.", a.system)
+		return nil, exitUnsupported, true
+	}
+	return kept, exitOK, false
 }
 
 // queryCommand runs info and files on packages.
@@ -750,8 +873,8 @@ func (a *app) owner(args []string) int {
 // listOptions are ls's: only the packages with an update, or installed
 // by name, and the field to sort by.
 type listOptions struct {
-	upgradable, explicit bool
-	sort                 string
+	upgradable, explicit   bool
+	sort, origin, outdated string
 }
 
 // list prints the installed packages, or those named, as search prints
@@ -759,6 +882,14 @@ type listOptions struct {
 // human output, as search does, the largest last.
 func (a *app) list(args []string, o listOptions) int {
 	if code, bad := a.badSort(&o.sort); bad {
+		return code
+	}
+	origins, code, bad := a.origins(o.origin)
+	if bad {
+		return code
+	}
+	states, code, bad := a.outdatedStates(o.outdated)
+	if bad {
 		return code
 	}
 	var names []string
@@ -776,6 +907,10 @@ func (a *app) list(args []string, o listOptions) int {
 		return o.upgradable && !slices.Contains(strings.Split(row[outdated], ","), "update") ||
 			o.explicit && row[explicit] != "yes"
 	})
+	if rows, code, bad = a.keepOrigins(listFields, rows, origins); bad {
+		return code
+	}
+	rows = keepOutdated(listFields, rows, states)
 	a.sortBy(rows, o.sort)
 	columns := a.columnsFor(a.settings.Get("columns.ls"), lsColumns)
 	return a.show(output.Table{Fields: listFields, Rows: rows}, false, columns, err)
@@ -813,7 +948,7 @@ func (a *app) badSort(field *string) (code int, bad bool) {
 // output, as search does, numbers the largest last, just above the prompt.
 // A - before the field reverses the order.
 func (a *app) sortBy(rows [][]string, field string) {
-	a.addOrigins(output.Table{Fields: listFields, Rows: rows})
+	a.addDerived(output.Table{Fields: listFields, Rows: rows})
 	field, reverse := strings.CutPrefix(field, "-")
 	key := slices.Index(listFields, field)
 	numeric := sortRows(rows, key, reverse)
@@ -932,14 +1067,32 @@ func (a *app) show(t output.Table, details bool, columns string, queryErr error)
 	return exitOK
 }
 
+// infoColumns returns info's fields, in their order: -c's, else, in human
+// output, columns.info's, else infoColumns; after the name, which titles
+// each package, wherever the list has it.
+func (a *app) infoColumns() string {
+	columns := a.columnsFor(a.settings.Get("columns.info"), infoColumns)
+	if columns == "" {
+		return ""
+	}
+	var rest []string
+	for _, field := range strings.FieldsFunc(columns, func(r rune) bool { return r == ',' || r == ' ' }) {
+		if field != "name" {
+			rest = append(rest, field)
+		}
+	}
+	return strings.Join(append([]string{"name"}, rest...), ",")
+}
+
 // query runs info, files, or versions.
 func (a *app) query(command string, names []string) int {
 	b := a.backend()
 	if command == "info" {
 		records, err := b.Info(names)
 		rows := a.addPopularity(records, 8, true)
+		a.addRecipeSources(rows)
 		a.addUpdates(infoFields, rows, false, true)
-		return a.show(output.Table{Fields: infoFields, Rows: rows}, true, a.opts.columns, err)
+		return a.show(output.Table{Fields: infoFields, Rows: rows}, true, a.infoColumns(), err)
 	}
 	records, err := b.Files(names)
 	return a.show(output.Table{Fields: filesFields, Rows: pad(records, 2)}, false, a.opts.columns, err)
@@ -949,7 +1102,7 @@ func (a *app) query(command string, names []string) int {
 // the system's, then the AUR's, each highest ranked first; in human output
 // the most relevant last, above the prompt, unless UPKG_SEARCH_ORDER is
 // first. A regular expression keeps the package manager's order.
-func (a *app) search(terms []string, installedOnly bool) int {
+func (a *app) search(terms []string, installedOnly bool, origins, states map[string]bool) int {
 	term := terms[0]
 	records, err := a.backend().Search(term)
 	rows := a.addPopularity(records, 5, false)
@@ -963,6 +1116,11 @@ func (a *app) search(terms []string, installedOnly bool) int {
 		}
 	}
 	rows = kept
+	rows, code, bad := a.keepOrigins(searchFields, rows, origins)
+	if bad {
+		return code
+	}
+	rows = keepOutdated(searchFields, rows, states)
 	if len(terms) > 1 {
 		term = "" // no package is named after several terms
 	}
@@ -1268,6 +1426,10 @@ func (a *app) installIDs(ids []string, o pkgmgr.InstallOptions) int {
 
 // ls's and find's human columns, unless set.
 const (
-	lsColumns     = "name,version,origin,size,rank,description"
-	searchColumns = "name,version,installed,origin,size,rank,description"
+	lsColumns = "name,version,origin,size,rank,worth,description"
+	// info's: what the package is first, then where it comes from, then how
+	// popular it is; the name titles each.
+	infoColumns = "description,url,source,size,origin,repository,version,outdated,depends,license,rank," +
+		"worth,arch_installs,debian_installs,aur_popularity,aur_votes"
+	searchColumns = "name,version,installed,origin,size,rank,worth,description"
 )

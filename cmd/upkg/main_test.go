@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/sobh/upkg/internal/config"
 	"github.com/sobh/upkg/internal/ui"
 )
 
@@ -232,5 +233,70 @@ func TestSortReverse(t *testing.T) {
 		if a.sortBy(r, field); names(r) != test.want {
 			t.Errorf("%s %s: %s, want %s", test.format, test.field, names(r), test.want)
 		}
+	}
+}
+
+// --outdated keeps by the version's state: none, installed with nothing to
+// update; update; flagged, installed or not.
+func TestKeepOutdated(t *testing.T) {
+	fields := []string{"name", "installed", "outdated"}
+	rows := func() [][]string {
+		return [][]string{
+			{"current", "yes", ""}, {"absent", "no", ""}, {"update", "yes", "update"},
+			{"both", "yes", "flagged,update"}, {"flagged", "no", "flagged"},
+		}
+	}
+	for states, want := range map[string]string{
+		"none": "current", "update": "update both", "flagged": "both flagged",
+		"none,flagged": "current both flagged",
+	} {
+		set := map[string]bool{}
+		for _, s := range strings.Split(states, ",") {
+			set[s] = true
+		}
+		var got []string
+		for _, row := range keepOutdated(fields, rows(), set) {
+			got = append(got, row[0])
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: %v, want %s", states, got, want)
+		}
+	}
+	if got := keepOutdated(fields, rows(), nil); len(got) != 5 {
+		t.Errorf("no states: %d rows", len(got))
+	}
+}
+
+// worth is rank ÷ log₂(size in KiB), one decimal; under 2 KiB as 2; empty
+// without a rank or a size.
+func TestWorth(t *testing.T) {
+	for _, c := range []struct{ rank, size, want string }{
+		{"83", "5924925", "6.6"}, {"90", "20480", "20.8"}, {"50", "512", "50.0"},
+		{"", "5924925", ""}, {"83", "", ""}, {"83", "0", ""},
+	} {
+		if got := worthOf(c.rank, c.size); got != c.want {
+			t.Errorf("rank %q, size %q: %q, want %q", c.rank, c.size, got, c.want)
+		}
+	}
+}
+
+// info's fields: columns.info's, else infoColumns, in human output; -c's
+// in any; the name first, wherever the list has it; every field in text.
+func TestInfoColumns(t *testing.T) {
+	a := &app{settings: config.Settings{"columns.info": "size,name,url"}, ui: &ui.UI{Format: ui.Human}}
+	if got := a.infoColumns(); got != "name,size,url" {
+		t.Errorf("columns.info: %q", got)
+	}
+	a.settings = config.Settings{}
+	if got := a.infoColumns(); !strings.HasPrefix(got, "name,description,url,source,size,origin,") {
+		t.Errorf("default: %q", got)
+	}
+	a.opts.columns = "rank"
+	if got := a.infoColumns(); got != "name,rank" {
+		t.Errorf("-c: %q", got)
+	}
+	a.opts.columns, a.ui.Format = "", ui.Text
+	if got := a.infoColumns(); got != "" {
+		t.Errorf("text: %q", got)
 	}
 }

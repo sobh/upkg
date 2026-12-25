@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -48,8 +49,8 @@ const defaultColors = "zebra=zebra:name=bold accent:package=bold accent:version=
 	"setting=bold:from.environment=bold warn:from.default=muted:" +
 	// Icons' own colors, where not their cells': what they mean, and the
 	// systems' brand colors. Emoji keep theirs.
-	"icon.installed.yes=good:icon.installed.no=muted:icon.explicit.yes=info:" +
-	"icon.outdated.update=info:icon.outdated.flagged=warn:" +
+	"icon.installed.yes=good:icon.installed.no=muted:icon.explicit.yes=info:icon.explicit.no=muted:" +
+	"icon.outdated.none=good:icon.outdated.update=info:icon.outdated.flagged=warn:" +
 	"icon.origin.community=warn:icon.origin.local=note:" +
 	"icon.system.arch=#1793d1:icon.system.void=#478061:icon.system.debian=#d70a53:" +
 	"icon.system.fedora=#51a2da:icon.system.openbsd=#f2ca30"
@@ -57,13 +58,13 @@ const defaultColors = "zebra=zebra:name=bold accent:package=bold accent:version=
 // Defaults are the values of the settings Setup reads, when not set.
 var Defaults = map[string]string{
 	"output": Auto, "search_order": "last", "table": "box", "footer": "4", "links": "auto",
-	"style.color": Auto, "style.theme": Auto, "style.icons.show": Auto, "style.icons.set": "emoji", "style.icons.alone": "action,installed,origin", "style.icons.nerd": "wide", "style.dark": "dark", "style.light": "light",
+	"style.color": Auto, "style.theme": Auto, "style.icons.show": Auto, "style.icons.set": "emoji", "style.icons.alone": "action,installed,explicit,outdated,origin,rank,worth", "style.icons.nerd": "wide", "style.icons.info": "false", "style.dark": "dark", "style.light": "light",
 	"style.heatmap": strings.Join(Heatable, ","),
 }
 
 // Heatable are the columns a heatmap can color: sizes, where big is hot,
 // and popularity and rank, where high is cool, as it is good.
-var Heatable = []string{"size", "rank", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"}
+var Heatable = []string{"size", "rank", "worth", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"}
 
 // defaultLabels are the human headers' labels; [style.labels] adds to them.
 const defaultLabels = "repository=REPO:installed=INS"
@@ -82,8 +83,10 @@ type UI struct {
 	// Theme the theme human output uses, and where it is.
 	Background, BackgroundWhy string
 	Theme                     *theme.Theme
-	// IconSet is the icon set human output uses, and why.
+	// IconSet is the icon set human output uses, and why; IconWidths the
+	// columns the terminal was measured to give its icons, nil when not.
 	IconSet, IconSetWhy string
+	IconWidths          map[string]int
 	// Warnings are settings upkg cannot use and leaves out, such as a style
 	// it cannot read.
 	Warnings []string
@@ -98,10 +101,14 @@ type Terminal struct {
 	IsTerminal func(*os.File) bool
 	Width      func() int
 	Background func() (background, why string) // nil: not asked
+	// Measure asks the columns the terminal moves the cursor for each
+	// text: nil when it does not answer. nil: not asked.
+	Measure func(texts []string) map[string]int
 }
 
 // RealTerminal asks the system.
-var RealTerminal = Terminal{IsTerminal: isTerminal, Width: ttyWidth, Background: term.QueryBackground}
+var RealTerminal = Terminal{IsTerminal: isTerminal, Width: ttyWidth, Background: term.QueryBackground,
+	Measure: term.MeasureWidths}
 
 // Problem is a setting upkg cannot use; Code is the exit code.
 type Problem struct {
@@ -195,6 +202,7 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 		u.IconSet, u.IconSetWhy = iconSet(s, u.Terminal)
 		u.Style.Icons = icons(u.IconSet, s, nil)
 		u.Style.NarrowNerd = nerd == "narrow"
+		u.Style.TitleIcons = s.Get("style.icons.info") == "true"
 		if alone := s.Or("style.icons.alone", Defaults["style.icons.alone"]); u.Style.Icons != nil && alone != "off" {
 			u.Style.Alone = map[string]bool{}
 			for _, field := range strings.Split(alone, ",") {
@@ -202,7 +210,26 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 			}
 		}
 	}
+	// The icons' widths, as the terminal moves the cursor for them, asked
+	// only with stdin a terminal too, once the icons are known.
+	measure := func() {
+		if !human || u.Style.Icons == nil || tty.Measure == nil || !tty.IsTerminal(os.Stdin) {
+			return
+		}
+		var texts []string
+		seen := map[string]bool{}
+		for _, icon := range u.Style.Icons {
+			if icon != "" && !seen[icon] {
+				seen[icon] = true
+				texts = append(texts, icon)
+			}
+		}
+		sort.Strings(texts)
+		u.IconWidths = tty.Measure(texts)
+		output.SetMeasured(u.IconWidths)
+	}
 	if depth == color.None {
+		measure()
 		return u, nil
 	}
 	if human {
@@ -236,6 +263,7 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 		u.Style.Colors = colors
 		u.Style.Heat = u.heat(s, names, depth)
 		u.Style.Icons = icons(u.IconSet, s, u.Theme)
+		measure()
 		u.dim, u.command, u.reset = "\x1b[2m", "\x1b[33m", "\x1b[0m"
 	}
 	if tty.IsTerminal(os.Stderr) {
@@ -458,13 +486,13 @@ func pairs(spec string) map[string]string {
 var IconKeys = []string{
 	"action.install", "action.install-dep", "action.mark", "action.mark-dep", "action.drift",
 	"action.remove", "action.keep", "action.absent", "action.ambiguous", "action.unknown",
-	"installed.yes", "installed.no", "explicit.yes", "outdated.update", "outdated.flagged", "totals",
+	"installed.yes", "installed.no", "explicit.yes", "explicit.no", "outdated.none", "outdated.update", "outdated.flagged", "totals",
 	"origin.community", "origin.local", "system.arch", "system.void", "system.debian", "system.fedora", "system.openbsd",
 	"header.name", "header.package", "header.version", "header.repository", "header.installed",
 	"header.explicit", "header.description", "header.size", "header.license", "header.url",
 	"header.depends", "header.source", "header.path", "header.action", "header.arch_installs",
 	"header.debian_installs", "header.aur_votes", "header.aur_popularity", "header.rank",
-	"header.outdated", "header.origin",
+	"header.outdated", "header.origin", "header.worth",
 }
 
 // IconSets are the icon sets by name. unicode's are in every UTF-8 font;
@@ -476,14 +504,14 @@ var IconSets = map[string]map[string]string{
 		"action.install": "+", "action.install-dep": "+", "action.mark": "✓", "action.mark-dep": "·",
 		"action.drift": "~", "action.remove": "✗", "action.keep": "=", "action.absent": "∅",
 		"action.ambiguous": "?", "action.unknown": "!",
-		"installed.yes": "✓", "installed.no": "·", "explicit.yes": "✓", "outdated.update": "↑", "outdated.flagged": "⚑",
+		"installed.yes": "✓", "installed.no": "·", "explicit.yes": "✓", "explicit.no": "·", "outdated.none": "=", "outdated.update": "↑", "outdated.flagged": "⚑",
 		"totals": "Σ",
 	},
 	"emoji": {
 		"action.install": "📥", "action.install-dep": "📎", "action.mark": "📌", "action.mark-dep": "🔗",
 		"action.drift": "🔀", "action.remove": "❌", "action.keep": "🔒", "action.absent": "🚫",
 		"action.ambiguous": "❓", "action.unknown": "❗",
-		"installed.yes": "✅", "installed.no": "🔳", "explicit.yes": "📌", "outdated.update": "🆙", "outdated.flagged": "📅",
+		"installed.yes": "✅", "installed.no": "🔳", "explicit.yes": "📌", "explicit.no": "🔗", "outdated.none": "✅", "outdated.update": "⏳", "outdated.flagged": "🚩",
 		"totals":           "📊",
 		"origin.community": "👥", "origin.local": "🏠",
 		"system.arch": "🗼", "system.void": "🌀", "system.debian": "🍥", "system.fedora": "🎩",
@@ -492,23 +520,23 @@ var IconSets = map[string]map[string]string{
 		"header.installed": "💾", "header.explicit": "📌", "header.description": "📝", "header.size": "📏",
 		"header.license": "📜", "header.url": "🔗", "header.depends": "🧩", "header.source": "💻", "header.path": "📁",
 		"header.action": "🎬", "header.arch_installs": "🗼", "header.debian_installs": "🍥", "header.aur_votes": "👍",
-		"header.aur_popularity": "🔥", "header.rank": "🏆", "header.outdated": "⏰", "header.origin": "🧭",
+		"header.aur_popularity": "🔥", "header.rank": "🏆", "header.outdated": "⏰", "header.origin": "🧭", "header.worth": "💎",
 	},
 	"nerd": {
 		"action.install": "\uf067", "action.install-dep": "\uf0c1", "action.mark": "\uf00c", "action.mark-dep": "\uf0c1",
 		"action.drift": "\uf071", "action.remove": "\uf1f8", "action.keep": "\uf023", "action.absent": "\uf05e",
 		"action.ambiguous": "\uf128", "action.unknown": "\uf12a",
-		"installed.yes": "\uf00c", "installed.no": "\uf10c", "explicit.yes": "\uf08d", "outdated.update": "\U000f06b0", "outdated.flagged": "\uf073",
+		"installed.yes": "\uf00c", "installed.no": "\uf10c", "explicit.yes": "\uf08d", "explicit.no": "\uf0c1", "outdated.none": "\uf058", "outdated.update": "\U000f06b0", "outdated.flagged": "\uf024",
 		"totals": "\uf080", "origin.community": "\uf0c0", "origin.local": "\uf015",
 		"system.arch": "\uf303", "system.void": "\uf32e", "system.debian": "\uf306", "system.fedora": "\uf30a",
-		"system.openbsd": "\uf1b2",
+		"system.openbsd": "\uf328",
 		"header.name":    "\uf02b", "header.package": "\uf187", "header.version": "\uf292",
 		"header.repository": "\uf1c0", "header.installed": "\uf019", "header.explicit": "\uf08d",
 		"header.description": "\uf036", "header.size": "\uf0a0", "header.license": "\uf0e3",
 		"header.url": "\uf0c1", "header.depends": "\uf0e8", "header.source": "\uf121", "header.path": "\uf07b",
 		"header.action": "\uf0e7", "header.arch_installs": "\uf303", "header.debian_installs": "\uf306",
 		"header.aur_votes": "\uf164", "header.aur_popularity": "\uf06d", "header.rank": "\uf091",
-		"header.outdated": "\uf017", "header.origin": "\uf14e",
+		"header.outdated": "\uf017", "header.origin": "\uf14e", "header.worth": "\uf219",
 	},
 }
 
@@ -555,7 +583,7 @@ func icons(set string, s config.Settings, t *theme.Theme) map[string]string {
 		}
 	}
 	for key, icon := range s.Table("style.icons") {
-		if key != "set" && key != "show" && key != "alone" && key != "nerd" {
+		if key != "set" && key != "show" && key != "alone" && key != "nerd" && key != "info" {
 			m[key] = icon
 		}
 	}

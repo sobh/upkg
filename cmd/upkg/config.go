@@ -220,6 +220,8 @@ func (a *app) settingDefault(name string) string {
 		return lsColumns
 	case "columns.find":
 		return searchColumns
+	case "columns.info":
+		return infoColumns
 	case "repology.enabled":
 		return "true"
 	case "repology.repo":
@@ -580,6 +582,7 @@ func (a *app) showTerminal(args []string) int {
 		{"background", strings.TrimSpace(u.Background + " (" + u.BackgroundWhy + ")")},
 		{"theme", u.Theme.Name + " (" + where + ")"},
 		{"icons", iconsUsed(a.settings, f)},
+		{"icon widths", iconWidths(a.settings, f, u.IconWidths)},
 	}
 	if u.Background == "" {
 		rows[len(rows)-2][1] = "not asked: style.theme names one"
@@ -591,6 +594,40 @@ func (a *app) showTerminal(args []string) int {
 func iconsUsed(s config.Settings, f term.Facts) string {
 	set, why := ui.IconSet(s, f)
 	return set + " (" + why + ")"
+}
+
+// iconWidths returns how the terminal's widths for the icon set's icons
+// compare with Unicode's, by which upkg would count them: measured now,
+// where setup did not, on /dev/tty, with stdin a terminal.
+func iconWidths(s config.Settings, f term.Facts, widths map[string]int) string {
+	set, _ := ui.IconSet(s, f)
+	if set == "off" {
+		return "none: no icons"
+	}
+	if widths == nil && !ui.RealTerminal.IsTerminal(os.Stdin) {
+		return "not measured: stdin is not a terminal"
+	}
+	if widths == nil {
+		var texts []string
+		for _, icon := range ui.IconSets[set] {
+			texts = append(texts, icon)
+		}
+		sort.Strings(texts)
+		if widths = term.MeasureWidths(slices.Compact(texts)); widths == nil {
+			return "not measured: the terminal did not answer"
+		}
+	}
+	var differ []string
+	for icon, width := range widths {
+		if unicode := output.UnicodeWidth(icon); width != unicode {
+			differ = append(differ, fmt.Sprintf("%s %d, not %d", icon, width, unicode))
+		}
+	}
+	if len(differ) == 0 {
+		return "as Unicode says"
+	}
+	sort.Strings(differ)
+	return "measured: " + strings.Join(differ, "; ")
 }
 
 // showTheme prints a theme's file: NAME's, else the one in use.

@@ -24,39 +24,44 @@ upkg -o json info ripgrep | jq -r '.[].url'
 
 ## 🏷️ Fields
 
-| Command | Fields                                                                                                     |
-| ------- | ---------------------------------------------------------------------------------------------------------- |
-| `find`  | name, version, repository, installed, description, the popularity fields, size, origin                     |
-| `info`  | name, version, repository, size, license, url, depends, description, source, the popularity fields, origin |
-| `ls`    | name, version, repository, size, explicit, description, the popularity fields, origin                      |
-| `files` | package, path                                                                                              |
-| `owner` | path, package, version                                                                                     |
-| `apply` | action, then `ls`'s fields                                                                                 |
+| Command | Fields                                                                                                            |
+| ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `find`  | name, version, repository, installed, description, the popularity fields, size, origin, worth                     |
+| `info`  | name, version, repository, size, license, url, depends, description, source, the popularity fields, origin, worth |
+| `ls`    | name, version, repository, size, explicit, description, the popularity fields, origin, worth                      |
+| `files` | package, path                                                                                                     |
+| `owner` | path, package, version                                                                                            |
+| `apply` | action, then `ls`'s fields                                                                                        |
 
 A system that lacks a field leaves it empty. Sizes are in bytes, and in human
-output in B, KiB, MiB, or GiB, as pacman prints them. `repository` is the
-system's package repository, such as Arch's `extra`, and `source` the project's
-code repository. `origin` is where a package comes from, the same on every
-system: `official`, the system's own repositories; `community`, recipes by the
-community, such as the AUR; or `local`, installed by hand from no repository.
-Arch tells it now; the other systems leave it empty until they do.
+output in B, KiB, MiB, or GiB, as pacman prints them, right-aligned in tables,
+as every number but the version is, so that their digits line up. `repository`
+is the system's package repository, such as Arch's `extra`, and `source` the
+project's code repository. `origin` is where a package comes from, the same on
+every system: `official`, the system's own repositories; `community`, recipes by
+the community, such as the AUR; or `local`, installed by hand from no
+repository. Arch tells it now; the other systems leave it empty until they do.
 
 Human output shows a few columns: `find` name, version, installed, origin, size,
-rank, and description; `ls` the same without installed. `-c COLUMNS`
+rank, worth, and description; `ls` the same without installed. `-c COLUMNS`
 (`--columns`) picks others, in its order, separated by commas, for any command
-and format; `columns.find` and `columns.ls` in
-[config.toml](configuration.md#-configtoml) set the human defaults. Text and
-json keep every field without `-c`.
+and format; `columns.find`, `columns.ls`, and `columns.info` in
+[config.toml](configuration.md#-configtoml) set the human defaults. `info` shows
+description, url, source, size, origin, repository, version, outdated, depends,
+license, rank, worth, and the popularity fields, in that order, under the name,
+which titles each package wherever `columns.info` puts it. Text and json keep
+every field without `-c`.
 
 ## 📈 Popularity
 
-| Field                         | Meaning                                                                                           |
-| ----------------------------- | ------------------------------------------------------------------------------------------------- |
-| `arch_installs`               | Share of Arch systems with the package installed, from [pkgstats](https://pkgstats.archlinux.de/) |
-| `debian_installs`             | Share of Debian systems with it installed, from [popcon](https://popcon.debian.org/)              |
-| `aur_votes`, `aur_popularity` | The AUR's votes and popularity score                                                              |
-| `rank`                        | 0 to 100, combining them                                                                          |
-| `outdated`                    | Why the version is out of date: `update` (a newer one to install), `flagged` (by the AUR)         |
+| Field                         | Meaning                                                                                                    |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `arch_installs`               | Share of Arch systems with the package installed, from [pkgstats](https://pkgstats.archlinux.de/)          |
+| `debian_installs`             | Share of Debian systems with it installed, from [popcon](https://popcon.debian.org/)                       |
+| `aur_votes`, `aur_popularity` | The AUR's votes and popularity score                                                                       |
+| `rank`                        | 0 to 100, combining them                                                                                   |
+| `worth`                       | Rank for its size: rank ÷ log₂(size in KiB), so a small, popular package is worth more; empty without both |
+| `outdated`                    | Why the version is out of date: `update` (a newer one to install), `flagged` (by the AUR)                  |
 
 The [index](index.md) adds them to every package, so they are there on Void,
 Fedora, and OpenBSD too. The rank grows 20 for each tenfold share of systems
@@ -206,11 +211,11 @@ Icons go beside the words, so that every cell reads, and copies and greps,
 without its icon; a header, or a column you list in `style.icons.alone`, can be
 an icon alone:
 
-| Set       | apply's actions          | Installed | Others                                                                       |
-| --------- | ------------------------ | --------- | ---------------------------------------------------------------------------- |
-| `unicode` | `+ install`, `~ drift`   | `✓ yes`   | `↑` before an updatable version, `Σ Totals`                                  |
-| `emoji`   | `📥 install`, `🔀 drift` | `✅ yes`  | `🆙`, `📅` when flagged, `📊`, `👥 community`, `🏠 local`, a mark per system |
-| `nerd`    | Nerd Font glyphs         | ``        | the system's logo before its repositories                                    |
+| Set       | apply's actions          | Installed | Others                                                                                      |
+| --------- | ------------------------ | --------- | ------------------------------------------------------------------------------------------- |
+| `unicode` | `+ install`, `~ drift`   | `✓ yes`   | `↑` before an updatable version, `Σ Totals`                                                 |
+| `emoji`   | `📥 install`, `🔀 drift` | `✅ yes`  | `⏳` with an update, `🚩` when flagged, `📊`, `👥 community`, `🏠 local`, a mark per system |
+| `nerd`    | Nerd Font glyphs         | ``        | the system's logo before its repositories                                                   |
 
 Two settings, apart:
 
@@ -222,6 +227,14 @@ Two settings, apart:
   symbols, and `unicode` elsewhere. Fonts cannot be told from outside, so set
   `unicode` where yours has no emoji, or `nerd` where it has Nerd Font symbols.
   The set never turns icons on where the terminal cannot show them.
+
+Terminals disagree on some icons' widths: an emoji with a variation selector,
+such as ⛩️, is two columns in tmux and kitty, but one in Alacritty. So upkg
+asks: on a terminal, before a table, it prints each icon it will use, asks the
+terminal where the cursor went (CSI 6n), and erases the line, in one exchange
+with the terminal, as it asks the background; then it counts each icon as the
+terminal moves for it, whatever icons you set, and tables line up.
+`upkg config terminal` names the icons whose widths differ from Unicode's here.
 
 Nerd Font icons are one column to the terminal, but many fonts draw them wider,
 over the next column. `style.icons.nerd` says which your font does, as upkg
@@ -245,11 +258,11 @@ installed.no   = ""
 ```
 
 The icons' keys are apply's `action.*`, `installed.yes` and `.no`,
-`explicit.yes`, `outdated.update` (a newer version to install) and
-`outdated.flagged`, `totals`, `origin.community` (👥) and `origin.local` (🏠),
-and `system.arch`, `.void`, `.debian`, `.fedora`, and `.openbsd`, which are also
-`origin.official`'s on that system, unless it is set. `upkg config defaults`
-lists them with each set's.
+`explicit.yes` and `.no`, `outdated.none` (installed and up to date),
+`outdated.update` (a newer version to install) and `outdated.flagged`, `totals`,
+`origin.community` (👥) and `origin.local` (🏠), and `system.arch`, `.void`,
+`.debian`, `.fedora`, and `.openbsd`, which are also `origin.official`'s on that
+system, unless it is set. `upkg config defaults` lists them with each set's.
 
 `header.FIELD` is a column's header's icon, beside its label, `📏 SIZE`; or
 alone, where the column is in `style.icons.alone`, as its cells' icons are,
@@ -265,9 +278,15 @@ header.size = ""                 # SIZE alone
 ```
 
 `style.icons.alone` lists columns whose cells show their icon without the word,
-by default `action`, `installed`, and `origin`, and `["off"]` none: `🗼` for the
-system's own packages, `👥` for the community's, `🏠` installed by hand. Where
-icons are off, the words are back; text and json always have them.
+by default `action`, `installed`, `explicit`, `outdated`, `origin`, `rank`, and
+`worth`, and `["off"]` none: `📌` for a package installed by name, `🔗` for one
+pulled in as a dependency, `✅` up to date, `⏳` and `🚩` out of date, `🗼` for
+the system's own packages, `👥` for the community's, `🏠` installed by hand. A
+value without an icon keeps its word, as rank's and worth's numbers do under
+`🏆` and `💎`. `info`, a field a line, keeps the words, and names each field by
+its title, `Version`, `URL`; `style.icons.info = true` puts its header icon
+beside it, `🔢 Version`. Where icons are off, the words are back; text and json
+always have them.
 
 ```toml
 [style.icons]
@@ -277,10 +296,11 @@ alone = ["installed"]          # ✅ alone; 📥 install, 👥 community
 `nerd`'s and `unicode`'s icons are text, so they take colors; emoji keep their
 own. An icon takes its cell's color, unless `[style.fields]` gives it one as
 `icon.KEY`. By default `installed.yes` is `good`, `installed.no` `muted`,
-`explicit.yes` and `outdated.update` `info`, `outdated.flagged` and
-`origin.community` `warn`, `origin.local` `note`, and the systems' logos their
-brand colors: Arch `#1793d1`, Void `#478061`, Debian `#d70a53`, Fedora
-`#51a2da`, and OpenBSD `#f2ca30`. apply's actions keep their rows' colors.
+`explicit.yes` and `outdated.update` `info`, `explicit.no` `muted`,
+`outdated.flagged` and `origin.community` `warn`, `origin.local` `note`, and the
+systems' logos their brand colors: Arch `#1793d1`, Void `#478061`, Debian
+`#d70a53`, Fedora `#51a2da`, and OpenBSD `#f2ca30`. apply's actions keep their
+rows' colors.
 
 ```toml
 [style.fields]
@@ -307,8 +327,9 @@ the other, and equal values share a color.
 - Only the text is colored, so the shaded rows still show; a column of fewer
   than two different numbers, such as a single package's, has none.
 - `style.heatmap` (`UPKG_HEATMAP`) lists the columns: by default `size`, `rank`,
-  `aur_votes`, `aur_popularity`, `arch_installs`, and `debian_installs`;
-  `["off"]` for none. A field set in `[style.fields]` keeps that color instead.
+  `worth`, `aur_votes`, `aur_popularity`, `arch_installs`, and
+  `debian_installs`; `["off"]` for none. A field set in `[style.fields]` keeps
+  that color instead.
 
 ### 🖥️ Colors and the terminal
 

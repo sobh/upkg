@@ -26,6 +26,8 @@ type Style struct {
 	// outdated before an out-of-date version; header.FIELD is a header's,
 	// beside its label, or alone where the column is in Alone. nil for none.
 	Icons map[string]string
+	// TitleIcons puts header icons beside Details' field names.
+	TitleIcons bool
 	// NarrowNerd is for fonts that draw Nerd Font glyphs within one column,
 	// such as Symbols Nerd Font Mono: they need no space after them.
 	NarrowNerd bool
@@ -208,6 +210,10 @@ func (s Style) icon(t Table, row []string, i int) (key, icon string) {
 	switch {
 	case field == "version" && t.Get(row, "_outdated") != "":
 		key, icon, ok = s.outdatedIcon(t.Get(row, "_outdated"))
+	case field == "version" && t.index("_outdated") >= 0 && installed(t, row):
+		// Checked, and nothing to update.
+		key = "outdated.none"
+		icon, ok = s.Icons[key]
 	case field == "outdated":
 		key, icon, ok = s.outdatedIcon(value)
 	}
@@ -231,6 +237,20 @@ func (s Style) withIcon(t Table, row []string, i int, text string, color func(st
 		return s.sgr(code, icon) + strings.TrimPrefix(s.roomy(icon), icon) + " " + color(text[len(s.roomy(icon))+1:])
 	}
 	return color(text)
+}
+
+// installed reports whether a row's package is installed: as its installed
+// field says; else, in apply's plan, unless it is to be installed or not
+// found; else, as in ls, it is.
+func installed(t Table, row []string) bool {
+	if t.index("installed") >= 0 {
+		return t.Get(row, "installed") == "yes"
+	}
+	switch t.Get(row, "action") {
+	case "install", "install-dep", "absent", "ambiguous", "unknown":
+		return false
+	}
+	return true
 }
 
 // outdatedIcon returns an out-of-date package's icon: outdated.update's
@@ -293,6 +313,31 @@ func (s Style) roomy(icon string) string {
 	return icon
 }
 
+// titles are fields' titles in Details where they are not the field's
+// words, its underscores spaces, each capitalized.
+var titles = map[string]string{"url": "URL", "aur_votes": "AUR Votes", "aur_popularity": "AUR Popularity",
+	"depends": "Dependencies"}
+
+// title returns a field's name in Details: its title, Version for
+// version, Arch Installs for arch_installs, as people read it, after its
+// header icon with TitleIcons.
+func (s Style) title(field string) string {
+	title, ok := titles[field]
+	if !ok {
+		words := strings.Split(field, "_")
+		for i, w := range words {
+			if w != "" {
+				words[i] = strings.ToUpper(w[:1]) + w[1:]
+			}
+		}
+		title = strings.Join(words, " ")
+	}
+	if icon := s.Icons["header."+field]; icon != "" && s.TitleIcons {
+		return s.roomy(icon) + " " + title
+	}
+	return title
+}
+
 // fullLabel returns a column's header with its label, its icon beside it,
 // as if the column were not in Alone.
 func (s Style) fullLabel(field string) string {
@@ -328,6 +373,12 @@ func Human(w io.Writer, t Table, s Style) error {
 		shown[r] = make([]string, n)
 		for c, i := range columns {
 			shown[r][c] = s.text(t, row, i)
+			if t.Fields[i] == "size" && strings.HasSuffix(shown[r][c], " B") {
+				// Bytes' unit as wide as KiB's, so that right-aligned
+				// sizes' numbers end in one column.
+				shown[r][c] += "  "
+				shown[r][c] = strings.TrimSuffix(shown[r][c], " B  ") + "   B"
+			}
 			widths[c] = max(widths[c], Width(shown[r][c]))
 		}
 	}
@@ -391,9 +442,14 @@ func Human(w io.Writer, t Table, s Style) error {
 					text = s.decorate(t, t.Rows[r-1], columns[c], t.Fields[columns[c]], text, code)
 				}
 				// Pad every cell in a box; else all but the last, and the
-				// last on shaded rows and the header, so styles span.
-				if s.Box || c < n-1 || shaded || (isHeader && s.Head != "" && s.Colors != nil) {
-					text += strings.Repeat(" ", max(0, widths[c]-Width(plain)))
+				// last on shaded rows and the header, so styles span. Sizes
+				// are right-aligned, so that their numbers line up.
+				padding := strings.Repeat(" ", max(0, widths[c]-Width(plain)))
+				switch {
+				case rightAligned[t.Fields[columns[c]]]:
+					text = padding + text
+				case s.Box || c < n-1 || shaded || (isHeader && s.Head != "" && s.Colors != nil):
+					text += padding
 				}
 				if isHeader && s.Box && s.Colors != nil && s.Head != "" {
 					text = esc + "[" + s.Head + "m" + text + reset
@@ -448,6 +504,11 @@ func Human(w io.Writer, t Table, s Style) error {
 	return out.Flush()
 }
 
+// rightAligned are the columns aligned right, numbers whose digits line up;
+// not version, whose parts are not a number's.
+var rightAligned = map[string]bool{"size": true, "rank": true, "worth": true, "aur_votes": true,
+	"aur_popularity": true, "arch_installs": true, "debian_installs": true}
+
 // fit shrinks the columns to the terminal: the description, else the last
 // column, down to 20 columns, then the widest, one column at a time, never
 // below its header.
@@ -494,6 +555,8 @@ func fit(t Table, columns, widths, least []int, s Style) {
 // title, linked to its url or source, then the others beside their names,
 // long values wrapped; empty fields are left out.
 func Details(w io.Writer, t Table, s Style) error {
+	// A field a line has room for its words: icons stand alone in tables.
+	s.Alone = nil
 	out := bufio.NewWriter(w)
 	var columns []int
 	nameWidth := 0
@@ -501,7 +564,7 @@ func Details(w io.Writer, t Table, s Style) error {
 		if !hidden(name) {
 			columns = append(columns, i)
 			if i > 0 {
-				nameWidth = max(nameWidth, Width(name))
+				nameWidth = max(nameWidth, Width(s.title(name)))
 			}
 		}
 	}
@@ -566,7 +629,7 @@ func Details(w io.Writer, t Table, s Style) error {
 				}
 				shown++
 				text := s.text(t, row, i)
-				out.WriteString(shade("  "+key(pad(t.Fields[i], nameWidth))+"  "+value(i, text)+
+				out.WriteString(shade("  "+key(pad(s.title(t.Fields[i]), nameWidth))+"  "+value(i, text)+
 					strings.Repeat(" ", max(0, valueWidth-Width(text)))) + "\n")
 			}
 			continue
@@ -584,7 +647,7 @@ func Details(w io.Writer, t Table, s Style) error {
 			for k, piece := range Wrap(s.text(t, row, i), valueWidth) {
 				name := ""
 				if k == 0 {
-					name = t.Fields[i]
+					name = s.title(t.Fields[i])
 				}
 				out.WriteString(b.vertical + shade(" "+key(pad(name, nameWidth))+" "+b.vertical+" "+
 					value(i, piece)+strings.Repeat(" ", max(0, valueWidth-Width(piece)))+" ") + b.vertical + "\n")
