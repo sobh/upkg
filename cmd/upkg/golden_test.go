@@ -114,7 +114,7 @@ var goldenCases = []goldenCase{
 	c("names-two-prefixes", "", "names", "a", "b"),
 	// Old names, kept as aliases.
 	c("old-name-autoremove", "", "-n", "autoremove"),
-	c("old-name-versions", "", "versions", "-u"),
+	c("old-name-versions", "UPKG_SYSTEM=debian", "versions", "-u"),
 	c("help-old-name", "", "help", "autoremove"),
 	c("misspelled-old-name", "", "autoremov"),
 	c("old-name-reinstall", "", "-n", "add", "--reinstall", "bat"),
