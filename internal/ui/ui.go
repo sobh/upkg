@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,31 +30,67 @@ const (
 	Auto  = "auto" // human on a terminal, else text
 )
 
-// defaultColors are each field's style in human output, in the theme's
-// roles, and zebra the shaded rows'; [style.fields] adds to them or changes
-// them, and header sets the headers'.
-const defaultColors = "zebra=zebra:name=bold accent:package=bold accent:version=value:" +
-	"repository=info:size=value:path=value:" +
-	"license=note:url=link:source=underline:" +
-	"depends=muted:aur_votes=note:aur_popularity=good:" +
-	"arch_installs=good:debian_installs=good:" +
-	"rank=bold good:" +
+// FieldStyle is a field's style, or a field.value's.
+type FieldStyle struct {
+	Key  string
+	Spec color.Spec
+}
+
+// spec returns a style of a foreground and attributes: bold, dim, italic,
+// or underline.
+func spec(foreground string, attributes ...string) color.Spec {
+	s := color.Spec{Foreground: foreground}
+	for _, attribute := range attributes {
+		switch attribute {
+		case "bold":
+			s.Bold = true
+		case "dim":
+			s.Dim = true
+		case "italic":
+			s.Italic = true
+		case "underline":
+			s.Underline = true
+		}
+	}
+	return s
+}
+
+// defaultStyles are each field's style in human output, in the theme's
+// roles, empty for the terminal's own; zebra the shaded rows', and key
+// info's field names'. [style.fields] adds to them or changes them, and
+// header sets the headers'.
+var defaultStyles = []FieldStyle{
+	{"zebra", color.Spec{Background: "zebra"}}, {"key", spec("key")},
+	{"name", spec("accent", "bold")}, {"package", spec("accent", "bold")}, {"version", spec("value")},
+	{"repository", spec("info")}, {"origin", spec("info")}, {"size", spec("value")},
+	{"path", spec("value")}, {"description", color.Spec{}}, {"license", spec("note")},
+	{"url", spec("link")}, {"source", color.Spec{Underline: true}}, {"depends", spec("muted")},
+	{"explicit", spec("value")}, {"outdated", spec("warn")}, {"aur_votes", spec("note")},
+	{"aur_popularity", spec("good")}, {"arch_installs", spec("good")}, {"debian_installs", spec("good")},
+	{"rank", spec("good", "bold")}, {"worth", spec("good")},
 	// apply's actions: good adds, value only records, warn is drift, bad
 	// removes or fails, muted leaves alone.
-	"action.install=bold good:action.install-dep=good:action.mark=bold value:action.mark-dep=value:" +
-	"action.drift=bold warn:" +
-	"action.remove=bold bad:action.keep=muted:action.absent=muted:action.ambiguous=bold accent:" +
-	"action.unknown=bold bad:" +
-	"installed=good:totals=bold accent:grows=bad:shrinks=good:" +
+	{"action.install", spec("good", "bold")}, {"action.install-dep", spec("good")},
+	{"action.mark", spec("value", "bold")}, {"action.mark-dep", spec("value")},
+	{"action.drift", spec("warn", "bold")}, {"action.remove", spec("bad", "bold")},
+	{"action.keep", spec("muted")}, {"action.absent", spec("muted")},
+	{"action.ambiguous", spec("accent", "bold")}, {"action.unknown", spec("bad", "bold")},
+	{"installed", spec("good")}, {"totals", spec("accent", "bold")},
+	{"grows", spec("bad")}, {"shrinks", spec("good")},
 	// config's: what you set stands out, the defaults do not.
-	"setting=bold:from.environment=bold warn:from.default=muted:" +
+	{"setting", color.Spec{Bold: true}}, {"from.environment", spec("warn", "bold")},
+	{"from.default", spec("muted")},
 	// Icons' own colors, where not their cells': what they mean, and the
 	// systems' brand colors. Emoji keep theirs.
-	"icon.installed.yes=good:icon.installed.no=muted:icon.explicit.yes=info:icon.explicit.no=muted:" +
-	"icon.outdated.none=good:icon.outdated.update=info:icon.outdated.flagged=warn:" +
-	"icon.origin.community=warn:icon.origin.local=note:" +
-	"icon.system.arch=#1793d1:icon.system.void=#478061:icon.system.debian=#d70a53:" +
-	"icon.system.fedora=#51a2da:icon.system.openbsd=#f2ca30"
+	{"icon.installed.yes", spec("good")}, {"icon.installed.no", spec("muted")},
+	{"icon.explicit.yes", spec("info")}, {"icon.explicit.no", spec("muted")},
+	{"icon.outdated.none", spec("good")}, {"icon.outdated.update", spec("info")},
+	{"icon.outdated.flagged", spec("warn")},
+	{"icon.origin.community", spec("warn")}, {"icon.origin.local", spec("note")},
+	{"icon.system.arch", spec("#1793d1")}, {"icon.system.void", spec("#478061")},
+	{"icon.system.debian", spec("#d70a53")}, {"icon.system.fedora", spec("#51a2da")},
+	{"icon.system.openbsd", spec("#f2ca30")},
+}
 
 // Defaults are the values of the settings Setup reads, when not set.
 var Defaults = map[string]string{
@@ -236,30 +273,32 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 		u.Depth = depth
 		u.setTheme(s, env, tty.IsTerminal(os.Stdin), tty.Background)
 		names := u.Theme.Names
-		specs := overlay(pairs(defaultColors), s.Table("style.fields"))
-		// header and zebra are the headers' and the shaded rows' styles, not
-		// fields'; an empty zebra shades none.
-		if _, set := specs["header"]; !set {
-			specs["header"] = "underline header"
-			if u.Style.Box {
-				specs["header"] = "header"
+		defaults := map[string]color.Spec{}
+		for _, d := range defaultStyles {
+			defaults[d.Key] = d.Spec
+		}
+		// header, zebra, and key are the headers', the shaded rows', and
+		// info's field names' styles, not fields'; an empty zebra shades none.
+		defaults["header"] = color.Spec{Foreground: "header", Underline: !u.Style.Box}
+		specs := maps.Clone(defaults)
+		for field, text := range s.Table("style.fields") {
+			if spec, err := color.DecodeText(text); err == nil {
+				specs[field] = spec
 			}
 		}
 		colors := map[string]string{}
-		defaults := pairs(defaultColors)
 		for field, spec := range specs {
-			style, err := color.ParseNames(spec, names)
+			style, err := spec.Resolve(names)
 			if err != nil {
 				u.Warnings = append(u.Warnings, fmt.Sprintf("style.fields.%s: %v", field, err))
-				style, _ = color.ParseNames(defaults[field], names)
+				style, _ = defaults[field].Resolve(names)
 			}
 			colors[field] = style.SGR(depth)
 		}
-		u.Style.Head, u.Style.Zebra = colors["header"], colors["zebra"]
+		u.Style.Head, u.Style.Zebra, u.Style.Key = colors["header"], colors["zebra"], colors["key"]
 		delete(colors, "header")
 		delete(colors, "zebra")
-		key, _ := color.ParseNames("key", names)
-		u.Style.Key = key.SGR(depth)
+		delete(colors, "key")
 		u.Style.Colors = colors
 		u.Style.Heat = u.heat(s, names, depth)
 		u.Style.Icons = icons(u.IconSet, s, u.Theme)
@@ -283,8 +322,8 @@ func (u *UI) heat(s config.Settings, names color.Names, depth color.Depth) map[s
 	if columns == "off" {
 		return nil
 	}
-	low, _ := color.ParseNames("heat-low", names)
-	high, _ := color.ParseNames("heat-high", names)
+	low, _ := color.Spec{Foreground: "heat-low"}.Resolve(names)
+	high, _ := color.Spec{Foreground: "heat-high"}.Resolve(names)
 	var ramp []string
 	if depth == color.Basic {
 		ramp = []string{low.SGR(depth), "", high.SGR(depth)}
@@ -398,10 +437,10 @@ func environ(env map[string]string) []string {
 // DefaultLabels returns the built-in labels, in order.
 func DefaultLabels() [][2]string { return orderedPairs(defaultLabels) }
 
-// DefaultColors returns the built-in colors, in order, with the headers'
-// in a box.
-func DefaultColors() [][2]string {
-	return append(orderedPairs(defaultColors), [2]string{"header", "header"})
+// DefaultStyles returns the built-in styles, in order, with the headers' in
+// a box.
+func DefaultStyles() []FieldStyle {
+	return append(slices.Clone(defaultStyles), FieldStyle{"header", spec("header")})
 }
 
 // orderedPairs reads field=value pairs separated by colons, in order.

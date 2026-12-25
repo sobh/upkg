@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/sobh/upkg/internal/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,8 +57,8 @@ ls = ["name", "size"]
 [repology]
 enabled = false
 [style.fields]
-name = "1;36"
-action.drift = "33"
+name = { fg = "cyan", bold = true }
+action.drift = { fg = "yellow" }
 `)
 	settings, _, problems := Load(nil, file)
 	if len(problems) != 0 {
@@ -65,7 +66,8 @@ action.drift = "33"
 	}
 	for key, want := range map[string]string{
 		"footer": "9", "columns.ls": "name,size", "repology.enabled": "false",
-		"style.fields.name": "1;36", "style.fields.action.drift": "33",
+		"style.fields.name":         color.Spec{Foreground: "cyan", Bold: true}.Encode(),
+		"style.fields.action.drift": color.Spec{Foreground: "yellow"}.Encode(),
 	} {
 		if got := settings.Get(key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
@@ -149,7 +151,7 @@ func TestStyleTables(t *testing.T) {
 	dir := t.TempDir()
 	file := write(t, dir, "config.toml", `[style.fields]
 name = { fg = "#c678dd", bold = true }
-zebra = { bg = "color236" }
+zebra = {}
 action.drift = { fg = "yellow", bold = true, underline = false }
 action.remove = "bold red"
 version = { fg = "red", bold = "yes" }
@@ -160,20 +162,22 @@ fg = "blue"
 underline = true
 `)
 	settings, _, problems := Load(nil, file)
-	for key, want := range map[string]string{
-		"style.fields.name": "bold #c678dd", "style.fields.zebra": "bg color236",
-		"style.fields.action.drift": "bold yellow", "style.fields.action.remove": "bold red",
-		"style.fields.url": "underline blue",
+	for key, want := range map[string]color.Spec{
+		"style.fields.name":         {Foreground: "#c678dd", Bold: true},
+		"style.fields.zebra":        {},
+		"style.fields.action.drift": {Foreground: "yellow", Bold: true},
+		"style.fields.url":          {Foreground: "blue", Underline: true},
 	} {
-		if got := settings.Get(key); got != want {
-			t.Errorf("%s = %q, want %q", key, got, want)
+		if got, err := color.DecodeText(settings.Get(key)); err != nil || got != want {
+			t.Errorf("%s = %q, want %+v", key, settings.Get(key), want)
 		}
 	}
 	var got []string
 	for _, p := range problems {
 		got = append(got, strings.TrimPrefix(p.Error(), file))
 	}
-	want := ":7: style.fields.size: fg: not a color: dark red\n:6: style.fields.version: bold: not true or false: yes"
+	want := ":5: style.fields.action.remove: not a style table, such as { fg = \"red\", bold = true }: bold red\n" +
+		":7: style.fields.size: fg: not a color: dark red\n:6: style.fields.version: bold: not true or false: yes"
 	if strings.Join(got, "\n") != want {
 		t.Errorf("problems:\n%s\nwant:\n%s", strings.Join(got, "\n"), want)
 	}

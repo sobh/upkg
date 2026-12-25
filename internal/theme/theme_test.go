@@ -9,11 +9,11 @@ import (
 	"github.com/sobh/upkg/internal/color"
 )
 
-func sgr(t *testing.T, th *Theme, spec string) string {
+func sgr(t *testing.T, th *Theme, spec color.Spec) string {
 	t.Helper()
-	s, err := color.ParseNames(spec, th.Names)
+	s, err := spec.Resolve(th.Names)
 	if err != nil {
-		t.Fatalf("%q: %v", spec, err)
+		t.Fatalf("%+v: %v", spec, err)
 	}
 	return s.SGR(color.TrueColor)
 }
@@ -35,10 +35,10 @@ func TestBuiltin(t *testing.T) {
 		}
 	}
 	dark, _ := Load("dark", nil)
-	if got := sgr(t, dark, "bold accent"); got != "1;35" {
+	if got := sgr(t, dark, color.Spec{Foreground: "accent", Bold: true}); got != "1;35" {
 		t.Errorf("dark bold accent: %q", got)
 	}
-	if got := sgr(t, dark, "zebra"); got != "48;5;236" {
+	if got := sgr(t, dark, color.Spec{Background: "zebra"}); got != "48;5;236" {
 		t.Errorf("dark zebra: %q", got)
 	}
 }
@@ -53,26 +53,29 @@ func TestUserTheme(t *testing.T) {
 frost = "#88c0d0"
 [roles]
 accent = { fg = "frost", bold = true }
-warn = "bold accent"
-bad = "purple"
+warn = { fg = "accent", bold = true }
+bad = { fg = "purple" }
+muted = "dim"
 `), 0o644)
 	os.WriteFile(filepath.Join(dir, "paper.toml"), []byte(`extends = "light"
 colors = 1
 [roles]
-accent = "frost"
+accent = { fg = "frost" }
 `), 0o644)
 	nord, problems := Load("nord", []string{dir})
-	if len(problems) != 1 || !strings.Contains(problems[0].Error(), "roles.bad: not a color, an attribute, or a name: purple") {
+	if len(problems) != 2 || !strings.Contains(problems[0].Error(), "roles.bad: fg: not a color, a role, or a palette's: purple") ||
+		!strings.Contains(problems[1].Error(), "roles.muted: not a style table") {
 		t.Errorf("problems: %v", problems)
 	}
-	for spec, want := range map[string]string{
-		"accent": "1;38;2;136;192;208", // its own
-		"warn":   "1;35",               // the base's accent, not its own
-		"bad":    "31",                 // the base's, for its bad one
-		"zebra":  "48;5;236",           // the base's
+	for spec, want := range map[color.Spec]string{
+		{Foreground: "accent"}: "1;38;2;136;192;208", // its own
+		{Foreground: "warn"}:   "1;35",               // the base's accent, not its own
+		{Foreground: "bad"}:    "31",                 // the base's, for its bad one
+		{Foreground: "muted"}:  "2",                  // the base's, for its words
+		{Background: "zebra"}:  "48;5;236",           // the base's
 	} {
 		if got := sgr(t, nord, spec); got != want {
-			t.Errorf("nord %s: %q, want %q", spec, got, want)
+			t.Errorf("nord %+v: %q, want %q", spec, got, want)
 		}
 	}
 	paper, problems := Load("paper", []string{dir})

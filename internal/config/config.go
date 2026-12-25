@@ -26,7 +26,7 @@ const (
 	Bool
 	List   // an array of strings; in the environment, separated by commas
 	Table  // a table of strings, its keys free, such as style.labels
-	Styles // a table of styles: as words, or tables of fg, bg, bold, …
+	Styles // a table of styles, each a table of fg, bg, bold, …, kept encoded
 )
 
 // Key is a setting: its name in config.toml, dotted under its table, its
@@ -130,10 +130,10 @@ var Sections = map[string]Section{
 		"icon without the word: ✅ for installed, 🗼 for Arch's repositories; off for none."},
 	"style.labels": {"Labels", "The headers' labels, by field, over the built-in ones."},
 	"style.fields": {"Field styles", "Styles, by field, or field.value, over the theme's: a table of " +
-		"fg and bg, and bold, dim, italic, and underline; or its words, \"bold warn\". Colors are " +
+		"fg and bg, and bold, dim, italic, and underline, such as { fg = \"warn\", bold = true }. Colors are " +
 		"names, such as red, color208 of the 256, #c678dd, or the theme's roles and palette. header " +
-		"is the headers' style, zebra the shaded rows', and icon.KEY an icon's, as style.icons " +
-		"names them; \"\" for none."},
+		"is the headers' style, key info's field names', zebra the shaded rows', and icon.KEY an " +
+		"icon's, as style.icons names them; {} for none."},
 }
 
 // IsTable reports a table of entries, whose keys are free: Table or Styles.
@@ -306,12 +306,14 @@ func parse(name, text string, settings Settings, sources Sources) []Problem {
 			setting, known := Lookup(key)
 			sub, isTable := value.(map[string]any)
 			switch {
-			case known && setting.Kind == Styles && isTable && key != setting.Name && color.IsTable(sub):
-				if words, err := color.FromTable(sub); err != nil {
+			case known && setting.Kind == Styles && isTable && key != setting.Name && color.IsSpec(sub):
+				if spec, err := color.Decode(sub); err != nil {
 					bad(key, fmt.Sprintf("%s: %v", key, err))
 				} else {
-					set(key, words)
+					set(key, spec.Encode())
 				}
+			case known && setting.Kind == Styles && !isTable:
+				bad(key, fmt.Sprintf("%s: not a style table, such as { fg = \"red\", bold = true }: %v", key, value))
 			case known && setting.IsTable():
 				if isTable {
 					walk(key+".", sub)

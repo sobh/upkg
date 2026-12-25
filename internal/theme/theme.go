@@ -146,18 +146,17 @@ func load(name string, dirs []string, depth int) (*Theme, []error) {
 	// Roles may name the palette's colors and the base's roles.
 	baseRoles := maps.Clone(t.Names.Styles)
 	for _, key := range sorted(f.Roles) {
-		words, ok := f.Roles[key].(string)
-		if table, isTable := f.Roles[key].(map[string]any); isTable && color.IsTable(table) {
-			var err error
-			if words, err = color.FromTable(table); err != nil {
-				problems = append(problems, fmt.Errorf("%s: roles.%s: %v", where, key, err))
-				continue
-			}
-		} else if !ok {
-			problems = append(problems, fmt.Errorf("%s: roles.%s: not a style: %v", where, key, f.Roles[key]))
+		table, ok := f.Roles[key].(map[string]any)
+		if !ok {
+			problems = append(problems, fmt.Errorf("%s: roles.%s: not a style table: %v", where, key, f.Roles[key]))
 			continue
 		}
-		style, err := color.ParseNames(words, color.Names{Colors: t.Names.Colors, Styles: baseRoles})
+		spec, err := color.Decode(table)
+		if err != nil {
+			problems = append(problems, fmt.Errorf("%s: roles.%s: %v", where, key, err))
+			continue
+		}
+		style, err := spec.Resolve(color.Names{Colors: t.Names.Colors, Styles: baseRoles})
 		if err != nil {
 			problems = append(problems, fmt.Errorf("%s: roles.%s: %v", where, key, err))
 			continue

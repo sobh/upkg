@@ -115,43 +115,26 @@ underline = true
 | `bold`, `dim`, `italic`, `underline`    | `true` or `false`                                |
 
 A table under `[style.fields]` whose keys are all these is a style; another one
-holds fields, as `action` holds `drift`. A style may also be its words, in a
-string, for short: `name = "bold #c678dd"`, `zebra = "bg #2a2a2a"`.
+holds fields, as `action` holds `drift`. An empty table, `{}`, is no style: the
+terminal's own color, or for `zebra`, no shading.
 
-The words, and the colors `fg` and `bg` take:
+The colors `fg` and `bg` take:
 
-| Word                                                       | Is                                                                  |
+| Color                                                      | Is                                                                  |
 | ---------------------------------------------------------- | ------------------------------------------------------------------- |
-| `bold`, `dim`, `italic`, `underline`                       | An attribute                                                        |
 | `black` … `white`, `bright-black` … `bright-white`, `gray` | One of the terminal's 16 colors, which its theme sets               |
 | `color16` … `color255`                                     | An entry of the 256-color palette (`color0` … `color15` are the 16) |
 | `#rrggbb`, `#rgb`                                          | A 24-bit color                                                      |
-| `bg`                                                       | Makes the next color the background                                 |
+| A role or palette name                                     | The theme's, such as `warn` or `frost` (see [themes](#-themes))     |
 
-The 16 colors are named, black, red, green, yellow, blue, magenta, cyan, and
-white, each with a `bright-` one. A value of digits and semicolons alone, such
-as `"1;35"`, is an SGR code, used as it is.
-
-A word may also be one of the theme's roles, such as `warn`, or a color of its
-palette (see [themes](#-themes)): `action.drift = "bold warn"`. The defaults are
-in roles, so a theme changes them all:
-
-```text
-name=bold accent  package=bold accent  version=value  repository=info
-size=value  path=value  license=note  url=link  source=underline
-depends=muted  aur_votes=note  aur_popularity=good  arch_installs=good
-debian_installs=good  rank=bold good  installed=good  totals=bold accent
-grows=bad  shrinks=good
-action.install=bold good  action.install-dep=good  action.mark=bold value
-action.mark-dep=value  action.drift=bold warn  action.remove=bold bad
-action.keep=muted  action.absent=muted  action.ambiguous=bold accent
-action.unknown=bold bad
-setting=bold  from.environment=bold warn  from.default=muted
-zebra=zebra
-```
+A role gives its attributes and colors, so `{ fg = "warn", underline = true }`
+is the theme's warn, underlined. The defaults are in roles, so a theme changes
+them all; `upkg config defaults` lists them, as does
+[every setting](configuration.md#-every-setting).
 
 `header` sets the headers' style, by default the `header` role, underlined in a
-plain table; `zebra` shades every other row, and `zebra = ""` shades none.
+plain table; `key` `info`'s field names'; `zebra` shades every other row, and
+`zebra = {}` shades none.
 
 ### 🌗 Themes
 

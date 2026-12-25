@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sobh/upkg/internal/color"
 	"github.com/sobh/upkg/internal/config"
 )
 
@@ -30,7 +31,7 @@ func TestConfigDefaults(t *testing.T) {
 	}
 	for key, want := range map[string]string{
 		"table": "box", "footer": "4", "repology.enabled": "true",
-		"columns.ls": lsColumns, "style.labels.repository": "REPO", "style.fields.action.drift": "bold warn",
+		"columns.ls": lsColumns, "style.labels.repository": "REPO", "style.fields.action.drift": color.Spec{Foreground: "warn", Bold: true}.Encode(),
 	} {
 		if got := settings.Get(key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)

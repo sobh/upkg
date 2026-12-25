@@ -122,8 +122,8 @@ Every setting at its default, as `upkg config defaults` prints it, is
 - upkg reads the files and never runs them, so they are safe to keep in public
   dotfiles.
 - `[style.labels]` and `[style.fields]` add to the built-in labels and styles: a
-  style is a table, `{ fg = "#c678dd", bold = true }`, or its words,
-  `"bold #c678dd"`; see [output](output.md#-human-output).
+  style is a table, `{ fg = "#c678dd", bold = true }`; see
+  [output](output.md#-human-output).
 
 ## 🔧 Settings
 
@@ -156,7 +156,7 @@ Every setting at its default, as `upkg config defaults` prints it, is
 | `style.icons.alone`  |                           | list    | action, installed, explicit, outdated, origin, rank, worth | Columns whose cells show their value's icon without the word; `off` for none                                |
 | `style.icons.KEY`    |                           | string  | the set's                                                  | A single icon, by `field.value` or field; `""` for none; `header.FIELD` a header's                          |
 | `style.labels.FIELD` |                           | string  | `REPO`, `INS`                                              | A header's label                                                                                            |
-| `style.fields.FIELD` |                           | string  | see [output](output.md)                                    | A field's style, or `FIELD.VALUE`'s: words such as `bold #c678dd`                                           |
+| `style.fields.FIELD` |                           | table   | see [output](output.md)                                    | A field's style, or `FIELD.VALUE`'s: a table such as `{ fg = \"#c678dd\", bold = true }`                    |
 
 In the environment, a list is separated by commas or spaces, and a boolean is
 `on`, `true`, `yes`, or `1`, or `off`, `false`, `no`, or `0`. Tables are set in
@@ -350,27 +350,33 @@ installed  = "INS"
 
 # ==== Field styles ============================================================
 # Styles, by field, or field.value, over the theme's: a table of fg and bg, and
-# bold, dim, italic, and underline; or its words, "bold warn". Colors are names,
-# such as red, color208 of the 256, #c678dd, or the theme's roles and palette.
-# header is the headers' style, zebra the shaded rows', and icon.KEY an icon's,
-# as style.icons names them; "" for none.
+# bold, dim, italic, and underline, such as { fg = "warn", bold = true }. Colors
+# are names, such as red, color208 of the 256, #c678dd, or the theme's roles and
+# palette. header is the headers' style, key info's field names', zebra the
+# shaded rows', and icon.KEY an icon's, as style.icons names them; {} for none.
 [style.fields]
-zebra                 = { fg = "zebra" }
+zebra                 = { bg = "zebra" }
+key                   = { fg = "key" }
 name                  = { fg = "accent", bold = true }
 package               = { fg = "accent", bold = true }
 version               = { fg = "value" }
 repository            = { fg = "info" }
+origin                = { fg = "info" }
 size                  = { fg = "value" }
 path                  = { fg = "value" }
+description           = {}
 license               = { fg = "note" }
 url                   = { fg = "link" }
 source                = { underline = true }
 depends               = { fg = "muted" }
+explicit              = { fg = "value" }
+outdated              = { fg = "warn" }
 aur_votes             = { fg = "note" }
 aur_popularity        = { fg = "good" }
 arch_installs         = { fg = "good" }
 debian_installs       = { fg = "good" }
 rank                  = { fg = "good", bold = true }
+worth                 = { fg = "good" }
 action.install        = { fg = "good", bold = true }
 action.install-dep    = { fg = "good" }
 action.mark           = { fg = "value", bold = true }

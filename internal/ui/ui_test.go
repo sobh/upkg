@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sobh/upkg/internal/color"
 	"github.com/sobh/upkg/internal/config"
 	"github.com/sobh/upkg/internal/output"
 )
@@ -55,7 +56,7 @@ func TestProblems(t *testing.T) {
 }
 
 func TestStyle(t *testing.T) {
-	s := config.Settings{"style.fields.name": "1;36", "style.fields.zebra": "", "style.labels.installed": "INSTALLED"}
+	s := config.Settings{"style.fields.name": color.Spec{Foreground: "cyan", Bold: true}.Encode(), "style.fields.zebra": color.Spec{}.Encode(), "style.labels.installed": "INSTALLED"}
 	u, err := Setup("", s, []string{"LANG=en_US.UTF-8", "TERM=alacritty", "COLUMNS=90"}, terminal(true, true, 120))
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +77,7 @@ func TestStyle(t *testing.T) {
 	if _, set := st.Colors["zebra"]; set {
 		t.Error("zebra is a field's color")
 	}
-	u, _ = Setup("", config.Settings{"style.fields.header": "1;35", "table": "plain"}, []string{"TERM=xterm-256color"}, terminal(true, true, 80))
+	u, _ = Setup("", config.Settings{"style.fields.header": color.Spec{Foreground: "magenta", Bold: true}.Encode(), "table": "plain"}, []string{"TERM=xterm-256color"}, terminal(true, true, 80))
 	if u.Style.Head != "1;35" || u.Style.Zebra != "48;5;236" {
 		t.Errorf("header %q, zebra %q", u.Style.Head, u.Style.Zebra)
 	}
@@ -86,7 +87,8 @@ func TestStyle(t *testing.T) {
 // terminal's, never more than the terminal can show; a style upkg cannot
 // read is a warning, and the field keeps its default.
 func TestDepth(t *testing.T) {
-	fields := config.Settings{"style.fields.name": "bold #ff0000", "style.fields.version": "purple"}
+	fields := config.Settings{"style.fields.name": color.Spec{Foreground: "#ff0000", Bold: true}.Encode(),
+		"style.fields.version": color.Spec{Foreground: "purple"}.Encode()}
 	for _, c := range []struct {
 		setting, term string
 		name, zebra   string
@@ -192,7 +194,7 @@ func TestHeatmap(t *testing.T) {
 	if len(u.Style.Heat) != len(Heatable) || len(size) != 16 || size[0] != "32" || size[15] != "31" || rank[0] != "31" {
 		t.Errorf("heat = %v", u.Style.Heat)
 	}
-	u, _ = Setup("", config.Settings{"style.heatmap": "size,stars", "style.fields.size": "red"}, env, terminal(true, true, 80))
+	u, _ = Setup("", config.Settings{"style.heatmap": "size,stars", "style.fields.size": color.Spec{Foreground: "red"}.Encode()}, env, terminal(true, true, 80))
 	if len(u.Style.Heat) != 0 || len(u.Warnings) != 1 {
 		t.Errorf("heat = %v, warnings %v", u.Style.Heat, u.Warnings)
 	}
@@ -276,5 +278,21 @@ func TestTitleIcons(t *testing.T) {
 	}
 	if u, _ := Setup("", config.Settings{"style.icons.info": "true"}, env, terminal(true, true, 80)); !u.Style.TitleIcons {
 		t.Error("off with true")
+	}
+}
+
+// key, info's field names' style, is set in style.fields as header is, and
+// is not a field's color.
+func TestKeyStyle(t *testing.T) {
+	env := []string{"TERM=xterm-256color", "COLORFGBG=15;0"}
+	u, _ := Setup("", config.Settings{"style.fields.key": color.Spec{Foreground: "magenta", Bold: true}.Encode()}, env, terminal(true, true, 80))
+	if u.Style.Key != "1;35" {
+		t.Errorf("key %q", u.Style.Key)
+	}
+	if _, set := u.Style.Colors["key"]; set {
+		t.Error("key is a field's color")
+	}
+	if u, _ := Setup("", config.Settings{}, env, terminal(true, true, 80)); u.Style.Key != "1;34" {
+		t.Errorf("default key %q", u.Style.Key)
 	}
 }

@@ -83,8 +83,8 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
   elsewhere).
 - **Style is under `[style]`**: `color` (the depth), `theme` (with `dark` and
   `light` for `auto`), `[style.labels]`, and `[style.fields]` (a style is a
-  table of `fg`, `bg`, and attributes, or its words) now; `[style.icons]`
-  (`show`, `set`, and single icons), and `heatmap`.
+  table of `fg`, `bg`, and attributes, decoded into `color.Spec`) now;
+  `[style.icons]` (`show`, `set`, and single icons), and `heatmap`.
 - **Themes are TOML**: a `[palette]` of named colors and `[roles]`; fields'
   defaults are written in roles (`bold accent`), so a theme changes them all. A
   theme extends another, else the built-in one of its background, so a theme of

@@ -124,32 +124,38 @@ repository = "REPOSITORY"  # TMP/config/upkg/config.toml
 
 # ==== Field styles ============================================================
 # Styles, by field, or field.value, over the theme's: a table of fg and bg, and
-# bold, dim, italic, and underline; or its words, "bold warn". Colors are names,
-# such as red, color208 of the 256, #c678dd, or the theme's roles and palette.
-# header is the headers' style, zebra the shaded rows', and icon.KEY an icon's,
-# as style.icons names them; "" for none.
+# bold, dim, italic, and underline, such as { fg = "warn", bold = true }. Colors
+# are names, such as red, color208 of the 256, #c678dd, or the theme's roles and
+# palette. header is the headers' style, key info's field names', zebra the
+# shaded rows', and icon.KEY an icon's, as style.icons names them; {} for none.
 [style.fields]
-# zebra                 = { fg = "zebra" }
-name                  = "1;36"  # TMP/config/upkg/config.toml
+# zebra                 = { bg = "zebra" }
+# key                   = { fg = "key" }
+name                  = { fg = "cyan", bold = true }  # TMP/config/upkg/config.toml
 # package               = { fg = "accent", bold = true }
 # version               = { fg = "value" }
 # repository            = { fg = "info" }
+# origin                = { fg = "info" }
 # size                  = { fg = "value" }
 # path                  = { fg = "value" }
+# description           = {}
 # license               = { fg = "note" }
 # url                   = { fg = "link" }
 # source                = { underline = true }
 # depends               = { fg = "muted" }
+# explicit              = { fg = "value" }
+# outdated              = { fg = "warn" }
 # aur_votes             = { fg = "note" }
 # aur_popularity        = { fg = "good" }
 # arch_installs         = { fg = "good" }
 # debian_installs       = { fg = "good" }
 # rank                  = { fg = "good", bold = true }
+# worth                 = { fg = "good" }
 # action.install        = { fg = "good", bold = true }
 # action.install-dep    = { fg = "good" }
 # action.mark           = { fg = "value", bold = true }
 # action.mark-dep       = { fg = "value" }
-action.drift          = "33"  # TMP/config/upkg/config.toml
+action.drift          = { fg = "yellow" }  # TMP/config/upkg/config.toml
 # action.remove         = { fg = "bad", bold = true }
 # action.keep           = { fg = "muted" }
 # action.absent         = { fg = "muted" }

@@ -10,5 +10,5 @@ ls = ["name", "size"]
 repository = "REPOSITORY"
 
 [style.fields]
-name         = "1;36"
-action.drift = "33"
+name         = { fg = "cyan", bold = true }
+action.drift = { fg = "yellow" }

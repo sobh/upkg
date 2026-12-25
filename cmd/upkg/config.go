@@ -93,6 +93,9 @@ func (a *app) getConfig(args []string) int {
 	}
 	for _, name := range names {
 		value, _ := a.setting(name)
+		if k, _ := config.Lookup(name); k.Kind == config.Styles {
+			value = tomlStyle(value)
+		}
 		a.ui.Out.Write([]byte(value + "\n"))
 	}
 	return a.badSetting
@@ -116,6 +119,9 @@ func (a *app) showConfig() int {
 		sort.Strings(keys)
 		for _, key := range keys {
 			value, source := a.setting(k.Name + "." + key)
+			if k.Kind == config.Styles {
+				value = tomlStyle(value)
+			}
 			rows = append(rows, []string{k.Name + "." + key, "", value, source})
 		}
 	}
@@ -203,6 +209,14 @@ func (a *app) setting(name string) (value, source string) {
 // settingDefault returns what upkg uses for a setting that is not set,
 // here; "" for none, as for a table's entries, whose defaults are built in.
 func (a *app) settingDefault(name string) string {
+	if field, ok := strings.CutPrefix(name, "style.fields."); ok {
+		for _, d := range ui.DefaultStyles() {
+			if d.Key == field {
+				return d.Spec.Encode()
+			}
+		}
+		return color.Spec{}.Encode()
+	}
 	switch name {
 	case "lists":
 		return filepath.Join(a.configDir(), "upkg")
@@ -407,7 +421,9 @@ func (a *app) tableEntries(table string) [][2]string {
 	case "style.labels":
 		entries = ui.DefaultLabels()
 	case "style.fields":
-		entries = ui.DefaultColors()
+		for _, d := range ui.DefaultStyles() {
+			entries = append(entries, [2]string{d.Key, d.Spec.Encode()})
+		}
 	case "style.icons":
 		// Every key, with the default set's icon; "" where it has none.
 		for _, key := range ui.IconKeys {
@@ -467,36 +483,29 @@ func tomlValue(kind config.Kind, value string) string {
 	return tomlString(value)
 }
 
-// tomlStyle writes a style's words as an inline table, { fg = "magenta",
-// bold = true }; an SGR code, or nothing, stays a string.
-func tomlStyle(words string) string {
-	fields := strings.Fields(words)
-	if len(fields) == 0 || strings.Trim(words, "0123456789;") == "" {
-		return tomlString(words)
+// tomlStyle writes an encoded style as an inline table, { fg = "magenta",
+// bold = true }; {} for none.
+func tomlStyle(text string) string {
+	spec, _ := color.DecodeText(text)
+	var parts []string
+	if spec.Foreground != "" {
+		parts = append(parts, "fg = "+tomlString(spec.Foreground))
 	}
-	var fg, bg string
-	var attributes []string
-	for i := 0; i < len(fields); i++ {
-		switch word := fields[i]; word {
-		case "bold", "dim", "italic", "underline":
-			attributes = append(attributes, word+" = true")
-		case "bg":
-			if i+1 < len(fields) {
-				i++
-				bg = fields[i]
-			}
-		default:
-			fg = word
+	if spec.Background != "" {
+		parts = append(parts, "bg = "+tomlString(spec.Background))
+	}
+	for _, attribute := range []struct {
+		on   bool
+		name string
+	}{{spec.Bold, "bold"}, {spec.Dim, "dim"}, {spec.Italic, "italic"}, {spec.Underline, "underline"}} {
+		if attribute.on {
+			parts = append(parts, attribute.name+" = true")
 		}
 	}
-	var parts []string
-	if fg != "" {
-		parts = append(parts, "fg = "+tomlString(fg))
+	if len(parts) == 0 {
+		return "{}"
 	}
-	if bg != "" {
-		parts = append(parts, "bg = "+tomlString(bg))
-	}
-	return "{ " + strings.Join(append(parts, attributes...), ", ") + " }"
+	return "{ " + strings.Join(parts, ", ") + " }"
 }
 
 // tomlString quotes a TOML basic string.

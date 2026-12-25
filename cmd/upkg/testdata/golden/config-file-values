@@ -3,6 +3,6 @@ exit 0
 --- stdout
 name,size
 REPOSITORY
-33
+{ fg = "yellow" }
 --- stderr
 upkg: error: TMP/config/upkg/config.toml:4: unknown setting: bogus

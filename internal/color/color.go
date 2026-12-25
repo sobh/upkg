@@ -1,16 +1,17 @@
-// Package color reads styles written as words, such as "bold #c678dd" or
-// "dim", and writes them as SGR codes for a terminal's color depth, the
-// colors it cannot show turned into the nearest it can.
+// Package color reads styles written as tables, such as
+// { fg = "#c678dd", bold = true }, and writes them as SGR codes for a
+// terminal's color depth, the colors it cannot show turned into the nearest
+// it can.
 //
-// A style's words are attributes, bold, dim, italic, and underline; colors,
-// the 16 named ones (red, bright-blue), color0 to color255 of the 256-color
-// palette, and #rrggbb or #rgb; and bg, which makes the next color the
-// background. A value of digits and semicolons alone is an SGR code, used
-// as it is. A theme adds names: its palette's colors, and its roles, styles
-// a word stands for, such as accent or warn.
+// A style's keys are fg and bg, colors, and bold, dim, italic, and
+// underline. A color is one of the 16 named ones (red, bright-blue),
+// color0 to color255 of the 256-color palette, or #rrggbb or #rgb; or a
+// name a theme adds: its palette's colors, and its roles, styles such as
+// accent or warn.
 package color
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"regexp"
@@ -53,104 +54,162 @@ type Color struct {
 	r, g, b uint8
 }
 
-// Style is a parsed style: attributes and colors, or an SGR code as it is.
+// Style is a resolved style: attributes and colors.
 type Style struct {
 	Bold, Dim, Italic, Underline bool
-	FG, BG                       Color
-	raw                          *string
+	Foreground, Background       Color
 }
 
 var names = []string{"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"}
 
 var (
-	sgrCode = regexp.MustCompile(`^[0-9;]*$`)
-	hex     = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
-	index   = regexp.MustCompile(`^colou?r([0-9]{1,3})$`)
+	hex   = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
+	index = regexp.MustCompile(`^colou?r([0-9]{1,3})$`)
 )
 
-// Names are the words a theme adds: colors by name, and styles by name,
-// whose words a style takes on.
+// Names are the names a theme adds: colors by name, its palette, and styles
+// by name, its roles.
 type Names struct {
 	Colors map[string]Color
 	Styles map[string]Style
 }
 
-// Parse reads a style; an error names the word it cannot read.
-func Parse(spec string) (Style, error) { return ParseNames(spec, Names{}) }
+// Spec is a style as config.toml and themes write it, a table: its colors
+// by name, not yet resolved, and its attributes. An empty one is no style.
+type Spec struct {
+	Foreground string `toml:"fg" json:"fg,omitempty"`
+	Background string `toml:"bg" json:"bg,omitempty"`
+	Bold       bool   `toml:"bold" json:"bold,omitempty"`
+	Dim        bool   `toml:"dim" json:"dim,omitempty"`
+	Italic     bool   `toml:"italic" json:"italic,omitempty"`
+	Underline  bool   `toml:"underline" json:"underline,omitempty"`
+}
 
-// ParseNames reads a style whose words may be names: a style's name takes
-// on its attributes and colors, its foreground as the background after bg.
-func ParseNames(spec string, names Names) (Style, error) {
-	var s Style
-	if sgrCode.MatchString(spec) {
-		s.raw = &spec
-		return s, nil
+// SpecKeys are a style table's keys, in the order config writes them.
+var SpecKeys = []string{"fg", "bg", "bold", "dim", "italic", "underline"}
+
+// IsSpec reports whether a TOML table is a style: its keys all a style's;
+// an empty one is too, no style.
+func IsSpec(table map[string]any) bool {
+	for key := range table {
+		if !slices.Contains(SpecKeys, key) {
+			return false
+		}
 	}
-	background := false
-	for _, word := range strings.Fields(strings.ToLower(spec)) {
-		switch word {
-		case "bold":
-			s.Bold = true
-			continue
-		case "dim":
-			s.Dim = true
-			continue
-		case "italic":
-			s.Italic = true
-			continue
-		case "underline":
-			s.Underline = true
-			continue
-		case "bg":
-			if background {
-				return s, fmt.Errorf("bg twice: %q", spec)
+	return true
+}
+
+// Decode reads a style table, as TOML decodes it: fg and bg strings, the
+// attributes true or false.
+func Decode(table map[string]any) (Spec, error) {
+	var s Spec
+	for _, key := range sortedKeys(table) {
+		value := table[key]
+		switch key {
+		case "fg", "bg":
+			name, ok := value.(string)
+			if !ok || name == "" || strings.ContainsAny(name, " \t") {
+				return s, fmt.Errorf("%s: not a color: %v", key, value)
 			}
-			background = true
-			continue
-		}
-		if named, ok := names.Styles[word]; ok && named.raw == nil {
-			s.Bold, s.Dim = s.Bold || named.Bold, s.Dim || named.Dim
-			s.Italic, s.Underline = s.Italic || named.Italic, s.Underline || named.Underline
-			if background {
-				if named.FG.kind != unset {
-					s.BG = named.FG
-				} else {
-					s.BG = named.BG
-				}
-				background = false
-				continue
+			if key == "fg" {
+				s.Foreground = name
+			} else {
+				s.Background = name
 			}
-			if named.FG.kind != unset {
-				s.FG = named.FG
+		case "bold", "dim", "italic", "underline":
+			on, ok := value.(bool)
+			if !ok {
+				return s, fmt.Errorf("%s: not true or false: %v", key, value)
 			}
-			if named.BG.kind != unset {
-				s.BG = named.BG
+			switch key {
+			case "bold":
+				s.Bold = on
+			case "dim":
+				s.Dim = on
+			case "italic":
+				s.Italic = on
+			case "underline":
+				s.Underline = on
 			}
-			continue
+		default:
+			return s, fmt.Errorf("unknown key: %s (%s)", key, strings.Join(SpecKeys, ", "))
 		}
-		c, ok := names.Colors[word]
-		if !ok {
-			c, ok = parseColor(word)
-		}
-		if !ok {
-			return s, fmt.Errorf("not a color, an attribute, or a name: %s", word)
-		}
-		target := &s.FG
-		if background {
-			target, background = &s.BG, false
-		}
-		if target.kind != unset {
-			return s, fmt.Errorf("two colors for one place: %q", spec)
-		}
-		*target = c
-	}
-	if background {
-		return s, fmt.Errorf("bg without a color: %q", spec)
 	}
 	return s, nil
 }
 
-// parseColor reads a color's word.
+// Encode writes a style as text, to keep among settings, which are text;
+// DecodeText reads it back.
+func (s Spec) Encode() string {
+	data, _ := json.Marshal(s)
+	return string(data)
+}
+
+// DecodeText reads a style Encode wrote.
+func DecodeText(text string) (Spec, error) {
+	var s Spec
+	err := json.Unmarshal([]byte(text), &s)
+	return s, err
+}
+
+// Resolve turns a style's names into colors: a role, which gives its
+// attributes and colors, as the background its foreground; a palette's
+// color; else a color's own name: the 16 (red, bright-blue, gray),
+// color0 to color255, or #rrggbb and #rgb.
+func (s Spec) Resolve(names Names) (Style, error) {
+	style := Style{Bold: s.Bold, Dim: s.Dim, Italic: s.Italic, Underline: s.Underline}
+	for _, place := range []struct {
+		key, name  string
+		background bool
+	}{{"fg", s.Foreground, false}, {"bg", s.Background, true}} {
+		if place.name == "" {
+			continue
+		}
+		name := strings.ToLower(place.name)
+		if role, ok := names.Styles[name]; ok {
+			style.Bold, style.Dim = style.Bold || role.Bold, style.Dim || role.Dim
+			style.Italic, style.Underline = style.Italic || role.Italic, style.Underline || role.Underline
+			switch {
+			case place.background && role.Foreground.kind != unset:
+				style.Background = role.Foreground
+			case place.background:
+				style.Background = role.Background
+			default:
+				if role.Foreground.kind != unset {
+					style.Foreground = role.Foreground
+				}
+				if role.Background.kind != unset && s.Background == "" {
+					style.Background = role.Background
+				}
+			}
+			continue
+		}
+		c, ok := names.Colors[name]
+		if !ok {
+			c, ok = parseColor(name)
+		}
+		if !ok {
+			return style, fmt.Errorf("%s: not a color, a role, or a palette's: %s", place.key, place.name)
+		}
+		if place.background {
+			style.Background = c
+		} else {
+			style.Foreground = c
+		}
+	}
+	return style, nil
+}
+
+func sortedKeys(table map[string]any) []string {
+	keys := make([]string, 0, len(table))
+	for key := range table {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// parseColor reads a color's name.
 func parseColor(word string) (Color, bool) {
 	bright := strings.HasPrefix(word, "bright-")
 	base := strings.TrimPrefix(word, "bright-")
@@ -186,60 +245,12 @@ func parseColor(word string) (Color, bool) {
 	return Color{}, false
 }
 
-// ParseColor reads a color's word, for a theme's palette.
+// ParseColor reads a color's name, for a theme's palette.
 func ParseColor(word string) (Color, bool) { return parseColor(strings.ToLower(word)) }
 
-// Attributes are a style table's boolean keys, in the order its words are
-// written.
-var Attributes = []string{"bold", "dim", "italic", "underline"}
-
-// IsTable reports a TOML table that is a style: its keys all fg, bg, or an
-// attribute.
-func IsTable(table map[string]any) bool {
-	for key := range table {
-		if key != "fg" && key != "bg" && !slices.Contains(Attributes, key) {
-			return false
-		}
-	}
-	return len(table) > 0
-}
-
-// FromTable writes a style table as its words: { fg = "red", bold = true }
-// as "bold red".
-func FromTable(table map[string]any) (string, error) {
-	var words []string
-	for _, attribute := range Attributes {
-		if value, ok := table[attribute]; ok {
-			on, isBool := value.(bool)
-			if !isBool {
-				return "", fmt.Errorf("%s: not true or false: %v", attribute, value)
-			}
-			if on {
-				words = append(words, attribute)
-			}
-		}
-	}
-	for _, place := range []string{"fg", "bg"} {
-		if value, ok := table[place]; ok {
-			c, isString := value.(string)
-			if !isString || strings.ContainsAny(c, " \t") || c == "" {
-				return "", fmt.Errorf("%s: not a color: %v", place, value)
-			}
-			if place == "bg" {
-				words = append(words, "bg")
-			}
-			words = append(words, c)
-		}
-	}
-	return strings.Join(words, " "), nil
-}
-
 // SGR returns the style's SGR code for a depth: "" for none, or for a style
-// of nothing; an SGR code given as it is stays so.
+// of nothing.
 func (s Style) SGR(depth Depth) string {
-	if s.raw != nil {
-		return *s.raw
-	}
 	if depth == None {
 		return ""
 	}
@@ -252,10 +263,10 @@ func (s Style) SGR(depth Depth) string {
 			codes = append(codes, a.code)
 		}
 	}
-	if code := s.FG.sgr(depth, false); code != "" {
+	if code := s.Foreground.sgr(depth, false); code != "" {
 		codes = append(codes, code)
 	}
-	if code := s.BG.sgr(depth, true); code != "" {
+	if code := s.Background.sgr(depth, true); code != "" {
 		codes = append(codes, code)
 	}
 	return strings.Join(codes, ";")
@@ -372,9 +383,9 @@ func (c Color) rgb() (uint8, uint8, uint8, bool) {
 // ends as they are, and between them foregrounds mixed in OKLab, where
 // equal steps look equal; nil when either has no foreground, or for none.
 func Ramp(low, high Style, n int, depth Depth) []string {
-	lr, lg, lb, lowSet := low.FG.rgb()
-	hr, hg, hb, highSet := high.FG.rgb()
-	if depth == None || !lowSet || !highSet || low.raw != nil || high.raw != nil || n < 2 {
+	lr, lg, lb, lowSet := low.Foreground.rgb()
+	hr, hg, hb, highSet := high.Foreground.rgb()
+	if depth == None || !lowSet || !highSet || n < 2 {
 		return nil
 	}
 	l1, a1, b1 := oklab(lr, lg, lb)
@@ -384,7 +395,7 @@ func Ramp(low, high Style, n int, depth Depth) []string {
 	for i := 1; i < n-1; i++ {
 		t := float64(i) / float64(n-1)
 		r, g, b := srgb(l1+(l2-l1)*t, a1+(a2-a1)*t, b1+(b2-b1)*t)
-		codes[i] = Style{FG: Color{kind: rgb, r: r, g: g, b: b}}.SGR(depth)
+		codes[i] = Style{Foreground: Color{kind: rgb, r: r, g: g, b: b}}.SGR(depth)
 	}
 	return codes
 }

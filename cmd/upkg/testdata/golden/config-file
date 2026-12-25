@@ -27,7 +27,7 @@ style.icons.nerd		wide	default
 style.icons.info		false	default
 style.icons.alone		action,installed,explicit,outdated,origin,rank,worth	default
 style.labels.repository		REPOSITORY	TMP/config/upkg/config.toml
-style.fields.action.drift		33	TMP/config/upkg/config.toml
-style.fields.name		1;36	TMP/config/upkg/config.toml
+style.fields.action.drift		{ fg = "yellow" }	TMP/config/upkg/config.toml
+style.fields.name		{ fg = "cyan", bold = true }	TMP/config/upkg/config.toml
 --- stderr
 upkg: error: TMP/config/upkg/config.toml:4: unknown setting: bogus

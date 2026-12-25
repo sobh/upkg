@@ -362,61 +362,40 @@ a table whose keys are not all these holds fields, as
 .Cm action
 holds
 .Cm drift .
-A style may also be a string of its words: the attributes
-.Cm bold ,
-.Cm dim ,
-.Cm italic ,
-and
-.Cm underline ;
-a color, one of the terminal's 16,
+A color is one of the terminal's 16,
 .Cm black , red , green , yellow , blue , magenta , cyan ,
 and
 .Cm white ,
 each with a
 .Cm bright-
-one, an entry of the 256-color palette,
+one, and
+.Cm gray ;
+an entry of the 256-color palette,
 .Cm color16
 to
-.Cm color255 ,
+.Cm color255 ;
+.Ar #rrggbb
 or
-.Ar #rrggbb ;
-and
-.Cm bg ,
-which makes the next color the background.
-A value of digits and semicolons alone is an SGR code, as it is.
+.Ar #rgb ;
+or the theme's role or palette color.
 upkg writes colors the terminal cannot show as the nearest it can.
-These add to or change the defaults, in the theme's roles:
-.Bd -literal -offset indent
-name=bold accent package=bold accent version=value
-repository=info size=value path=value license=note
-url=link source=underline depends=muted
-aur_votes=note aur_popularity=good arch_installs=good
-debian_installs=good rank=bold good installed=good
-totals=bold accent grows=bad shrinks=good
-action.install=bold good action.install-dep=good
-action.mark=bold value action.mark-dep=value
-action.drift=bold warn action.remove=bold bad
-action.keep=muted action.absent=muted
-action.ambiguous=bold accent action.unknown=bold bad
-setting=bold from.environment=bold warn from.default=muted
-zebra=zebra
-icon.installed.yes=good icon.installed.no=muted
-icon.explicit.yes=info icon.explicit.no=muted
-icon.outdated.none=good icon.outdated.update=info
-icon.outdated.flagged=warn icon.origin.community=warn
-icon.origin.local=note icon.system.arch=#1793d1
-icon.system.void=#478061 icon.system.debian=#d70a53
-icon.system.fedora=#51a2da icon.system.openbsd=#f2ca30
-.Ed
+These add to or change the defaults, which are in the theme's roles;
+.Ic upkg config defaults
+lists them.
 .Pp
 .Cm header
 sets the headers' style, by default the
 .Cm header
 role, underlined in a plain table;
+.Cm key
+.Cm info Ns 's
+field names', by default the
+.Cm key
+role;
 .Cm zebra
-shades every other row, and an empty
-.Cm zebra
-none.
+shades every other row, and
+.Ql zebra = {}
+none, as an empty table is no style.
 .Cm grows
 and
 .Cm shrinks
@@ -514,7 +493,7 @@ repository = "REPOSITORY"
 
 [style.fields]
 name         = { fg = "#c678dd", bold = true }
-action.drift = "bold yellow"
+action.drift = { fg = "yellow", bold = true }
 .Ed
 .Sh SEE ALSO
 .Xr upkg 1 ,
