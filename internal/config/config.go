@@ -23,8 +23,9 @@ const (
 	String Kind = iota
 	Int
 	Bool
-	List  // an array of strings; in the environment, separated by commas
-	Table // a table of strings, its keys free, such as style.labels
+	List   // an array of strings; in the environment, separated by commas
+	Table  // a table of strings, its keys free, such as style.labels
+	Styles // a table of styles: as words, or tables of fg, bg, bold, …
 )
 
 // Key is a setting: its name in config.toml, dotted under its table, its
@@ -69,16 +70,21 @@ var Keys = []Key{
 		Doc: "Whether upkg asks Repology for names neither packages.map nor this system knows."},
 	{Name: "repology.repo", Env: "UPKG_REPOLOGY_REPO", Kind: String, EnvOnly: true,
 		Doc: "Repology's repository for this system, such as debian_13."},
+	{Name: "style.color", Env: "UPKG_COLOR", Kind: String,
+		Doc: "The colors: auto (the terminal's), truecolor, 256, 16, or off; never more than the terminal shows."},
 	{Name: "style.labels", Kind: Table,
 		Doc: "The human headers' labels, by field."},
-	{Name: "style.fields", Kind: Table,
-		Doc: "The human output's SGR codes, by field, or field.value; header is the headers', zebra the shaded rows'."},
+	{Name: "style.fields", Kind: Styles,
+		Doc: "The human output's styles, by field, or field.value: a table of fg and bg, colors such as red, bright-blue, color208, or #c678dd, and bold, dim, italic, and underline; or its words, \"bold #c678dd\". header is the headers', zebra the shaded rows'."},
 }
+
+// IsTable reports a table of entries, whose keys are free: Table or Styles.
+func (k Key) IsTable() bool { return k.Kind == Table || k.Kind == Styles }
 
 // Lookup returns the setting a name is, or the table a dotted name is in.
 func Lookup(name string) (Key, bool) {
 	for _, k := range Keys {
-		if k.Name == name || k.Kind == Table && strings.HasPrefix(name, k.Name+".") {
+		if k.Name == name || k.IsTable() && strings.HasPrefix(name, k.Name+".") {
 			return k, true
 		}
 	}
@@ -242,7 +248,13 @@ func parse(name, text string, settings Settings, sources Sources) []Problem {
 			setting, known := Lookup(key)
 			sub, isTable := value.(map[string]any)
 			switch {
-			case known && setting.Kind == Table:
+			case known && setting.Kind == Styles && isTable && key != setting.Name && styleKeys(sub):
+				if words, err := styleWords(sub); err != nil {
+					bad(key, fmt.Sprintf("%s: %v", key, err))
+				} else {
+					set(key, words)
+				}
+			case known && setting.IsTable():
 				if isTable {
 					walk(key+".", sub)
 				} else if s, ok := value.(string); ok && key != setting.Name {
@@ -267,6 +279,51 @@ func parse(name, text string, settings Settings, sources Sources) []Problem {
 	}
 	walk("", data)
 	return problems
+}
+
+// styleAttributes are a style table's boolean keys, in the order its words
+// are written.
+var styleAttributes = []string{"bold", "dim", "italic", "underline"}
+
+// styleKeys reports a table that is a style: its keys all fg, bg, or an
+// attribute. Another table holds fields, as action holds drift.
+func styleKeys(table map[string]any) bool {
+	for key := range table {
+		if key != "fg" && key != "bg" && !slices.Contains(styleAttributes, key) {
+			return false
+		}
+	}
+	return len(table) > 0
+}
+
+// styleWords writes a style table as a style's words: { fg = "red", bold =
+// true } as "bold red".
+func styleWords(table map[string]any) (string, error) {
+	var words []string
+	for _, attribute := range styleAttributes {
+		if value, ok := table[attribute]; ok {
+			on, isBool := value.(bool)
+			if !isBool {
+				return "", fmt.Errorf("%s: not true or false: %v", attribute, value)
+			}
+			if on {
+				words = append(words, attribute)
+			}
+		}
+	}
+	for _, place := range []string{"fg", "bg"} {
+		if value, ok := table[place]; ok {
+			c, isString := value.(string)
+			if !isString || strings.ContainsAny(c, " \t") || c == "" {
+				return "", fmt.Errorf("%s: not a color: %v", place, value)
+			}
+			if place == "bg" {
+				words = append(words, "bg")
+			}
+			words = append(words, c)
+		}
+	}
+	return strings.Join(words, " "), nil
 }
 
 // convert writes a TOML value of a kind as text, reporting whether it is
@@ -299,7 +356,7 @@ func convert(kind Kind, value any) (string, bool) {
 }
 
 func kindName(kind Kind) string {
-	return [...]string{"a string", "a number", "true or false", "a list of strings", "a table"}[kind]
+	return [...]string{"a string", "a number", "true or false", "a list of strings", "a table", "a table"}[kind]
 }
 
 // hasKeysUnder reports whether settings are named under a table, such as

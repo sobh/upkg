@@ -74,9 +74,46 @@ func TestStyle(t *testing.T) {
 	if _, set := st.Colors["zebra"]; set {
 		t.Error("zebra is a field's color")
 	}
-	u, _ = Setup("", config.Settings{"style.fields.header": "1;35", "table": "plain"}, nil, terminal(true, true, 80))
+	u, _ = Setup("", config.Settings{"style.fields.header": "1;35", "table": "plain"}, []string{"TERM=xterm-256color"}, terminal(true, true, 80))
 	if u.Style.Head != "1;35" || u.Style.Zebra != "48;5;236" {
 		t.Errorf("header %q, zebra %q", u.Style.Head, u.Style.Zebra)
+	}
+}
+
+// Styles are words, written for the depth: style.color, else the
+// terminal's, never more than the terminal can show; a style upkg cannot
+// read is a warning, and the field keeps its default.
+func TestDepth(t *testing.T) {
+	fields := config.Settings{"style.fields.name": "bold #ff0000", "style.fields.version": "purple"}
+	for _, c := range []struct {
+		setting, term string
+		name, zebra   string
+	}{
+		{"", "foot", "1;38;2;255;0;0", "48;5;236"},
+		{"256", "foot", "1;38;5;196", "48;5;236"},
+		{"truecolor", "linux", "1;91", "100"}, // the console caps it
+		{"16", "xterm-256color", "1;91", "100"},
+	} {
+		s := config.Settings{"style.color": c.setting}
+		for k, v := range fields {
+			s[k] = v
+		}
+		u, err := Setup("", s, []string{"TERM=" + c.term}, terminal(true, true, 80))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Style.Colors["name"] != c.name || u.Style.Zebra != c.zebra {
+			t.Errorf("%s on %s: name %q, zebra %q; want %q, %q", c.setting, c.term, u.Style.Colors["name"], u.Style.Zebra, c.name, c.zebra)
+		}
+		if u.Style.Colors["version"] != "36" || len(u.Warnings) != 1 {
+			t.Errorf("a bad style: version %q, warnings %v", u.Style.Colors["version"], u.Warnings)
+		}
+	}
+	if u, _ := Setup("", config.Settings{"style.color": "off"}, []string{"TERM=foot"}, terminal(true, true, 80)); u.Style.Colors != nil {
+		t.Error("colors with style.color off")
+	}
+	if _, err := Setup("", config.Settings{"style.color": "lots"}, []string{"TERM=foot"}, terminal(true, true, 80)); err == nil {
+		t.Error("style.color lots")
 	}
 }
 

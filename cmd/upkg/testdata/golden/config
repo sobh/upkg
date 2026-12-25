@@ -15,4 +15,5 @@ columns.ls	UPKG_LS_COLUMNS	name,version,repository,size,rank,description	default
 columns.find	UPKG_FIND_COLUMNS	name,version,installed,repository,size,rank,description	default
 repology.enabled	UPKG_REPOLOGY	false	environment
 repology.repo	UPKG_REPOLOGY_REPO	arch	default
+style.color	UPKG_COLOR	auto	default
 --- stderr

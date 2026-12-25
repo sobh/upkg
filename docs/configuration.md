@@ -86,15 +86,18 @@ find = ["name", "version", "installed", "repository", "size", "rank", "descripti
 [repology]
 enabled = true
 
+[style]
+color = "auto"                   # truecolor, 256, 16, or off
+
 [style.labels]                   # header labels, by field
 repository = "REPO"
 installed  = "INS"
 
-[style.fields]                   # SGR codes, by field, or field.value
-name         = "1;35"
-action.drift = "1;33"
-header       = "1;34"            # the headers
-zebra        = "48;5;236"        # the shaded rows; "" for none
+[style.fields]                   # styles, by field, or field.value
+name         = { fg = "magenta", bold = true }
+action.drift = { fg = "yellow", bold = true }
+header       = { fg = "blue", bold = true }   # the headers
+zebra        = { bg = "color236" }            # the shaded rows; "" for none
 ```
 
 - Four settings are environment only, and a file that sets them gets a problem:
@@ -106,29 +109,31 @@ zebra        = "48;5;236"        # the shaded rows; "" for none
 - A key twice in one file is an error, as TOML has it.
 - upkg reads the files and never runs them, so they are safe to keep in public
   dotfiles.
-- `[style.labels]` and `[style.fields]` add to the built-in labels and colors;
-  see [output](output.md#-human-output).
+- `[style.labels]` and `[style.fields]` add to the built-in labels and styles: a
+  style is a table, `{ fg = "#c678dd", bold = true }`, or its words,
+  `"bold #c678dd"`; see [output](output.md#-human-output).
 
 ## 🔧 Settings
 
-| Key                  | Environment               | Type    | Default                        | Sets                                                                                   |
-| -------------------- | ------------------------- | ------- | ------------------------------ | -------------------------------------------------------------------------------------- |
-| `system`             | `UPKG_SYSTEM` only        | string  | found from the package manager | Act for another system: `arch`, `void`, `debian`, `fedora`, `openbsd`                  |
-| `host`               | `UPKG_HOST` only          | string  | the host name, no domain       | This host's name in `hosts/`                                                           |
-| `lists`              | `UPKG_LISTS` only         | string  | `~/.config/upkg`               | The directory of `hosts/`, `lists/`, and `packages.map`                                |
-| `aur_helper`         | `UPKG_AUR_HELPER`         | string  | `yay`, else `paru`             | The AUR helper on Arch                                                                 |
-| `cache`              | `UPKG_CACHE`              | string  | `/var/cache/upkg`              | The [index](index.md)'s cache                                                          |
-| `output`             | `UPKG_OUTPUT`             | string  | `auto`                         | The output format: `human`, `text`, `json`, or `auto` (human on a terminal, else text) |
-| `table`              | `UPKG_TABLE`              | string  | `box`                          | The tables' style: `box` or `plain`                                                    |
-| `footer`             | `UPKG_FOOTER`             | number  | `4`                            | Repeat the header at the bottom of tables with more rows than this                     |
-| `links`              | `UPKG_LINKS`              | string  | `auto`                         | Terminal hyperlinks: `auto` (none on the Linux console), or `off`                      |
-| `search_order`       | `UPKG_SEARCH_ORDER`       | string  | `last`                         | Where `find` puts the best matches: `first` or `last`                                  |
-| `columns.ls`         | `UPKG_LS_COLUMNS`         | list    | see [output](output.md)        | `ls`'s human columns                                                                   |
-| `columns.find`       | `UPKG_FIND_COLUMNS`       | list    | see [output](output.md)        | `find`'s human columns                                                                 |
-| `repology.enabled`   | `UPKG_REPOLOGY`           | boolean | `true`                         | Whether upkg asks [Repology](index.md#-repology)                                       |
-| `repology.repo`      | `UPKG_REPOLOGY_REPO` only | string  | from `/etc/os-release`         | Repology's repository for this system, such as `debian_13`                             |
-| `style.labels.FIELD` |                           | string  | `REPO`, `INS`                  | A header's label                                                                       |
-| `style.fields.FIELD` |                           | string  | see [output](output.md)        | A field's SGR code, or `FIELD.VALUE`'s                                                 |
+| Key                  | Environment               | Type    | Default                        | Sets                                                                                                        |
+| -------------------- | ------------------------- | ------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `system`             | `UPKG_SYSTEM` only        | string  | found from the package manager | Act for another system: `arch`, `void`, `debian`, `fedora`, `openbsd`                                       |
+| `host`               | `UPKG_HOST` only          | string  | the host name, no domain       | This host's name in `hosts/`                                                                                |
+| `lists`              | `UPKG_LISTS` only         | string  | `~/.config/upkg`               | The directory of `hosts/`, `lists/`, and `packages.map`                                                     |
+| `aur_helper`         | `UPKG_AUR_HELPER`         | string  | `yay`, else `paru`             | The AUR helper on Arch                                                                                      |
+| `cache`              | `UPKG_CACHE`              | string  | `/var/cache/upkg`              | The [index](index.md)'s cache                                                                               |
+| `output`             | `UPKG_OUTPUT`             | string  | `auto`                         | The output format: `human`, `text`, `json`, or `auto` (human on a terminal, else text)                      |
+| `table`              | `UPKG_TABLE`              | string  | `box`                          | The tables' style: `box` or `plain`                                                                         |
+| `footer`             | `UPKG_FOOTER`             | number  | `4`                            | Repeat the header at the bottom of tables with more rows than this                                          |
+| `links`              | `UPKG_LINKS`              | string  | `auto`                         | Terminal hyperlinks: `auto` (none on the Linux console), or `off`                                           |
+| `search_order`       | `UPKG_SEARCH_ORDER`       | string  | `last`                         | Where `find` puts the best matches: `first` or `last`                                                       |
+| `columns.ls`         | `UPKG_LS_COLUMNS`         | list    | see [output](output.md)        | `ls`'s human columns                                                                                        |
+| `columns.find`       | `UPKG_FIND_COLUMNS`       | list    | see [output](output.md)        | `find`'s human columns                                                                                      |
+| `repology.enabled`   | `UPKG_REPOLOGY`           | boolean | `true`                         | Whether upkg asks [Repology](index.md#-repology)                                                            |
+| `repology.repo`      | `UPKG_REPOLOGY_REPO` only | string  | from `/etc/os-release`         | Repology's repository for this system, such as `debian_13`                                                  |
+| `style.color`        | `UPKG_COLOR`              | string  | `auto`                         | The colors: `auto` (the terminal's), `truecolor`, `256`, `16`, or `off`; never more than the terminal shows |
+| `style.labels.FIELD` |                           | string  | `REPO`, `INS`                  | A header's label                                                                                            |
+| `style.fields.FIELD` |                           | string  | see [output](output.md)        | A field's style, or `FIELD.VALUE`'s: words such as `bold #c678dd`                                           |
 
 In the environment, a list is separated by commas or spaces, and a boolean is
 `on`, `true`, `yes`, or `1`, or `off`, `false`, `no`, or `0`. Tables are set in
@@ -176,6 +181,7 @@ before printing, exiting with 1. Its commands:
 | `upkg config get SETTING…` | Print the values alone, a line each, for scripts                                                                             |
 | `upkg config defaults`     | Print every setting at its default, as a `config.toml` commented out                                                         |
 | `upkg config current`      | Print the settings upkg uses now, as a `config.toml`: what is set, from where, and the rest commented out at its defaults    |
+| `upkg config terminal`     | Print what upkg finds the terminal can do, and the colors it uses                                                            |
 | `upkg config edit`         | Open your `config.toml` in `$VISUAL`, else `$EDITOR`, else `vi`, making it from `defaults` when there is none; then check it |
 
 `get` names a setting by its key, such as `columns.ls` or

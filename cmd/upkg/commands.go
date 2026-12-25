@@ -263,6 +263,9 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 				u.Error("%v", problem)
 			}
 		}
+		for _, warning := range u.Warnings {
+			u.Error("%s", warning)
+		}
 		a.runner = system.New(a.opts.dryRun)
 		// Text and json are the rows alone: the commands, and what they
 		// print, go to stderr.

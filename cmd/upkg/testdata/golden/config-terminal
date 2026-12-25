@@ -1,0 +1,11 @@
+$ upkg config terminal
+exit 0
+--- stdout
+term	linux
+colorterm	
+program	linux console
+colors	16 (TERM is linux)
+most colors	16
+colors used	16
+utf-8	no
+--- stderr

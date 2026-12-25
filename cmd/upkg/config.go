@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sobh/upkg/internal/color"
 	"github.com/sobh/upkg/internal/config"
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/repology"
@@ -56,7 +57,12 @@ from config defaults when there is none; then check it, and name its
 problems.`,
 		example: `  upkg config edit
   EDITOR=nano upkg config edit`}, nil, a.editConfig)
-	cfg.AddCommand(in(catCommands, get, defaults, current, edit)...)
+	terminal := a.command("terminal", "Print what upkg finds the terminal can do", details{
+		long: `Print what upkg finds the terminal can do: its program, the colors it shows
+and the most it can, whether it takes UTF-8, and the colors human output
+uses, which style.color asks for and the terminal caps.`,
+		example: `  upkg config terminal`}, nil, a.showTerminal)
+	cfg.AddCommand(in(catCommands, get, defaults, current, edit, terminal)...)
 	return cfg
 }
 
@@ -89,7 +95,7 @@ func (a *app) getConfig(args []string) int {
 func (a *app) showConfig() int {
 	var rows [][]string
 	for _, k := range config.Keys {
-		if k.Kind != config.Table {
+		if !k.IsTable() {
 			value, source := a.setting(k.Name)
 			rows = append(rows, []string{k.Name, k.Env, value, source})
 			continue
@@ -115,7 +121,7 @@ func (a *app) showConfig() int {
 func settingNames() []string {
 	var names []string
 	for _, k := range config.Keys {
-		if k.Kind == config.Table {
+		if k.IsTable() {
 			names = append(names, k.Name+".KEY")
 		} else {
 			names = append(names, k.Name)
@@ -128,7 +134,7 @@ func settingNames() []string {
 // such as style.labels.repository, or its environment variable, in any case and
 // with or without UPKG_; "" for none.
 func (a *app) settingName(word string) string {
-	if k, ok := config.Lookup(word); ok && (k.Kind != config.Table || word != k.Name) {
+	if k, ok := config.Lookup(word); ok && (!k.IsTable() || word != k.Name) {
 		return word
 	}
 	upper := strings.ToUpper(word)
@@ -145,7 +151,7 @@ func (a *app) settingName(word string) string {
 func (a *app) completeSettings(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
 	var names []string
 	for _, k := range config.Keys {
-		if k.Kind != config.Table {
+		if !k.IsTable() {
 			names = append(names, k.Name+"\t"+k.Env)
 			continue
 		}
@@ -250,11 +256,15 @@ func (a *app) configTOML(current bool) string {
 		if k.EnvOnly {
 			continue
 		}
-		if k.Kind == config.Table {
+		if k.IsTable() {
 			fmt.Fprintf(&b, "\n[%s]\n%s", k.Name, comment(k.Doc))
 			table = k.Name
 			for _, entry := range a.tableEntries(k.Name) {
-				b.WriteString(a.configLine(k.Name+"."+entry[0], entry[0], config.String, entry[1], current))
+				kind := config.String
+				if k.Kind == config.Styles {
+					kind = config.Styles
+				}
+				b.WriteString(a.configLine(k.Name+"."+entry[0], entry[0], kind, entry[1], current))
 			}
 			continue
 		}
@@ -329,9 +339,11 @@ func (a *app) configLine(full, key string, kind config.Kind, fallback string, cu
 }
 
 // tomlValue writes a setting's value as TOML: a number or a boolean as it
-// is, a list as an array of strings, else a string.
+// is, a list as an array of strings, a style as a table, else a string.
 func tomlValue(kind config.Kind, value string) string {
 	switch kind {
+	case config.Styles:
+		return tomlStyle(value)
 	case config.Int, config.Bool:
 		if value != "" {
 			return value
@@ -344,6 +356,38 @@ func tomlValue(kind config.Kind, value string) string {
 		return "[" + strings.Join(items, ", ") + "]"
 	}
 	return tomlString(value)
+}
+
+// tomlStyle writes a style's words as an inline table, { fg = "magenta",
+// bold = true }; an SGR code, or nothing, stays a string.
+func tomlStyle(words string) string {
+	fields := strings.Fields(words)
+	if len(fields) == 0 || strings.Trim(words, "0123456789;") == "" {
+		return tomlString(words)
+	}
+	var fg, bg string
+	var attributes []string
+	for i := 0; i < len(fields); i++ {
+		switch word := fields[i]; word {
+		case "bold", "dim", "italic", "underline":
+			attributes = append(attributes, word+" = true")
+		case "bg":
+			if i+1 < len(fields) {
+				i++
+				bg = fields[i]
+			}
+		default:
+			fg = word
+		}
+	}
+	var parts []string
+	if fg != "" {
+		parts = append(parts, "fg = "+tomlString(fg))
+	}
+	if bg != "" {
+		parts = append(parts, "bg = "+tomlString(bg))
+	}
+	return "{ " + strings.Join(append(parts, attributes...), ", ") + " }"
 }
 
 // tomlString quotes a TOML basic string.
@@ -393,4 +437,30 @@ func (a *app) editConfig(args []string) int {
 		return exitUsage
 	}
 	return exitOK
+}
+
+// showTerminal prints what upkg finds of the terminal.
+func (a *app) showTerminal(args []string) int {
+	if len(args) > 0 {
+		return a.usage("%s takes no arguments.", a.name())
+	}
+	f := a.ui.Terminal
+	yes := map[bool]string{true: "yes", false: "no"}
+	// What human output on this terminal uses: the setting, capped.
+	used := f.Depth
+	if name := a.settings.Or("style.color", ui.Auto); name != ui.Auto {
+		if depth, ok := color.Depths[name]; ok {
+			used = min(depth, f.Max)
+		}
+	}
+	rows := [][]string{
+		{"term", f.Term},
+		{"colorterm", f.ColorTerm},
+		{"program", f.Program},
+		{"colors", f.Depth.String() + " (" + f.Why + ")"},
+		{"most colors", f.Max.String()},
+		{"colors used", used.String()},
+		{"utf-8", yes[f.UTF8]},
+	}
+	return a.done(a.render(output.Table{Fields: []string{"fact", "value"}, Rows: rows}, false, a.columnsFor("", "")))
 }

@@ -11,8 +11,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sobh/upkg/internal/color"
 	"github.com/sobh/upkg/internal/config"
 	"github.com/sobh/upkg/internal/output"
+	"github.com/sobh/upkg/internal/term"
 )
 
 // Formats.
@@ -23,28 +25,29 @@ const (
 	Auto  = "auto" // human on a terminal, else text
 )
 
-// defaultColors are each field's SGR code in human output, and zebra the
+// defaultColors are each field's style in human output, and zebra the
 // shaded rows'; [style.fields] adds to them or changes them, and header
 // sets the headers'.
-const defaultColors = "zebra=48;5;236:name=1;35:package=1;35:version=36:" +
-	"repository=34:size=36:path=36:" +
-	"license=33:url=4;34:source=4:" +
-	"depends=2:aur_votes=33:aur_popularity=32:" +
-	"arch_installs=32:debian_installs=32:" +
-	"rank=1;32:" +
+const defaultColors = "zebra=bg color236:name=bold magenta:package=bold magenta:version=cyan:" +
+	"repository=blue:size=cyan:path=cyan:" +
+	"license=yellow:url=underline blue:source=underline:" +
+	"depends=dim:aur_votes=yellow:aur_popularity=green:" +
+	"arch_installs=green:debian_installs=green:" +
+	"rank=bold green:" +
 	// apply's actions: green adds, cyan only records, yellow is drift,
 	// red removes or fails, dim leaves alone.
-	"action.install=1;32:action.install-dep=32:action.mark=1;36:action.mark-dep=36:" +
-	"action.drift=1;33:" +
-	"action.remove=1;31:action.keep=2:action.absent=2:action.ambiguous=1;35:" +
-	"action.unknown=1;31:" +
-	"installed=32:Totals=1;35:grows=31:shrinks=32:" +
+	"action.install=bold green:action.install-dep=green:action.mark=bold cyan:action.mark-dep=cyan:" +
+	"action.drift=bold yellow:" +
+	"action.remove=bold red:action.keep=dim:action.absent=dim:action.ambiguous=bold magenta:" +
+	"action.unknown=bold red:" +
+	"installed=green:Totals=bold magenta:grows=red:shrinks=green:" +
 	// config's: what you set stands out, the defaults do not.
-	"setting=1:from.environment=1;33:from.default=2"
+	"setting=bold:from.environment=bold yellow:from.default=dim"
 
 // Defaults are the values of the settings Setup reads, when not set.
 var Defaults = map[string]string{
 	"output": Auto, "search_order": "last", "table": "box", "footer": "4", "links": "auto",
+	"style.color": Auto,
 }
 
 // defaultLabels are the human headers' labels; [style.labels] adds to them.
@@ -56,6 +59,13 @@ type UI struct {
 	Style       output.Style
 	Out, Err    io.Writer
 	SearchOrder string // first or last: where search's most relevant go
+	// Terminal is what the terminal can do, and Depth the colors human
+	// output uses: style.color, capped by the terminal; None when piped.
+	Terminal term.Facts
+	Depth    color.Depth
+	// Warnings are settings upkg cannot use and leaves out, such as a style
+	// it cannot read.
+	Warnings []string
 
 	info, failure, reset string // the messages' SGR sequences
 	dim, command         string // the dry runs'
@@ -81,10 +91,10 @@ func (p *Problem) Error() string { return p.Message }
 // Setup reads the format from -o, else UPKG_OUTPUT, else auto: human on a
 // terminal and text otherwise; then the human style from the settings and
 // the terminal.
-func Setup(formatOption string, s config.Settings, environ []string, term Terminal) (*UI, error) {
+func Setup(formatOption string, s config.Settings, environ []string, tty Terminal) (*UI, error) {
 	env := environMap(environ)
-	stdoutTerminal := term.IsTerminal(os.Stdout)
-	u := &UI{Out: os.Stdout, Err: os.Stderr}
+	stdoutTerminal := tty.IsTerminal(os.Stdout)
+	u := &UI{Out: os.Stdout, Err: os.Stderr, Terminal: term.Detect(env)}
 	u.Format = formatOption
 	if u.Format == "" {
 		u.Format = s.Get("output")
@@ -118,11 +128,11 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 	// The terminal's width: COLUMNS when exported, else asked.
 	width := atoi(env["COLUMNS"])
 	if stdoutTerminal && width == 0 {
-		width = term.Width()
+		width = tty.Width()
 	}
 	u.Style = output.Style{
 		Box:     table == "box",
-		Unicode: utf8Locale(env),
+		Unicode: u.Terminal.UTF8,
 		Width:   width,
 		Labels:  overlay(pairs(defaultLabels), s.Table("style.labels")),
 		Footer:  footer,
@@ -136,28 +146,48 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 			u.Style.Links = s.Get("links") != "off"
 		}
 	}
-	if env["NO_COLOR"] != "" {
+	// The colors: style.color, else the terminal's, capped by what the
+	// terminal can show.
+	depth := u.Terminal.Depth
+	if name := s.Or("style.color", Defaults["style.color"]); name != Auto {
+		set, ok := color.Depths[name]
+		if !ok {
+			return nil, &Problem{fmt.Sprintf("Unknown style.color: %s (auto, truecolor, 256, 16, or off)", name), 1}
+		}
+		depth = min(set, u.Terminal.Max)
+	}
+	if depth == color.None {
 		return u, nil
 	}
 	if human {
-		colors := overlay(pairs(defaultColors), s.Table("style.fields"))
-		// header and zebra are the headers' and the shaded rows' codes, not
+		u.Depth = depth
+		specs := overlay(pairs(defaultColors), s.Table("style.fields"))
+		// header and zebra are the headers' and the shaded rows' styles, not
 		// fields'; an empty zebra shades none.
-		head, set := colors["header"]
-		if !set {
-			head = "1;4;34"
+		if _, set := specs["header"]; !set {
+			specs["header"] = "bold underline blue"
 			if u.Style.Box {
-				head = "1;34"
+				specs["header"] = "bold blue"
 			}
 		}
-		u.Style.Head, u.Style.Zebra = head, colors["zebra"]
+		colors := map[string]string{}
+		defaults := pairs(defaultColors)
+		for field, spec := range specs {
+			style, err := color.Parse(spec)
+			if err != nil {
+				u.Warnings = append(u.Warnings, fmt.Sprintf("style.fields.%s: %v", field, err))
+				style, _ = color.Parse(defaults[field])
+			}
+			colors[field] = style.SGR(depth)
+		}
+		u.Style.Head, u.Style.Zebra = colors["header"], colors["zebra"]
 		delete(colors, "header")
 		delete(colors, "zebra")
 		u.Style.Key = "1;34"
 		u.Style.Colors = colors
 		u.dim, u.command, u.reset = "\x1b[2m", "\x1b[33m", "\x1b[0m"
 	}
-	if term.IsTerminal(os.Stderr) {
+	if tty.IsTerminal(os.Stderr) {
 		u.info, u.failure = "\x1b[1;36m", "\x1b[1;31m"
 		if u.reset == "" {
 			u.reset = "\x1b[0m"
@@ -211,7 +241,7 @@ func DefaultLabels() [][2]string { return orderedPairs(defaultLabels) }
 // DefaultColors returns the built-in colors, in order, with the headers'
 // in a box.
 func DefaultColors() [][2]string {
-	return append(orderedPairs(defaultColors), [2]string{"header", "1;34"})
+	return append(orderedPairs(defaultColors), [2]string{"header", "bold blue"})
 }
 
 // orderedPairs reads field=value pairs separated by colons, in order.
@@ -231,29 +261,6 @@ func overlay(defaults, entries map[string]string) map[string]string {
 		defaults[key] = value
 	}
 	return defaults
-}
-
-// pairs reads field=value pairs separated by colons; later ones win.
-func pairs(spec string) map[string]string {
-	m := map[string]string{}
-	for _, pair := range strings.Split(spec, ":") {
-		if key, value, found := strings.Cut(pair, "="); found && key != "" {
-			m[key] = value
-		}
-	}
-	return m
-}
-
-func utf8Locale(env map[string]string) bool {
-	locale := env["LC_ALL"]
-	if locale == "" {
-		locale = env["LC_CTYPE"]
-	}
-	if locale == "" {
-		locale = env["LANG"]
-	}
-	locale = strings.ToLower(locale)
-	return strings.Contains(locale, "utf-8") || strings.Contains(locale, "utf8")
 }
 
 func atoi(s string) int {
@@ -298,4 +305,15 @@ func ttyWidth() int {
 		return 0
 	}
 	return atoi(fields[1])
+}
+
+// pairs reads field=value pairs separated by colons; later ones win.
+func pairs(spec string) map[string]string {
+	m := map[string]string{}
+	for _, pair := range strings.Split(spec, ":") {
+		if key, value, found := strings.Cut(pair, "="); found && key != "" {
+			m[key] = value
+		}
+	}
+	return m
 }

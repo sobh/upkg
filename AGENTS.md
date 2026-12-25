@@ -80,9 +80,14 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
   would do, with totals, and ask once; `-n` prints the commands, `-y` answers
   yes. Sorting is `-s FIELD`, reversed with `-s -FIELD` (`-r` means recursive
   elsewhere).
-- **Style is under `[style]`**: `[style.labels]` (header labels) and
-  `[style.fields]` (colors) now; `theme`, `color`, `heatmap`, and
-  `[style.icons]` (`set` and single icons) to come on `feat/style`.
+- **Style is under `[style]`**: `color` (the depth), `[style.labels]` (header
+  labels), and `[style.fields]` (styles as words: `bold #c678dd`, `dim`,
+  `bg color236`) now; `theme`, `heatmap`, and `[style.icons]` (`set` and single
+  icons) to come on `feat/style`.
+- **Colors fit the terminal**: `internal/term` finds its depth from the
+  environment; `internal/color` writes 24-bit and palette colors as the nearest
+  the terminal shows, by OKLab distance. The 16 named colors stay the terminal's
+  own, so they follow its theme.
 - **Detection caps preferences**: style settings are preferences, safe in a file
   shared by machines, and what the terminal cannot do caps them: no icons
   without UTF-8, no Nerd glyphs or emoji on the Linux console, colors

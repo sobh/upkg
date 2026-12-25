@@ -143,6 +143,42 @@ func TestEnvironment(t *testing.T) {
 	}
 }
 
+// A style is words, or a table of fg, bg, and attributes, written as words;
+// another table under style.fields holds fields, as action holds drift.
+func TestStyleTables(t *testing.T) {
+	dir := t.TempDir()
+	file := write(t, dir, "config.toml", `[style.fields]
+name = { fg = "#c678dd", bold = true }
+zebra = { bg = "color236" }
+action.drift = { fg = "yellow", bold = true, underline = false }
+action.remove = "bold red"
+version = { fg = "red", bold = "yes" }
+size = { fg = "dark red" }
+
+[style.fields.url]
+fg = "blue"
+underline = true
+`)
+	settings, _, problems := Load(nil, file)
+	for key, want := range map[string]string{
+		"style.fields.name": "bold #c678dd", "style.fields.zebra": "bg color236",
+		"style.fields.action.drift": "bold yellow", "style.fields.action.remove": "bold red",
+		"style.fields.url": "underline blue",
+	} {
+		if got := settings.Get(key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+	var got []string
+	for _, p := range problems {
+		got = append(got, strings.TrimPrefix(p.Error(), file))
+	}
+	want := ":7: style.fields.size: fg: not a color: dark red\n:6: style.fields.version: bold: not true or false: yes"
+	if strings.Join(got, "\n") != want {
+		t.Errorf("problems:\n%s\nwant:\n%s", strings.Join(got, "\n"), want)
+	}
+}
+
 func TestUserFile(t *testing.T) {
 	if got := UserFile([]string{"XDG_CONFIG_HOME=/x", "HOME=/h"}); got != "/x/upkg/config.toml" {
 		t.Errorf("got %q", got)

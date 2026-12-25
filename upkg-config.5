@@ -205,6 +205,18 @@ else
 or
 .Cm fedora_rawhide .
 Other systems' names come from the newest release each project is in.
+.It Ic style.color , Ev UPKG_COLOR
+The colors human output uses:
+.Cm auto ,
+the default, as many as upkg finds the terminal shows;
+.Cm truecolor ,
+.Cm 256 ,
+.Cm 16 ,
+or
+.Cm off .
+Never more than the terminal is known to show: the Linux console shows 16.
+.Ic upkg config terminal
+prints what upkg finds.
 .It Ic style.labels . Ns Ar field
 The label of a field's header, which adds to or changes the built-in ones:
 .Cm repository
@@ -214,28 +226,72 @@ and
 .Cm installed
 .Ql INS .
 .It Ic style.fields . Ns Ar field
-The SGR code of a field in human output, or with
+The style of a field in human output, or with
 .Ic style.fields . Ns Ar field . Ns Ar value ,
-of one value; these add to or change the defaults:
+of one value: a table of
+.Cm fg
+and
+.Cm bg ,
+colors, and
+.Cm bold ,
+.Cm dim ,
+.Cm italic ,
+and
+.Cm underline ,
+.Cm true
+or
+.Cm false ,
+such as
+.Ql name = { fg = \(dq#c678dd\(dq, bold = true } ;
+a table whose keys are not all these holds fields, as
+.Cm action
+holds
+.Cm drift .
+A style may also be a string of its words: the attributes
+.Cm bold ,
+.Cm dim ,
+.Cm italic ,
+and
+.Cm underline ;
+a color, one of the terminal's 16,
+.Cm black , red , green , yellow , blue , magenta , cyan ,
+and
+.Cm white ,
+each with a
+.Cm bright-
+one, an entry of the 256-color palette,
+.Cm color16
+to
+.Cm color255 ,
+or
+.Ar #rrggbb ;
+and
+.Cm bg ,
+which makes the next color the background.
+A value of digits and semicolons alone is an SGR code, as it is.
+upkg writes colors the terminal cannot show as the nearest it can.
+These add to or change the defaults:
 .Bd -literal -offset indent
-name=1;35 package=1;35 version=36 repository=34
-size=36 path=36 license=33 url=4;34 source=4
-depends=2 aur_votes=33 aur_popularity=32
-arch_installs=32 debian_installs=32 rank=1;32
-installed=32 Totals=1;35 grows=31 shrinks=32
-action.install=1;32 action.install-dep=32
-action.mark=1;36 action.mark-dep=36 action.drift=1;33
-action.remove=1;31 action.keep=2 action.absent=2
-action.ambiguous=1;35 action.unknown=1;31
-setting=1 from.environment=1;33 from.default=2
-zebra=48;5;236
+name=bold magenta package=bold magenta version=cyan
+repository=blue size=cyan path=cyan license=yellow
+url=underline blue source=underline depends=dim
+aur_votes=yellow aur_popularity=green arch_installs=green
+debian_installs=green rank=bold green installed=green
+Totals=bold magenta grows=red shrinks=green
+action.install=bold green action.install-dep=green
+action.mark=bold cyan action.mark-dep=cyan
+action.drift=bold yellow action.remove=bold red
+action.keep=dim action.absent=dim
+action.ambiguous=bold magenta action.unknown=bold red
+setting=bold from.environment=bold yellow from.default=dim
+zebra=bg color236
 .Ed
 .Pp
 .Cm header
-sets the headers' code, by default
-.Ql 1;34 ,
+sets the headers' style, by default
+.Ql bold blue ,
 and
-.Ql 1;4;34
+.Ql bold underline blue
 in a plain table;
 .Cm zebra
 shades every other row, and an empty
@@ -287,8 +343,8 @@ ls = ["name", "version", "size"]
 repository = "REPOSITORY"
 
 [style.fields]
-name         = "1;36"
-action.drift = "33"
+name         = { fg = "#c678dd", bold = true }
+action.drift = "bold yellow"
 .Ed
 .Sh SEE ALSO
 .Xr upkg 1 ,

@@ -43,47 +43,54 @@ ls = ["name", "size"]  # TMP/config/upkg/config.toml
 # knows.
 enabled = false  # environment
 
+[style]
+# The colors: auto (the terminal's), truecolor, 256, 16, or off; never more than
+# the terminal shows.
+# color = "auto"
+
 [style.labels]
 # The human headers' labels, by field.
 repository = "REPOSITORY"  # TMP/config/upkg/config.toml
 # installed = "INS"
 
 [style.fields]
-# The human output's SGR codes, by field, or field.value; header is the
-# headers', zebra the shaded rows'.
-# zebra = "48;5;236"
+# The human output's styles, by field, or field.value: a table of fg and bg,
+# colors such as red, bright-blue, color208, or #c678dd, and bold, dim, italic,
+# and underline; or its words, "bold #c678dd". header is the headers', zebra the
+# shaded rows'.
+# zebra = { bg = "color236" }
 name = "1;36"  # TMP/config/upkg/config.toml
-# package = "1;35"
-# version = "36"
-# repository = "34"
-# size = "36"
-# path = "36"
-# license = "33"
-# url = "4;34"
-# source = "4"
-# depends = "2"
-# aur_votes = "33"
-# aur_popularity = "32"
-# arch_installs = "32"
-# debian_installs = "32"
-# rank = "1;32"
-# action.install = "1;32"
-# action.install-dep = "32"
-# action.mark = "1;36"
-# action.mark-dep = "36"
+# package = { fg = "magenta", bold = true }
+# version = { fg = "cyan" }
+# repository = { fg = "blue" }
+# size = { fg = "cyan" }
+# path = { fg = "cyan" }
+# license = { fg = "yellow" }
+# url = { fg = "blue", underline = true }
+# source = { underline = true }
+# depends = { dim = true }
+# aur_votes = { fg = "yellow" }
+# aur_popularity = { fg = "green" }
+# arch_installs = { fg = "green" }
+# debian_installs = { fg = "green" }
+# rank = { fg = "green", bold = true }
+# action.install = { fg = "green", bold = true }
+# action.install-dep = { fg = "green" }
+# action.mark = { fg = "cyan", bold = true }
+# action.mark-dep = { fg = "cyan" }
 action.drift = "33"  # TMP/config/upkg/config.toml
-# action.remove = "1;31"
-# action.keep = "2"
-# action.absent = "2"
-# action.ambiguous = "1;35"
-# action.unknown = "1;31"
-# installed = "32"
-# Totals = "1;35"
-# grows = "31"
-# shrinks = "32"
-# setting = "1"
-# from.environment = "1;33"
-# from.default = "2"
-# header = "1;34"
+# action.remove = { fg = "red", bold = true }
+# action.keep = { dim = true }
+# action.absent = { dim = true }
+# action.ambiguous = { fg = "magenta", bold = true }
+# action.unknown = { fg = "red", bold = true }
+# installed = { fg = "green" }
+# Totals = { fg = "magenta", bold = true }
+# grows = { fg = "red" }
+# shrinks = { fg = "green" }
+# setting = { bold = true }
+# from.environment = { fg = "yellow", bold = true }
+# from.default = { dim = true }
+# header = { fg = "blue", bold = true }
 --- stderr
 upkg: error: TMP/config/upkg/config.toml:4: unknown setting: bogus

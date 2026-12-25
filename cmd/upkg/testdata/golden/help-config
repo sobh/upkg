@@ -14,6 +14,7 @@ Commands:
   defaults  Print every setting at its default, as a config.toml
   current   Print the settings upkg uses now, as a config.toml
   edit      Edit your config.toml, then check it
+  terminal  Print what upkg finds the terminal can do
 
 Examples:
   upkg config

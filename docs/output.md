@@ -87,35 +87,88 @@ totals' Net Upgrade Size, is red as it grows (`grows`) and green as it shrinks
 removals and unknown names, magenta ambiguous ones, dimmed what stays.
 
 `[style.fields]` in [config.toml](configuration.md#-configtoml) changes or adds
-colors, an SGR code by field, or by `field.value` for one value:
+styles, by field, or by `field.value` for one value. A style is a table:
 
 ```toml
 [style.fields]
-name         = "1;36"
-version      = "33"
-action.drift = "33"
+name         = { fg = "#c678dd", bold = true }
+version      = { fg = "yellow" }
+action.drift = { fg = "bright-yellow", bold = true }
+zebra        = { bg = "#2a2a2a" }
+
+[style.fields.url]
+fg        = "blue"
+underline = true
 ```
+
+| Key                                     | Is                                               |
+| --------------------------------------- | ------------------------------------------------ |
+| `fg`, `bg`                              | The foreground's and the background's color      |
+| `bold`, `dim`, `italic`, `underline`    | `true` or `false`                                |
+
+A table under `[style.fields]` whose keys are all these is a style; another one
+holds fields, as `action` holds `drift`. A style may also be its words, in a
+string, for short: `name = "bold #c678dd"`, `zebra = "bg #2a2a2a"`.
+
+The words, and the colors `fg` and `bg` take:
+
+| Word                                                       | Is                                                                  |
+| ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| `bold`, `dim`, `italic`, `underline`                       | An attribute                                                        |
+| `black` … `white`, `bright-black` … `bright-white`, `gray` | One of the terminal's 16 colors, which its theme sets               |
+| `color16` … `color255`                                     | An entry of the 256-color palette (`color0` … `color15` are the 16) |
+| `#rrggbb`, `#rgb`                                          | A 24-bit color                                                      |
+| `bg`                                                       | Makes the next color the background                                 |
+
+The 16 colors are named, black, red, green, yellow, blue, magenta, cyan, and
+white, each with a `bright-` one. A value of digits and semicolons alone, such
+as `"1;35"`, is an SGR code, used as it is.
 
 The defaults:
 
 ```text
-name=1;35  package=1;35  version=36  repository=34  size=36  path=36
-license=33  url=4;34  source=4  depends=2  aur_votes=33
-aur_popularity=32  arch_installs=32  debian_installs=32  rank=1;32
-installed=32  Totals=1;35  grows=31  shrinks=32
-action.install=1;32  action.install-dep=32  action.mark=1;36
-action.mark-dep=36  action.drift=1;33  action.remove=1;31  action.keep=2
-action.absent=2  action.ambiguous=1;35  action.unknown=1;31
-setting=1  from.environment=1;33  from.default=2  zebra=48;5;236
+name=bold magenta  package=bold magenta  version=cyan  repository=blue
+size=cyan  path=cyan  license=yellow  url=underline blue  source=underline
+depends=dim  aur_votes=yellow  aur_popularity=green  arch_installs=green
+debian_installs=green  rank=bold green  installed=green  Totals=bold magenta
+grows=red  shrinks=green
+action.install=bold green  action.install-dep=green  action.mark=bold cyan
+action.mark-dep=cyan  action.drift=bold yellow  action.remove=bold red
+action.keep=dim  action.absent=dim  action.ambiguous=bold magenta
+action.unknown=bold red
+setting=bold  from.environment=bold yellow  from.default=dim
+zebra=bg color236
 ```
 
-`header` sets the headers' code, by default `1;34`, and `1;4;34` in a plain
-table; `zebra` shades every other row, and `zebra = ""` shades none.
+`header` sets the headers' style, by default `bold blue`, and
+`bold underline blue` in a plain table; `zebra` shades every other row, and
+`zebra = ""` shades none.
+
+### 🖥️ Colors and the terminal
+
+upkg writes each style with the colors the terminal shows: 24-bit colors as they
+are on a terminal that shows them, as the nearest of the 256-color palette on
+one that shows 256, and as the nearest of the 16 on one that shows 16, by how
+alike they look (in OKLab). The 16 named colors stay the terminal's own
+everywhere, so they follow its theme.
+
+| The terminal                                                                                  | Shows     |
+| --------------------------------------------------------------------------------------------- | --------- |
+| `COLORTERM=truecolor` or `24bit`; `TERM` foot, kitty, Ghostty, WezTerm, Alacritty, `*-direct` | 24-bit    |
+| `TERM=*-256color`, or another `TERM`                                                          | 256       |
+| `TERM=linux` (the console), `vt*`                                                             | 16        |
+| `TERM=dumb` or unset, `NO_COLOR` set                                                          | No colors |
+
+`style.color` (`UPKG_COLOR`) asks for `truecolor`, `256`, `16`, or `off`, by
+default `auto`, what upkg finds. It caps only where the terminal is known to
+show less: `truecolor` on the Linux console is still 16. `upkg config terminal`
+prints what upkg finds and uses. Piped, and in text and json, there are no
+colors.
 
 Headers name `repository` `REPO` and `installed` `INS`; `[style.labels]` changes
 or adds labels, such as `repository = "REPOSITORY"`. `table = "plain"` drops the
 borders; `footer` repeats a table's header at its bottom when it has more rows
-than that (default 4); `NO_COLOR` turns colors off.
+than that (default 4).
 
 Tables fit the terminal: the description wraps between words down to 20
 characters, then the widest column gives way. Votes show in thousands or

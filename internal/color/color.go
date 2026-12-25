@@ -1,0 +1,272 @@
+// Package color reads styles written as words, such as "bold #c678dd" or
+// "dim", and writes them as SGR codes for a terminal's color depth, the
+// colors it cannot show turned into the nearest it can.
+//
+// A style's words are attributes, bold, dim, italic, and underline; colors,
+// the 16 named ones (red, bright-blue), color0 to color255 of the 256-color
+// palette, and #rrggbb or #rgb; and bg, which makes the next color the
+// background. A value of digits and semicolons alone is an SGR code, used
+// as it is.
+package color
+
+import (
+	"fmt"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// Depth is how many colors a terminal shows.
+type Depth int
+
+const (
+	None Depth = iota
+	Basic
+	Palette
+	TrueColor
+)
+
+// Depths are the depths by name, as style.color takes them.
+var Depths = map[string]Depth{"off": None, "16": Basic, "256": Palette, "truecolor": TrueColor}
+
+func (d Depth) String() string {
+	return [...]string{"off", "16", "256", "truecolor"}[d]
+}
+
+// kind is how a color is given.
+type kind int
+
+const (
+	unset   kind = iota
+	named        // 0 to 15, the terminal's own colors
+	indexed      // 16 to 255 of the 256-color palette
+	rgb
+)
+
+// Color is a foreground's or background's color.
+type Color struct {
+	kind    kind
+	n       int // named and indexed
+	r, g, b uint8
+}
+
+// Style is a parsed style: attributes and colors, or an SGR code as it is.
+type Style struct {
+	Bold, Dim, Italic, Underline bool
+	FG, BG                       Color
+	raw                          *string
+}
+
+var names = []string{"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"}
+
+var (
+	sgrCode = regexp.MustCompile(`^[0-9;]*$`)
+	hex     = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
+	index   = regexp.MustCompile(`^colou?r([0-9]{1,3})$`)
+)
+
+// Parse reads a style; an error names the word it cannot read.
+func Parse(spec string) (Style, error) {
+	var s Style
+	if sgrCode.MatchString(spec) {
+		s.raw = &spec
+		return s, nil
+	}
+	background := false
+	for _, word := range strings.Fields(strings.ToLower(spec)) {
+		switch word {
+		case "bold":
+			s.Bold = true
+			continue
+		case "dim":
+			s.Dim = true
+			continue
+		case "italic":
+			s.Italic = true
+			continue
+		case "underline":
+			s.Underline = true
+			continue
+		case "bg":
+			if background {
+				return s, fmt.Errorf("bg twice: %q", spec)
+			}
+			background = true
+			continue
+		}
+		c, ok := parseColor(word)
+		if !ok {
+			return s, fmt.Errorf("not a color or an attribute: %s", word)
+		}
+		target := &s.FG
+		if background {
+			target, background = &s.BG, false
+		}
+		if target.kind != unset {
+			return s, fmt.Errorf("two colors for one place: %q", spec)
+		}
+		*target = c
+	}
+	if background {
+		return s, fmt.Errorf("bg without a color: %q", spec)
+	}
+	return s, nil
+}
+
+// parseColor reads a color's word.
+func parseColor(word string) (Color, bool) {
+	bright := strings.HasPrefix(word, "bright-")
+	base := strings.TrimPrefix(word, "bright-")
+	if base == "gray" || base == "grey" {
+		return Color{kind: named, n: 8}, !bright
+	}
+	for i, name := range names {
+		if base == name {
+			if bright {
+				i += 8
+			}
+			return Color{kind: named, n: i}, true
+		}
+	}
+	if m := index.FindStringSubmatch(word); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		if n > 255 {
+			return Color{}, false
+		}
+		if n < 16 {
+			return Color{kind: named, n: n}, true
+		}
+		return Color{kind: indexed, n: n}, true
+	}
+	if hex.MatchString(word) {
+		h := word[1:]
+		if len(h) == 3 {
+			h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
+		}
+		v, _ := strconv.ParseUint(h, 16, 32)
+		return Color{kind: rgb, r: uint8(v >> 16), g: uint8(v >> 8), b: uint8(v)}, true
+	}
+	return Color{}, false
+}
+
+// SGR returns the style's SGR code for a depth: "" for none, or for a style
+// of nothing; an SGR code given as it is stays so.
+func (s Style) SGR(depth Depth) string {
+	if s.raw != nil {
+		return *s.raw
+	}
+	if depth == None {
+		return ""
+	}
+	var codes []string
+	for _, a := range []struct {
+		on   bool
+		code string
+	}{{s.Bold, "1"}, {s.Dim, "2"}, {s.Italic, "3"}, {s.Underline, "4"}} {
+		if a.on {
+			codes = append(codes, a.code)
+		}
+	}
+	if code := s.FG.sgr(depth, false); code != "" {
+		codes = append(codes, code)
+	}
+	if code := s.BG.sgr(depth, true); code != "" {
+		codes = append(codes, code)
+	}
+	return strings.Join(codes, ";")
+}
+
+// sgr returns a color's code for a depth, turning it into the nearest the
+// depth has.
+func (c Color) sgr(depth Depth, background bool) string {
+	c = c.at(depth)
+	switch c.kind {
+	case named:
+		base := 30
+		if background {
+			base = 40
+		}
+		if c.n >= 8 {
+			return strconv.Itoa(base + 60 + c.n - 8)
+		}
+		return strconv.Itoa(base + c.n)
+	case indexed:
+		return fmt.Sprintf("%d;5;%d", map[bool]int{false: 38, true: 48}[background], c.n)
+	case rgb:
+		return fmt.Sprintf("%d;2;%d;%d;%d", map[bool]int{false: 38, true: 48}[background], c.r, c.g, c.b)
+	}
+	return ""
+}
+
+// at returns the color as a depth can show it: an RGB color as the nearest
+// of the palette's, past its first 16, which terminals change, on 256; and
+// any color as the nearest of the 16 on 16.
+func (c Color) at(depth Depth) Color {
+	switch {
+	case c.kind == rgb && depth == Palette:
+		return Color{kind: indexed, n: nearest(c.r, c.g, c.b, 16, 256)}
+	case (c.kind == rgb || c.kind == indexed) && depth == Basic:
+		r, g, b := c.r, c.g, c.b
+		if c.kind == indexed {
+			r, g, b = paletteRGB(c.n)
+		}
+		return Color{kind: named, n: nearest(r, g, b, 0, 16)}
+	}
+	return c
+}
+
+// nearest returns the entry of the palette, from first to before last,
+// that looks the closest to a color: by distance in OKLab, where distance
+// follows how different colors look.
+func nearest(r, g, b uint8, first, last int) int {
+	l, a, bb := oklab(r, g, b)
+	best, distance := first, math.Inf(1)
+	for n := first; n < last; n++ {
+		pl, pa, pb := oklab(paletteRGB(n))
+		if d := (l-pl)*(l-pl) + (a-pa)*(a-pa) + (bb-pb)*(bb-pb); d < distance {
+			best, distance = n, d
+		}
+	}
+	return best
+}
+
+// basic are xterm's 16 colors, as most terminals show them by default.
+var basic = [16][3]uint8{
+	{0, 0, 0}, {205, 0, 0}, {0, 205, 0}, {205, 205, 0}, {0, 0, 238}, {205, 0, 205}, {0, 205, 205}, {229, 229, 229},
+	{127, 127, 127}, {255, 0, 0}, {0, 255, 0}, {255, 255, 0}, {92, 92, 255}, {255, 0, 255}, {0, 255, 255}, {255, 255, 255},
+}
+
+// paletteRGB returns a 256-color palette entry's color: the 16, the 6×6×6
+// cube, and the 24 grays.
+func paletteRGB(n int) (uint8, uint8, uint8) {
+	switch {
+	case n < 16:
+		c := basic[n]
+		return c[0], c[1], c[2]
+	case n < 232:
+		levels := [6]uint8{0, 95, 135, 175, 215, 255}
+		n -= 16
+		return levels[n/36], levels[n/6%6], levels[n%6]
+	}
+	gray := uint8(8 + 10*(n-232))
+	return gray, gray, gray
+}
+
+// oklab converts an sRGB color to OKLab.
+func oklab(r, g, b uint8) (float64, float64, float64) {
+	linear := func(v uint8) float64 {
+		c := float64(v) / 255
+		if c <= 0.04045 {
+			return c / 12.92
+		}
+		return math.Pow((c+0.055)/1.055, 2.4)
+	}
+	lr, lg, lb := linear(r), linear(g), linear(b)
+	l := math.Cbrt(0.4122214708*lr + 0.5363325363*lg + 0.0514459929*lb)
+	m := math.Cbrt(0.2119034982*lr + 0.6806995451*lg + 0.1073969566*lb)
+	s := math.Cbrt(0.0883024619*lr + 0.2817188376*lg + 0.6299787005*lb)
+	return 0.2104542553*l + 0.7936177850*m - 0.0040720468*s,
+		1.9779984951*l - 2.4285922050*m + 0.4505937099*s,
+		0.0259040371*l + 0.7827717662*m - 0.8086757660*s
+}
