@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"os"
@@ -144,6 +145,20 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 // Info prints a message on stderr.
 func (u *UI) Info(format string, args ...any) {
 	fmt.Fprintf(u.Err, "%supkg:%s %s\n", u.info, u.messageReset(), fmt.Sprintf(format, args...))
+}
+
+// Confirm asks a yes-or-no question on stderr, yes by default, and reads
+// the answer from in: an empty line or one starting with y is yes; the end
+// of the input is no.
+func (u *UI) Confirm(in io.Reader, question string) bool {
+	fmt.Fprintf(u.Err, "%supkg:%s %s [Y/n] ", u.info, u.messageReset(), question)
+	answer, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && answer == "" {
+		fmt.Fprintln(u.Err)
+		return false
+	}
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	return answer == "" || strings.HasPrefix(answer, "y")
 }
 
 // Error prints an error on stderr.

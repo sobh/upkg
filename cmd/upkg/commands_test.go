@@ -111,7 +111,8 @@ func TestDryRunInstalled(t *testing.T) {
 	dir := t.TempDir()
 	stubs := filepath.Join(dir, "bin")
 	os.Mkdir(stubs, 0o755)
-	os.WriteFile(filepath.Join(stubs, "pacman"), []byte("#!/bin/sh\n[ \"$1\" = -Qq ] && echo bat\nexit 0\n"), 0o755)
+	// No preview: -Sp fails, so add asks as pacman does.
+	os.WriteFile(filepath.Join(stubs, "pacman"), []byte("#!/bin/sh\n[ \"$1\" = -Qq ] && echo bat\n[ \"$1\" = -Sp ] && exit 1\nexit 0\n"), 0o755)
 	os.WriteFile(filepath.Join(stubs, "sudo"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
 	fixture, _ := filepath.Abs("testdata/catalog")
 	run := func(args ...string) string {
@@ -160,5 +161,52 @@ exit 1
 		"Remove them too with upkg rm odin odinls-bin, or upkg rm -C odin.\n"
 	if !strings.HasSuffix(string(out), want) {
 		t.Errorf("output:\n%s\nwant it to end with\n%s", out, want)
+	}
+}
+
+// add prints what it would install, dependencies included, and asks: no
+// installs nothing; yes runs pacman once, which does not ask again.
+func TestInstallPreview(t *testing.T) {
+	dir := t.TempDir()
+	stubs := filepath.Join(dir, "bin")
+	log := filepath.Join(dir, "log")
+	os.Mkdir(stubs, 0o755)
+	os.WriteFile(filepath.Join(stubs, "sudo"), []byte("#!/bin/sh\nexec \"$@\"\n"), 0o755)
+	os.WriteFile(filepath.Join(stubs, "pacman"), []byte(`#!/bin/sh
+case "$1" in
+-Qq) echo bat ;;
+-Sp) for last; do :; done
+	if [ "$last" = kitty ]; then printf 'librsync\t1:2.3.4-2\textra\nkitty\t0.51.1-1\textra\n'; fi ;;
+-Si) printf 'Repository      : extra\nName            : kitty\nVersion         : 0.51.1-1\nDescription     : A terminal\nInstalled Size  : 81.93 MiB\n\nRepository      : extra\nName            : librsync\nVersion         : 1:2.3.4-2\nDescription     : Deltas\nInstalled Size  : 101.00 KiB\n\n' ;;
+*) echo "$@" >>`+log+` ;;
+esac
+`), 0o755)
+	fixture, _ := filepath.Abs("testdata/catalog")
+	run := func(stdin string, args ...string) (string, error) {
+		cmd := exec.Command(buildUpkg(t), args...)
+		cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
+			"XDG_CONFIG_HOME=" + dir, "UPKG_CACHE=" + filepath.Join(dir, "cache"),
+			"UPKG_CATALOG=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
+		cmd.Stdin = strings.NewReader(stdin)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	out, err := run("n\n", "add", "kitty")
+	if err == nil || !strings.Contains(out, "kitty\t0.51.1-1\textra\t85909832\tyes\tA terminal") ||
+		!strings.Contains(out, "librsync\t1:2.3.4-2\textra\t104858\tno\tDeltas") ||
+		!strings.Contains(out, "Proceed with installation? [Y/n]") || strings.Contains(out, "error") {
+		t.Errorf("no: %v\n%s", err, out)
+	}
+	if data, _ := os.ReadFile(log); len(data) > 0 {
+		t.Errorf("no installed: %s", data)
+	}
+	if out, err := run("y\n", "add", "kitty"); err != nil {
+		t.Errorf("yes: %v\n%s", err, out)
+	}
+	if data, _ := os.ReadFile(log); string(data) != "--noconfirm -S --needed kitty\n" {
+		t.Errorf("yes ran: %q", data)
+	}
+	if out, _ := run("", "add", "bat"); !strings.Contains(out, "Nothing to install") {
+		t.Errorf("installed already:\n%s", out)
 	}
 }

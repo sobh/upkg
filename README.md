@@ -129,6 +129,25 @@ On Arch, catalog ids with only an AUR name are installed with yay or paru,
 whichever is installed, yay first; set `UPKG_AUR_HELPER` to pick one. The helper
 also runs `upkg up`, as `-Syu --devel`, so that AUR packages upgrade too, and
 `-git` ones when their repository has new commits; without one, `pacman -Syu`.
+Before it installs, `upkg add` prints what it would install, dependencies
+included, as `ls` prints packages, with `EXPLICIT` yes for those you named, and
+asks; then the package manager does not ask again. `-y` skips the question, and
+`-n` prints the table and the commands. The package managers' own dry runs, as
+you, give the list: `pacman -Sp`, `xbps-install -n`, `apt-get -s`,
+`dnf --assumeno`, and `pkg_add -n`. On Arch, the AUR packages are listed
+themselves, and yay or paru, which build them, still ask. Where the package
+manager cannot preview, it asks as it does.
+
+```text
+$ upkg add kitty
+NAME                     VERSION    REPO   SIZE       EXPLICIT  RANK  DESCRIPTION
+kitty                    0.51.1-1   extra  81.93 MiB  yes       77    A modern, hackable, …
+kitty-shell-integration  0.51.1-1   extra  0.09 MiB   no        77    Shell integration …
+kitty-terminfo           0.51.1-1   extra  0.00 MiB   no        79    Terminfo for kitty, …
+librsync                 1:2.3.4-2  extra  0.10 MiB   no        91    Library for calculating …
+upkg: Proceed with installation? [Y/n]
+```
+
 `upkg add -f` (`--force`, or `--reinstall`) reinstalls, and builds AUR packages
 again from fresh build files. `upkg add -d` (`--asdeps`) installs packages as
 dependencies, not by name, so that `upkg autorm` removes them once nothing needs

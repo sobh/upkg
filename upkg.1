@@ -142,6 +142,25 @@ unless run as root.
 .Bl -tag -width Ds
 .It Cm add Oo Fl df Oc Ar package ...
 Install packages.
+First print what would be installed, dependencies included, as
+.Cm ls
+prints packages, with
+.Cm explicit
+yes for those named, and ask; then the package manager does not ask again.
+.Fl y
+skips the question, and
+.Fl n
+prints the table and the commands.
+The package managers' own dry runs give the list:
+.Ql pacman -Sp ,
+.Ql xbps-install -n ,
+.Ql apt-get -s ,
+.Ql dnf --assumeno ,
+and
+.Ql pkg_add -n .
+On Arch, AUR packages are listed themselves, and the helper, which builds
+them, still asks.
+Where the package manager cannot preview, it asks as it does.
 With
 .Fl d
 .Pq Fl \-asdeps ,

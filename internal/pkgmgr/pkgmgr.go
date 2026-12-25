@@ -27,6 +27,9 @@ type Records [][]string
 type Backend interface {
 	// Install installs packages.
 	Install(r *system.Runner, names []string, o InstallOptions) error
+	// Preview returns what installing the names would add, dependencies
+	// included: name, version, repository, size, and description.
+	Preview(names []string, o InstallOptions) (Records, error)
 	// Remove removes packages, and the dependencies they alone needed.
 	// With cascade, it removes the packages that depend on them too.
 	Remove(r *system.Runner, names []string, cascade bool) error

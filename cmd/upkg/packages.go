@@ -39,6 +39,9 @@ var (
 // aurBackend is a backend that installs from, and knows, the AUR.
 type aurBackend interface {
 	InstallAUR(r *system.Runner, names []string, o pkgmgr.InstallOptions) error
+	// PreviewAUR returns the AUR packages: name, version, repository,
+	// size, and description.
+	PreviewAUR(names []string) pkgmgr.Records
 	HasAUR(name string) bool
 }
 
@@ -234,17 +237,45 @@ func (a *app) systemNames(packages []string) []string {
 	return unique
 }
 
-// install installs packages by their names here, and on Arch the AUR ones;
-// a dry run then names those installed already, which the package manager
-// skips, and when there are some, those it would install.
+// install installs packages by their names here, and on Arch the AUR ones.
+// It first prints what it would install, dependencies included, as ls
+// prints packages, and asks, unless with -n or -y; then the package manager
+// does not ask again, but the AUR helper, which builds, does. Where the
+// package manager cannot preview, it asks as it does. A dry run then names
+// the packages installed already, which the package manager skips.
 func (a *app) install(names, aurNames []string, o pkgmgr.InstallOptions) int {
+	b := a.backend()
+	installed := map[string]bool{}
+	for _, name := range b.Installed() {
+		installed[name] = true
+	}
+	previewed, ok := a.preview(names, aurNames, o, installed)
+	if ok {
+		if len(previewed.Rows) == 0 {
+			a.ui.Info("Nothing to install: installed already.")
+			return exitOK
+		}
+		columns := a.columnsFor("", "name version repository size explicit rank description")
+		if code := a.done(a.render(previewed, false, columns)); code != exitOK {
+			return code
+		}
+		if !a.runner.DryRun && !a.opts.yes && !a.ui.Confirm(a.runner.In, "Proceed with installation?") {
+			return exitUsage
+		}
+	}
 	if len(names) > 0 {
-		if err := a.backend().Install(a.runner, names, o); err != nil {
+		saved := a.runner.Rewrite
+		if ok {
+			a.runner.Rewrite = pkgmgr.Yes
+		}
+		err := b.Install(a.runner, names, o)
+		a.runner.Rewrite = saved
+		if err != nil {
 			return a.failure(err)
 		}
 	}
 	if len(aurNames) > 0 {
-		if aur, ok := a.backend().(aurBackend); ok {
+		if aur, ok := b.(aurBackend); ok {
 			if err := aur.InstallAUR(a.runner, aurNames, o); err != nil {
 				return a.failure(err)
 			}
@@ -252,10 +283,6 @@ func (a *app) install(names, aurNames []string, o pkgmgr.InstallOptions) int {
 	}
 	if a.runner.DryRun && !o.Reinstall {
 		all := append(append([]string{}, names...), aurNames...)
-		installed := map[string]bool{}
-		for _, name := range a.backend().Installed() {
-			installed[name] = true
-		}
 		var already, missing []string
 		for _, name := range all {
 			if installed[name] {
@@ -266,12 +293,57 @@ func (a *app) install(names, aurNames []string, o pkgmgr.InstallOptions) int {
 		}
 		if len(already) > 0 {
 			a.ui.Info("Installed already, %d of %d: %s", len(already), len(all), strings.Join(already, " "))
-			if len(missing) > 0 {
+			if len(missing) > 0 && !ok {
 				a.ui.Info("To install, %d of %d: %s", len(missing), len(all), strings.Join(missing, " "))
 			}
 		}
 	}
 	return exitOK
+}
+
+// preview returns what an install would add, as ls's table: the package
+// manager's preview, the names given explicit unless as dependencies, and
+// on Arch the AUR packages not installed yet, unless reinstalling. ok is
+// false when the package manager cannot preview.
+func (a *app) preview(names, aurNames []string, o pkgmgr.InstallOptions, installed map[string]bool) (t output.Table, ok bool) {
+	var records pkgmgr.Records
+	if len(names) > 0 {
+		found, err := a.backend().Preview(names, o)
+		if err != nil {
+			return output.Table{}, false
+		}
+		records = found
+	}
+	if len(aurNames) > 0 {
+		if aur, isAUR := a.backend().(aurBackend); isAUR {
+			for _, record := range aur.PreviewAUR(aurNames) {
+				if o.Reinstall || !installed[record[0]] {
+					records = append(records, record)
+				}
+			}
+		}
+	}
+	targets := map[string]bool{}
+	for _, name := range append(append([]string{}, names...), aurNames...) {
+		targets[name] = true
+	}
+	// name, version, repository, size, description to ls's first fields.
+	listed := make(pkgmgr.Records, len(records))
+	for i, r := range records {
+		explicit := "no"
+		if targets[r[0]] && !o.AsDeps {
+			explicit = "yes"
+		}
+		listed[i] = []string{r[0], r[1], r[2], catalog.Bytes(r[3]), explicit, r[4]}
+	}
+	rows := a.addPopularity(listed, 6, false)
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i][4] != rows[j][4] {
+			return rows[i][4] == "yes"
+		}
+		return rows[i][0] < rows[j][0]
+	})
+	return output.Table{Fields: listFields, Rows: rows}, true
 }
 
 // installCommand installs packages, and with -f reinstalls them.
