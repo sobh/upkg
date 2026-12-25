@@ -40,7 +40,7 @@ func TestAliases(t *testing.T) {
 	root := (&app{}).commandTree()
 	for words, want := range map[string]string{
 		"install": "upkg add", "remove": "upkg rm", "upgrade": "upkg up", "search": "upkg find",
-		"list": "upkg ls", "versions": "upkg ls", "prune": "upkg clean", "autoremove": "upkg autorm",
+		"list": "upkg ls", "versions": "upkg ls", "autoremove": "upkg prune",
 		"catalog search": "upkg catalog find", "catalog update": "upkg catalog fill",
 		"group install": "upkg group add",
 	} {
@@ -63,7 +63,7 @@ func TestCompleteAliases(t *testing.T) {
 	}{
 		{root, "", ""}, {root, "up", ""}, {root, "r", ""}, {root, "h", ""},
 		{root, "ins", "install"}, {root, "se", "search"}, {root, "ver", "versions"},
-		{root, "pru", "prune"}, {root, "re", "remove"}, {root, "li", "list"},
+		{root, "pru", ""}, {root, "autore", "autoremove"}, {root, "re", "remove"}, {root, "li", "list"},
 		{root, "na", ""}, {root, "x", ""},
 		{group, "i", "install"}, {group, "a", ""},
 		{catalog, "u", "update"}, {catalog, "se", "search"}, {catalog, "s", ""},

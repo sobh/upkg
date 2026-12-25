@@ -15,7 +15,8 @@ together, so one list sets up the same software everywhere.
 | OpenBSD                                  | pkg_add                   | `openbsd`     |
 
 `upkg` finds the system from its package manager; set `UPKG_SYSTEM` to act for
-another, for example to list another system's names.
+another, for example to list another system's names. `UPKG_SYSTEM=aur` is Arch,
+showing the AUR's names.
 
 ## 🚀 Install
 
@@ -87,7 +88,7 @@ does not know is passed on as it is.
 | `upkg owner FILE…`      | `pacman -Qo`          | `xbps-query -o`    | `dpkg -S`                     | `rpm -qf`               | `pkg_info -E`             |
 | `upkg ls [PACKAGE…]`    | the local database    | the pkgdb plist    | `dpkg-query -W`               | `rpm -qa`               | `pkg_info`                |
 | `upkg clean`            | `paccache -rk3`       | `xbps-remove -O`   | `apt-get autoclean`           | `dnf clean packages`    | `PKG_CACHE` files         |
-| `upkg autorm`           | `pacman -Rns` orphans | `xbps-remove -o`   | `apt-get autoremove`          | `dnf autoremove`        | `pkg_delete -a`           |
+| `upkg prune`            | `pacman -Rns` orphans | `xbps-remove -o`   | `apt-get autoremove`          | `dnf autoremove`        | `pkg_delete -a`           |
 
 `upkg rm` removes packages and the dependencies nothing else needs. pacman,
 `xbps-remove`, and `pkg_delete` refuse to remove a package that others depend
@@ -122,7 +123,7 @@ has no sizes. Only Arch has the repository.
 Arch it uses `paccache` from `pacman-contrib`, falling back to `pacman -Sc`, and
 keeps the 3 newest versions of each package: `-k N` keeps N, and `-r` removes
 only those of removed packages. On OpenBSD, packages are kept only in
-`PKG_CACHE`, when it is set. `upkg autorm` removes the packages installed as
+`PKG_CACHE`, when it is set. `upkg prune` removes the packages installed as
 dependencies that nothing needs any more; on Arch, those `pacman -Qdtq` lists.
 
 On Arch, catalog ids with only an AUR name are installed with yay or paru,
@@ -150,7 +151,7 @@ upkg: Proceed with installation? [Y/n]
 
 `upkg add -f` (`--force`, or `--reinstall`) reinstalls, and builds AUR packages
 again from fresh build files. `upkg add -d` (`--asdeps`) installs packages as
-dependencies, not by name, so that `upkg autorm` removes them once nothing needs
+dependencies, not by name, so that `upkg prune` removes them once nothing needs
 them, and `ls -e` leaves them out; packages installed already keep how they were
 installed. Debian and Fedora mark the new ones after installing them.
 `upkg mark -d` changes installed packages to dependencies, and `upkg mark -e` to
@@ -167,11 +168,12 @@ upkg -n add neovim
 upkg -n group add base    # Installed already, 28 of 31: … / To install, 3 of 31: …
 ```
 
-The package managers ask before they change the system. `-y` (`--yes`) lets them
-answer their own questions, for scripts and unattended installs: pacman, yay,
-and paru with `--noconfirm`, which takes each question's default;
-`xbps-install`, `xbps-remove`, `apt-get`, and `dnf` with `-y`; and `pkg_add` and
-`pkg_delete` with `-I`.
+upkg and the package managers ask before they change the system. `-y` (`--yes`)
+answers every question yes, for scripts and unattended installs: it skips the
+question `add` asks after its table, and lets the package managers answer their
+own: pacman, yay, and paru with `--noconfirm`, which takes each question's
+default; `xbps-install`, `xbps-remove`, `apt-get`, and `dnf` with `-y`; and
+`pkg_add` and `pkg_delete` with `-I`.
 
 ```sh
 upkg -y group add base
@@ -297,18 +299,17 @@ the package's page, such as `archlinux.org/packages/extra/x86_64/acme/` or the
 AUR's. `UPKG_LINKS=off` turns them off, and `auto`, the default, leaves them out
 on the Linux console.
 
-Commands that change the system, `add`, `rm`, `up`, `clean`, and `autorm`, show
+Commands that change the system, `add`, `rm`, `up`, `clean`, and `prune`, show
 the package manager's own output and prompts.
 
 ### ✂️ Short commands and help
 
 The commands have short names, and their long or old ones work too: `add`
 (`install`), `rm` (`remove`), `up` (`upgrade`), `find` (`search`), `ls` (`list`,
-`versions`), `clean` (`prune`), `autorm` (`autoremove`), and `group add`
-(`group install`); and under `catalog`, `find` (`search`) and `fill` (`update`).
-A misspelled command gets a suggestion: `upkg instal` asks whether you meant
-`add`. Options may come before or after the command, and have long names too,
-such as `--dry-run`.
+`versions`), `prune` (`autoremove`), and `group add` (`group install`); and
+under `catalog`, `find` (`search`) and `fill` (`update`). A misspelled command
+gets a suggestion: `upkg instal` asks whether you meant `add`. Options may come
+before or after the command, and have long names too, such as `--dry-run`.
 
 `upkg -h` lists the commands; `upkg help COMMAND`, or `upkg COMMAND -h`, prints
 a command's usage, options, and examples.
@@ -330,7 +331,7 @@ sway   # Wayland
 | ------------------------------ | -------------------------------------------------------- |
 | `upkg group`                   | Lists the groups                                         |
 | `upkg group add GROUP…`        | Installs the groups' packages                            |
-| `upkg group packages GROUP…`   | Prints their names for this system; `-s aur` for another |
+| `upkg group packages GROUP…`   | Prints their names for this system; `-S aur` for another |
 | `upkg group show GROUP…`       | Prints their catalog details, aligned                    |
 
 ## 📚 Catalog

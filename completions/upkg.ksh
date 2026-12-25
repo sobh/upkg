@@ -6,7 +6,7 @@
 # The lists are read when the file is loaded: commands, subcommands, catalog
 # ids, installed packages, and groups. Load it again to refresh them.
 
-set -A complete_upkg_1 -- add rm up find info ls files owner clean autorm \
+set -A complete_upkg_1 -- add rm mark up find info ls files owner clean prune \
 	group catalog help
 
 set -A complete_upkg_2 -- add packages show find sync schedule clean check fill rank \

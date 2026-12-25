@@ -340,7 +340,7 @@ func (a *app) commandTree() *cobra.Command {
 	flags.BoolVarP(&a.opts.dryRun, "dry-run", "n", false,
 		"Print the commands that change the system, without running them")
 	flags.BoolVarP(&a.opts.yes, "yes", "y", false,
-		"Let the package manager answer its own questions, for running unattended")
+		"Answer every question yes, upkg's and the package manager's, for running unattended")
 	flags.StringVarP(&a.opts.output, "output", "o", "",
 		"Output `FORMAT`: human (aligned, colored tables), text (tab-separated), or json")
 	flags.StringVarP(&a.opts.columns, "columns", "c", "",
@@ -372,18 +372,18 @@ them, the package manager refuses, and upkg names those.` + packageNote,
 	remove.Flags().BoolVarP(&cascade, "cascade", "C", false, "Remove the packages that depend on them too")
 	var asDeps, explicit bool
 	mark := a.command("mark -d|-e PACKAGE...", "Mark installed packages as dependencies or explicit", details{
-		long: `Mark installed packages: -d as dependencies, which autorm removes once nothing
+		long: `Mark installed packages: -d as dependencies, which prune removes once nothing
 needs them; -e as explicit, installed by name.` + packageNote,
 		example: `  upkg mark -d libnotify
   upkg mark -e git`}, a.completePackages(true),
 		func(args []string) int { return a.mark(args, asDeps, explicit) })
-	mark.Flags().BoolVarP(&asDeps, "asdeps", "d", false, "As dependencies, for autorm to remove once nothing needs them")
+	mark.Flags().BoolVarP(&asDeps, "asdeps", "d", false, "As dependencies, for prune to remove once nothing needs them")
 	mark.Flags().BoolVarP(&explicit, "explicit", "e", false, "As explicit, installed by name")
 	install := alias(a.command("add [-df] PACKAGE...", "Install packages", details{
 		long: `Install packages, and on Arch, from the AUR with yay or paru those only the
 AUR has. -f reinstalls them, and builds AUR packages again, -git ones from
 their latest commit. -d installs them as dependencies, not by name, so that
-autorm removes them once nothing needs them; those installed already keep
+prune removes them once nothing needs them; those installed already keep
 how they were installed.` + packageNote,
 		example: `  upkg add bat delta
   upkg add -f yay
@@ -392,7 +392,7 @@ how they were installed.` + packageNote,
 	install.Flags().BoolVarP(&io.Reinstall, "force", "f", false,
 		"Reinstall them, and build AUR packages again")
 	install.Flags().BoolVarP(&io.AsDeps, "asdeps", "d", false,
-		"Install them as dependencies, for autorm to remove once nothing needs them")
+		"Install them as dependencies, for prune to remove once nothing needs them")
 	// --reinstall, its old name, works too.
 	install.Flags().SetNormalizeFunc(func(_ *pflag.FlagSet, name string) pflag.NormalizedName {
 		if name == "reinstall" {
@@ -438,7 +438,7 @@ On Arch, -k N keeps N versions, and -r removes only those of removed
 packages.`,
 		example: `  upkg clean
   upkg clean -k 1`}, nil,
-		func(args []string) int { return a.clean(args, c) }), "prune")
+		func(args []string) int { return a.clean(args, c) }))
 	clean.Flags().BoolVarP(&c.All, "all", "a", false, "Remove every cached package")
 	clean.Flags().StringVarP(&c.Keep, "keep", "k", "", "On Arch, keep `N` versions of each package")
 	clean.Flags().BoolVarP(&c.Uninstalled, "removed", "r", false,
@@ -466,15 +466,15 @@ catalog's details and their popularity.` + packageNote,
 		list,
 		a.command("files PACKAGE...", "List the files of installed packages", details{
 			example: `  upkg files bash`}, a.completePackages(true), query("files")),
-		a.command("owner FILE...", "Print the packages that own files or commands", details{
+		a.command("owner FILE...", "List the packages that own files or commands", details{
 			long: `Print the installed packages that own files, or commands on PATH when a
 word has no slash.`,
 			example: `  upkg owner ls
   upkg owner /etc/hosts /usr/bin/vi`}, completeOwner, a.owner),
 		clean,
-		alias(a.command("autorm", "Remove the dependencies nothing needs any more", details{
+		alias(a.command("prune", "Remove the packages nothing needs any more", details{
 			long:    `Remove the packages installed as dependencies that nothing needs any more.`,
-			example: `  upkg -n autorm`}, nil, a.autoremove), "autoremove"),
+			example: `  upkg -n prune`}, nil, a.autoremove), "autoremove"),
 	}
 }
 
@@ -505,13 +505,13 @@ UPKG_GROUPS (by default ~/.config/upkg/groups).`,
 		example: `  upkg group
   upkg group add base desktop`}, a.groupList)
 	var column string
-	packages := a.command("packages [-s SYSTEM] GROUP...", "Print the package names of groups", details{
+	packages := a.command("packages [-S SYSTEM] GROUP...", "List the package names of groups", details{
 		long: `Print each catalog id of the groups, with its package names on this system,
-or with -s another's, such as aur.`,
+or with -S another's, such as void or aur.`,
 		example: `  upkg group packages base
-  upkg group packages -s aur desktop`}, a.completeGroups,
+  upkg group packages -S aur desktop`}, a.completeGroups,
 		func(args []string) int { return a.group("packages", args, column) })
-	packages.Flags().StringVarP(&column, "system", "s", "", "The `SYSTEM` whose names to print")
+	packages.Flags().StringVarP(&column, "system", "S", "", "The `SYSTEM` whose names to print")
 	packages.RegisterFlagCompletionFunc("system", values("arch", "aur", "void", "debian", "fedora", "openbsd"))
 	sub := func(name string) func([]string) int {
 		return func(args []string) int { return a.group(name, args, "") }
@@ -519,14 +519,14 @@ or with -s another's, such as aur.`,
 	group.AddCommand(
 		alias(a.command("add GROUP...", "Install the packages of groups", details{
 			example: `  upkg group add base`}, a.completeGroups, sub("install")), "install"),
-		a.command("show GROUP...", "Print the catalog rows of groups", details{
+		a.command("show GROUP...", "Show the catalog rows of groups", details{
 			example: `  upkg -o human group show base`}, a.completeGroups, sub("show")),
 		packages)
 	return group
 }
 
 func (a *app) catalogTree() *cobra.Command {
-	cat := a.parent("catalog COMMAND", "Show, search, sync, or clean the catalog", details{
+	cat := a.parent("catalog COMMAND", "Show, search, sync, or clean the catalog, and list its tags", details{
 		long: `The catalog maps each package to its name on every system, with details
 such as its description, category, url, language, license, and size. upkg
 ships one, and catalog sync keeps the system's cache of it up to date.`,
@@ -549,7 +549,7 @@ hosts. Runs as the cache's owner, _upkg, through doas or sudo.`,
 	sync.Flags().BoolVarP(&s.force, "force", "f", false, "Download even when unchanged")
 	sync.Flags().BoolVarP(&s.local, "local", "l", false, "Ask only the package manager")
 	sync.Flags().BoolVarP(&s.verbose, "verbose", "v", false, "Print every package and change")
-	sync.Flags().StringVarP(&s.jobs, "jobs", "j", "4", "Refresh `JOBS` packages at once")
+	sync.Flags().StringVarP(&s.jobs, "jobs", "j", "4", "Refresh `JOBS` packages at once, from the package manager")
 	sync.RegisterFlagCompletionFunc("jobs", jobs)
 
 	var all bool
@@ -567,7 +567,7 @@ upkg by default, from this system and the git hosts; see upkg(1).`,
 		example: `  upkg -n catalog fill packages`}, directories,
 		func(args []string) int { return a.catalogFill(args, f) }), "update")
 	fill.Flags().BoolVarP(&f.force, "force", "f", false, "Overwrite the fields that have a value")
-	fill.Flags().StringVarP(&f.jobs, "jobs", "j", "8", "Fetch `JOBS` packages at once")
+	fill.Flags().StringVarP(&f.jobs, "jobs", "j", "8", "Fetch `JOBS` packages at once, from the network")
 	fill.RegisterFlagCompletionFunc("jobs", jobs)
 
 	var describe bool
@@ -578,10 +578,10 @@ description after a tab.`}, nil,
 	ids.Flags().BoolVarP(&describe, "descriptions", "d", false, "With each description")
 
 	cat.AddCommand(in(catCommands,
-		a.command("show [ID...]", "Print catalog rows", details{
+		a.command("show [ID...]", "Show catalog rows", details{
 			example: `  upkg catalog show
   upkg -o human -c id,name,stars catalog show git ripgrep`}, a.completeIDs, a.catalogShow),
-		alias(a.command("find TERM...", "Print the ids matching every term", details{
+		alias(a.command("find TERM...", "Search the catalog for the ids matching every term", details{
 			long: `Print the ids whose id, name, description, category, or tags contain every
 term.`,
 			example: `  upkg catalog find font`}, nil, a.catalogSearch), "search"),

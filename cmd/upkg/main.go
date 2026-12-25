@@ -45,7 +45,8 @@ type app struct {
 	env      map[string]string
 	ui       *ui.UI
 	runner   *system.Runner
-	system   string
+	system   string         // the package manager's: arch, void, debian, fedora, or openbsd
+	column   string         // the catalog column whose names show: the system's, or aur
 	ready    bool           // whether setup has run
 	running  *cobra.Command // the command running, for its usage
 
@@ -69,6 +70,11 @@ func run(args, environ []string) int {
 	a := &app{settings: settings, problems: problems, environ: environ, env: environMap(environ),
 		ui: u, runner: system.New(true)}
 	a.system = system.Detect(settings.Get("UPKG_SYSTEM"), exec.LookPath)
+	a.column = a.system
+	// aur is Arch, naming packages by their AUR names.
+	if a.system == "aur" {
+		a.system = "arch"
+	}
 	root := a.commandTree()
 	root.SetArgs(args)
 	return a.exitCode(root.Execute())

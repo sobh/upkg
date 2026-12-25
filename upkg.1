@@ -53,12 +53,9 @@ or
 .Cm versions
 for
 .Cm ls ,
-.Cm prune
-for
-.Cm clean ,
 .Cm autoremove
 for
-.Cm autorm ,
+.Cm prune ,
 .Cm group install
 for
 .Cm group add ,
@@ -95,8 +92,9 @@ or
 then names the packages installed already, which the package manager skips,
 and when there are some, those it would install.
 .It Fl y , Fl \-yes
-Let the package managers answer their own questions, for running
-unattended:
+Answer every question yes, for running unattended: skip the question
+.Cm add
+asks after its table, and let the package managers answer their own:
 .Xr pacman 8 ,
 .Xr yay 8 ,
 and
@@ -165,7 +163,7 @@ With
 .Fl d
 .Pq Fl \-asdeps ,
 install them as dependencies, not by name, so that
-.Cm autorm
+.Cm prune
 removes them once nothing needs them, and
 .Cm ls Fl e
 leaves them out: with
@@ -203,7 +201,7 @@ Mark installed packages: with
 .Fl d
 .Pq Fl \-asdeps
 as dependencies, which
-.Cm autorm
+.Cm prune
 removes once nothing needs them; with
 .Fl e
 .Pq Fl \-explicit
@@ -374,7 +372,7 @@ and
 removes the packages in
 .Ev PKG_CACHE ,
 when it is set.
-.It Cm autorm
+.It Cm prune
 Remove the packages installed as dependencies that nothing needs any more:
 on Arch Linux those
 .Ql pacman -Qdtq
@@ -399,9 +397,9 @@ starts a comment.
 List the groups.
 .It Cm group add Ar group ...
 Install the packages of the groups.
-.It Cm group packages Oo Fl s Ar system Oc Ar group ...
+.It Cm group packages Oo Fl S Ar system Oc Ar group ...
 Print the groups' package names for this system, or with
-.Fl s
+.Fl S
 .Pq Fl \-system
 for another column of the catalog, such as
 .Cm aur .
@@ -951,7 +949,13 @@ This system's Repology repository.
 The system to act for:
 .Cm arch , void , debian , fedora ,
 or
-.Cm openbsd .
+.Cm openbsd ;
+or
+.Cm aur ,
+which is Arch, showing the AUR's names in
+.Cm group packages
+and
+.Cm catalog show .
 By default,
 .Nm
 finds it from the package manager.
@@ -1074,7 +1078,7 @@ packages too:
 .Pp
 Remove the packages installed as dependencies that nothing needs any more:
 .Pp
-.Dl $ upkg autorm
+.Dl $ upkg prune
 .Pp
 Remove outdated downloads from the package cache; on Arch Linux, keep one
 version of each, or remove only those of removed packages:
@@ -1176,8 +1180,8 @@ Print a group's package names for this system, or for Void Linux, or the
 AUR:
 .Pp
 .Dl $ upkg group packages tools
-.Dl $ upkg group packages -s void tools
-.Dl $ upkg group packages -s aur tools
+.Dl $ upkg group packages -S void tools
+.Dl $ upkg group packages -S aur tools
 .Ss The catalog
 Show the whole catalog, or some packages:
 .Pp

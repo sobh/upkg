@@ -1,0 +1,6 @@
+$ upkg group packages -s void base
+exit 1
+--- stdout
+--- stderr
+upkg: error: Unknown option: -s
+Usage: upkg group packages [-S SYSTEM] GROUP...

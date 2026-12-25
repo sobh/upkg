@@ -120,7 +120,7 @@ func (a *app) catalogShow(ids []string) int {
 		t.Rows = append(t.Rows, append(append([]string{}, row...), rankPerLoc(cat.Get(row, "rank"), cat.Get(row, "loc"))))
 	}
 	columns := a.columnsFor(a.settings.Get("UPKG_SHOW_COLUMNS"),
-		"id name category "+a.system+" rank rank_per_loc description")
+		"id name category "+a.column+" rank rank_per_loc description")
 	return a.done(a.render(t, false, columns))
 }
 
@@ -239,14 +239,14 @@ func (a *app) groupList() int {
 }
 
 // group runs group add, packages, and show on the packages of groups;
-// packages prints their names in a column, this system's by default.
+// packages prints their names in a column, UPKG_SYSTEM's by default.
 func (a *app) group(sub string, args []string, column string) int {
 	if len(args) == 0 {
 		return a.usage("%s needs at least one group.", a.name())
 	}
 	l := a.locations()
 	if column == "" {
-		column = a.system
+		column = a.column
 	}
 	ids, err := l.GroupIDs(args...)
 	if err != nil {

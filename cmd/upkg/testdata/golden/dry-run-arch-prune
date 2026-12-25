@@ -1,4 +1,4 @@
-$ upkg -n -y autorm
+$ upkg -n prune
 exit 0
 --- stdout
 --- stderr

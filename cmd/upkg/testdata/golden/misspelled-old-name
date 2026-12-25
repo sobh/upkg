@@ -1,6 +1,6 @@
-$ upkg prun
+$ upkg autoremov
 exit 1
 --- stdout
 --- stderr
-upkg: error: Unknown command: prun (did you mean clean?)
+upkg: error: Unknown command: autoremov (did you mean prune?)
 Usage: upkg [OPTION...] COMMAND [ARGUMENT...]

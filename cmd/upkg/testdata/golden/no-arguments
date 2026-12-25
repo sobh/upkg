@@ -18,19 +18,19 @@ Package commands:
   info     Describe packages
   ls       List installed packages
   files    List the files of installed packages
-  owner    Print the packages that own files or commands
+  owner    List the packages that own files or commands
   clean    Remove downloaded packages from the package cache
-  autorm   Remove the dependencies nothing needs any more
+  prune    Remove the packages nothing needs any more
 
 Groups and the catalog:
   group    List groups, or install, show, or print their packages
-  catalog  Show, search, sync, or clean the catalog
+  catalog  Show, search, sync, or clean the catalog, and list its tags
 
 Options:
   -n, --dry-run           Print the commands that change the system,
                           without running them
-  -y, --yes               Let the package manager answer its own
-                          questions, for running unattended
+  -y, --yes               Answer every question yes, upkg's and the
+                          package manager's, for running unattended
   -o, --output FORMAT     Output FORMAT: human (aligned, colored tables),
                           text (tab-separated), or json
   -c, --columns COLUMNS   Print these COLUMNS, in this order, separated by

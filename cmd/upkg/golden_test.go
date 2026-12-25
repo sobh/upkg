@@ -94,8 +94,10 @@ var goldenCases = []goldenCase{
 	c("group", "", "group"),
 	c("group-human", "", "-o", "human", "group"),
 	c("group-packages", "", "group", "packages", "base"),
-	c("group-packages-column", "", "group", "packages", "-s", "void", "base"),
-	c("group-packages-column-without-value", "", "group", "packages", "-s"),
+	c("group-packages-column", "", "group", "packages", "-S", "void", "base"),
+	c("group-packages-column-without-value", "", "group", "packages", "-S"),
+	c("catalog-show-aur", "UPKG_SYSTEM=aur", "-o", "human", "catalog", "show", "bat"),
+	c("group-packages-sort-letter", "", "group", "packages", "-s", "void", "base"),
 	c("group-list-gone", "", "group", "list", "base"),
 	c("group-show", "", "group", "show", "base"),
 	c("group-show-human", "", "-o", "human", "group", "show", "base"),
@@ -112,11 +114,11 @@ var goldenCases = []goldenCase{
 	c("clean-keep-not-number", "", "-n", "clean", "-k", "x"),
 	c("names-two-prefixes", "", "names", "a", "b"),
 	// Old names, kept as aliases.
-	c("old-name-prune", "", "-n", "prune", "-k", "1"),
+	c("old-name-autoremove", "", "-n", "autoremove"),
 	c("old-name-versions", "", "versions", "-u"),
 	c("old-name-catalog-update", "", "catalog", "update", "/nonexistent"),
-	c("help-old-name", "", "help", "prune"),
-	c("misspelled-old-name", "", "prun"),
+	c("help-old-name", "", "help", "autoremove"),
+	c("misspelled-old-name", "", "autoremov"),
 	c("old-name-reinstall", "", "-n", "add", "--reinstall", "bat"),
 }
 
@@ -136,7 +138,7 @@ var dryRuns = [][]string{
 	{"clean", "-a"},
 	{"clean", "-k", "2"},
 	{"clean", "-r"},
-	{"autorm"},
+	{"prune"},
 	{"group", "add", "base"},
 }
 
@@ -146,7 +148,7 @@ var dryRunsYes = [][]string{
 	{"rm", "bat"},
 	{"up"},
 	{"clean", "-a"},
-	{"autorm"},
+	{"prune"},
 }
 
 // built is upkg, built once for the tests that run it.

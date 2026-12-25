@@ -1,4 +1,4 @@
-$ upkg -n autorm
+$ upkg -n prune
 exit 0
 --- stdout
 Dry run: sudo xbps-remove -o
