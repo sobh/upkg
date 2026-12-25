@@ -20,13 +20,15 @@ const (
 	Human = "human"
 	Text  = "text"
 	JSON  = "json"
+	Auto  = "auto" // human on a terminal, else text
 )
 
-// defaultColors are each field's SGR code in human output; UPKG_COLORS
-// adds to them or changes them.
-const defaultColors = "name=1;35:package=1;35:version=36:" +
+// defaultColors are each field's SGR code in human output, and zebra the
+// shaded rows'; UPKG_COLORS adds to them or changes them, and header sets
+// the headers'.
+const defaultColors = "zebra=48;5;236:name=1;35:package=1;35:version=36:" +
 	"repository=34:size=36:path=36:" +
-	"license=33:url=4;34:source=4;" +
+	"license=33:url=4;34:source=4:" +
 	"depends=2:aur_votes=33:aur_popularity=32:" +
 	"arch_installs=32:debian_installs=32:" +
 	"rank=1;32:" +
@@ -36,7 +38,14 @@ const defaultColors = "name=1;35:package=1;35:version=36:" +
 	"action.drift=1;33:" +
 	"action.remove=1;31:action.keep=2:action.absent=2:action.ambiguous=1;35:" +
 	"action.unknown=1;31:" +
-	"installed=32:Totals=1;35:grows=31:shrinks=32"
+	"installed=32:Totals=1;35:grows=31:shrinks=32:" +
+	// config's: what you set stands out, the defaults do not.
+	"setting=1:from.environment=1;33:from.default=2"
+
+// Defaults are the values of the settings Setup reads, when not set.
+var Defaults = map[string]string{
+	"UPKG_OUTPUT": Auto, "UPKG_SEARCH_ORDER": "last", "UPKG_TABLE": "box", "UPKG_FOOTER": "4", "UPKG_LINKS": "auto",
+}
 
 // defaultLabels are the human headers' labels; UPKG_LABELS adds to them.
 const defaultLabels = "repository=REPO:installed=INS"
@@ -69,7 +78,7 @@ type Problem struct {
 
 func (p *Problem) Error() string { return p.Message }
 
-// Setup reads the format from -o, else UPKG_OUTPUT, else human on a
+// Setup reads the format from -o, else UPKG_OUTPUT, else auto: human on a
 // terminal and text otherwise; then the human style from the settings and
 // the terminal.
 func Setup(formatOption string, s config.Settings, environ []string, term Terminal) (*UI, error) {
@@ -80,7 +89,7 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 	if u.Format == "" {
 		u.Format = s.Get("UPKG_OUTPUT")
 	}
-	if u.Format == "" {
+	if u.Format == "" || u.Format == Auto {
 		u.Format = Text
 		if stdoutTerminal {
 			u.Format = Human
@@ -89,19 +98,19 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 	switch u.Format {
 	case Human, Text, JSON:
 	default:
-		return nil, &Problem{fmt.Sprintf("Unknown output format: %s (human, text, or json)", u.Format), 1}
+		return nil, &Problem{fmt.Sprintf("Unknown output format: %s (auto, human, text, or json)", u.Format), 1}
 	}
-	u.SearchOrder = s.Or("UPKG_SEARCH_ORDER", "last")
+	u.SearchOrder = s.Or("UPKG_SEARCH_ORDER", Defaults["UPKG_SEARCH_ORDER"])
 	if u.SearchOrder != "first" && u.SearchOrder != "last" {
 		return nil, &Problem{fmt.Sprintf("Unknown search order: %s (first or last)", s.Get("UPKG_SEARCH_ORDER")), 1}
 	}
-	table := s.Or("UPKG_TABLE", "box")
+	table := s.Or("UPKG_TABLE", Defaults["UPKG_TABLE"])
 	if table != "box" && table != "plain" {
 		return nil, &Problem{fmt.Sprintf("Unknown table style: %s (box or plain)", table), 1}
 	}
 
 	// The header is repeated at the bottom of a table over this many rows.
-	footer, err := strconv.Atoi(s.Or("UPKG_FOOTER", "4"))
+	footer, err := strconv.Atoi(s.Or("UPKG_FOOTER", Defaults["UPKG_FOOTER"]))
 	if err != nil || footer < 0 {
 		return nil, &Problem{fmt.Sprintf("Bad UPKG_FOOTER: %s (a number of rows)", s.Get("UPKG_FOOTER")), 1}
 	}
@@ -121,7 +130,7 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 	human := stdoutTerminal && u.Format == Human
 	// Links in terminals that show them; the Linux console would print them.
 	if human {
-		switch s.Or("UPKG_LINKS", "auto") + "/" + env["TERM"] {
+		switch s.Or("UPKG_LINKS", Defaults["UPKG_LINKS"]) + "/" + env["TERM"] {
 		case "auto/linux", "auto/dumb", "auto/":
 		default:
 			u.Style.Links = s.Get("UPKG_LINKS") != "off"
@@ -131,18 +140,21 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 		return u, nil
 	}
 	if human {
-		head := "1;4;34"
-		if u.Style.Box {
-			head = "1;34"
-		}
-		u.Style.Head = s.Or("UPKG_HEADER", head)
-		u.Style.Key = "1;34"
-		zebra, set := s.Lookup("UPKG_ZEBRA")
+		colors := pairs(defaultColors + ":" + s.Get("UPKG_COLORS"))
+		// header and zebra are the headers' and the shaded rows' codes, not
+		// fields'; an empty zebra shades none.
+		head, set := colors["header"]
 		if !set {
-			zebra = "48;5;236"
+			head = "1;4;34"
+			if u.Style.Box {
+				head = "1;34"
+			}
 		}
-		u.Style.Zebra = zebra
-		u.Style.Colors = pairs(defaultColors + ":" + s.Get("UPKG_COLORS"))
+		u.Style.Head, u.Style.Zebra = head, colors["zebra"]
+		delete(colors, "header")
+		delete(colors, "zebra")
+		u.Style.Key = "1;34"
+		u.Style.Colors = colors
 		u.dim, u.command, u.reset = "\x1b[2m", "\x1b[33m", "\x1b[0m"
 	}
 	if term.IsTerminal(os.Stderr) {

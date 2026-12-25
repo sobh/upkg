@@ -6,8 +6,8 @@ to the [README](../README.md); see also
 
 ## 📋 Formats
 
-`-o FORMAT` (`--output`) picks the format, else `UPKG_OUTPUT`; by default human
-on a terminal and text when piped.
+`-o FORMAT` (`--output`) picks the format, else `UPKG_OUTPUT`; by default
+`auto`: human on a terminal and text when piped.
 
 | Format  | Looks                                                                                                                                  |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -96,20 +96,23 @@ The defaults:
 
 ```text
 name=1;35  package=1;35  version=36  repository=34  size=36  path=36
-license=33  url=4;34  source=4;34  depends=2  aur_votes=33
+license=33  url=4;34  source=4  depends=2  aur_votes=33
 aur_popularity=32  arch_installs=32  debian_installs=32  rank=1;32
 installed=32  Totals=1;35  grows=31  shrinks=32
 action.install=1;32  action.install-dep=32  action.mark=1;36
 action.mark-dep=36  action.drift=1;33  action.remove=1;31  action.keep=2
 action.absent=2  action.ambiguous=1;35  action.unknown=1;31
+setting=1  from.environment=1;33  from.default=2  zebra=48;5;236
 ```
+
+`header` sets the headers' code, by default `1;34`, and `1;4;34` in a plain
+table; `zebra` shades every other row, and `zebra=` shades none.
 
 Headers name `repository` `REPO` and `installed` `INS`; `UPKG_LABELS` changes or
 adds labels as `field=LABEL` pairs, such as `UPKG_LABELS=repository=REPOSITORY`.
-`UPKG_TABLE=plain` drops the borders; `UPKG_HEADER` sets the headers' SGR code;
-`UPKG_FOOTER` repeats a table's header at its bottom when it has more rows than
-that (default 4); `UPKG_ZEBRA` shades every other row (empty for none);
-`NO_COLOR` turns colors off.
+`UPKG_TABLE=plain` drops the borders; `UPKG_FOOTER` repeats a table's header at
+its bottom when it has more rows than that (default 4); `NO_COLOR` turns colors
+off.
 
 Tables fit the terminal: the description wraps between words down to 20
 characters, then the widest column gives way. Votes show in thousands or

@@ -1,0 +1,7 @@
+$ upkg config table UPKG_HOST no_color
+exit 0
+--- stdout
+box
+hera
+
+--- stderr

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sobh/upkg/internal/config"
 	"github.com/sobh/upkg/internal/pkgmgr"
 	"github.com/sobh/upkg/internal/system"
 	"github.com/sobh/upkg/internal/ui"
@@ -246,7 +247,14 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 			var problem *ui.Problem
 			errors.As(err, &problem)
 			fmt.Fprintf(os.Stderr, "upkg: error: %s\n", problem.Message)
-			return exitError(problem.Code)
+			if cmd.Name() != "config" {
+				return exitError(problem.Code)
+			}
+			// config still prints the settings, to find the bad one, plainly.
+			a.badSetting = problem.Code
+			if u, err = ui.Setup(a.opts.output, config.Settings{}, nil, ui.RealTerminal); err != nil {
+				u, _ = ui.Setup(ui.Text, config.Settings{}, nil, ui.RealTerminal)
+			}
 		}
 		a.ui = u
 		for _, problem := range a.problems {
@@ -264,7 +272,8 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 		a.runner.Dim, a.runner.Command, a.runner.Reset = u.DryRunStyle()
 		a.ready = true
 	}
-	if !cmd.HasParent() || cmd.Name() == "help" {
+	// help and config work on any system, to say why one is not.
+	if !cmd.HasParent() || cmd.Name() == "help" || cmd.Name() == "config" {
 		return nil
 	}
 	if a.system == "" {
@@ -284,6 +293,7 @@ var (
 	catalogGroup     = &cobra.Group{ID: "index", Title: "The index:"}
 	catCommands      = &cobra.Group{ID: "commands", Title: "Commands:"}
 	maintenanceGroup = &cobra.Group{ID: "maintenance", Title: "Maintenance commands:"}
+	settingsGroup    = &cobra.Group{ID: "settings", Title: "Settings:"}
 )
 
 // in puts commands in a group of the help.
@@ -339,7 +349,7 @@ func (a *app) commandTree() *cobra.Command {
 			return nil
 		}})
 	root.SetFlagErrorFunc(flagError)
-	root.AddGroup(packageGroup, catalogGroup)
+	root.AddGroup(packageGroup, catalogGroup, settingsGroup)
 	root.SetHelpCommandGroupID("")
 	flags := root.PersistentFlags()
 	flags.BoolVarP(&a.opts.dryRun, "dry-run", "n", false,
@@ -347,16 +357,18 @@ func (a *app) commandTree() *cobra.Command {
 	flags.BoolVarP(&a.opts.yes, "yes", "y", false,
 		"Answer every question yes, upkg's and the package manager's, for running unattended")
 	flags.StringVarP(&a.opts.output, "output", "o", "",
-		"Output `FORMAT`: human (aligned, colored tables), text (tab-separated), or json")
+		"Output `FORMAT`: human (aligned, colored tables), text (tab-separated), json, or auto (human on a terminal, else text)")
 	flags.StringVarP(&a.opts.columns, "columns", "c", "",
 		"Print these `COLUMNS`, in this order, separated by commas, such as name,version,rank")
 	flags.BoolVarP(&a.opts.version, "version", "V", false, "Print upkg's version")
 	root.RegisterFlagCompletionFunc("output", values(
-		"human\taligned, colored tables", "text\ttab-separated fields", "json\tan array of objects"))
+		"human\taligned, colored tables", "text\ttab-separated fields", "json\tan array of objects",
+		"auto\thuman on a terminal, else text"))
 	root.RegisterFlagCompletionFunc("columns", a.completeColumns)
 	root.AddCommand(in(packageGroup, a.packageCommands()...)...)
 	root.AddCommand(hidden(a.namesCommand())...)
 	root.AddCommand(in(catalogGroup, a.indexTree())...)
+	root.AddCommand(in(settingsGroup, a.configCommand())...)
 	root.InitDefaultHelpFlag()
 	root.Flags().Lookup("help").Usage = "Print this help, or with a command, its own"
 	return root

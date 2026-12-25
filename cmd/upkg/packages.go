@@ -241,9 +241,15 @@ func (a *app) repology() *repology.Client {
 // repologyRepo returns Repology's repository of a column.
 func (a *app) repologyRepo(column string) string {
 	return repology.Repo(column, a.system, a.settings.Get("UPKG_REPOLOGY_REPO"),
-		a.settings.Or("UPKG_DEBIAN_REPOLOGY", "debian_13"),
-		a.settings.Or("UPKG_FEDORA_REPOLOGY", "fedora_45"))
+		a.settings.Or("UPKG_DEBIAN_REPOLOGY", debianRepology),
+		a.settings.Or("UPKG_FEDORA_REPOLOGY", fedoraRepology))
 }
+
+// Repology's repositories for the debian and fedora names, unless set.
+const (
+	debianRepology = "debian_13"
+	fedoraRepology = "fedora_45"
+)
 
 // systemNames returns the names of packages on this system, and on Arch
 // the AUR's too, once each.
@@ -768,8 +774,7 @@ func (a *app) list(args []string, o listOptions) int {
 			o.explicit && row[explicit] != "yes"
 	})
 	a.sortBy(rows, o.sort)
-	columns := a.columnsFor(a.settings.Get("UPKG_LS_COLUMNS"),
-		"name version repository size rank description")
+	columns := a.columnsFor(a.settings.Get("UPKG_LS_COLUMNS"), lsColumns)
 	return a.show(output.Table{Fields: listFields, Rows: rows}, false, columns, err)
 }
 
@@ -992,8 +997,7 @@ func (a *app) search(terms []string, installedOnly bool) int {
 			}
 		}
 	}
-	columns := a.columnsFor(a.settings.Get("UPKG_SEARCH_COLUMNS"),
-		"name version installed repository size rank description")
+	columns := a.columnsFor(a.settings.Get("UPKG_SEARCH_COLUMNS"), searchColumns)
 	return a.show(output.Table{Fields: searchFields, Rows: rows}, false, columns, err)
 }
 
@@ -1257,3 +1261,9 @@ func (a *app) installIDs(ids []string, o pkgmgr.InstallOptions) int {
 	}
 	return a.install(names, aurNames, o)
 }
+
+// ls's and find's human columns, unless set.
+const (
+	lsColumns     = "name version repository size rank description"
+	searchColumns = "name version installed repository size rank description"
+)

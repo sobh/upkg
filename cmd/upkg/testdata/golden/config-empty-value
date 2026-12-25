@@ -1,0 +1,5 @@
+$ upkg config table
+exit 0
+--- stdout
+box
+--- stderr

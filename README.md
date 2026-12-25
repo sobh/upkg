@@ -78,12 +78,13 @@ under `/usr/local`, using `doas` or `sudo`. Pass options after `sh -s --`:
 | `prune`                | Remove the packages nothing needs any more                   |
 | `apply`                | Make this host's packages what its lists declare             |
 | `index`                | Show the package index, or sync, schedule, or clean it       |
+| `config [SETTING…]`    | Print the settings, their values, and where they come from   |
 
 Before it changes anything, upkg prints what it would install, remove, or
 upgrade, with the totals, and asks once. `-n` prints the commands instead of
-running them, `-y` answers yes, `-o` picks human, text, or json output, and `-c`
-the columns. `upkg COMMAND -h` prints a command's options and examples, and
-`man upkg` everything.
+running them, `-y` answers yes, `-o` picks human, text, or json output (by
+default human on a terminal), and `-c` the columns. `upkg COMMAND -h` prints a
+command's options and examples, and `man upkg` everything.
 
 ## 🗂️ Lists
 

@@ -6,25 +6,29 @@ Usage:
   upkg [OPTION...] COMMAND [ARGUMENT...]
 
 One package command for Arch Linux (with the AUR), Void Linux, Debian and
-its derivatives, Fedora and its relatives, and OpenBSD, with a package index
-that knows each package's name on every system, and its popularity.
+its derivatives, Fedora and its relatives, and OpenBSD; with lists that
+declare each host's packages, and a package index of what this system can
+install, and how popular it is.
 
 Package commands:
-  add    Install packages
-  rm     Remove packages and the dependencies they alone needed
-  mark   Mark installed packages as dependencies or explicit
-  up     Sync the package lists and upgrade everything
-  find   Search the package lists
-  info   Describe packages
-  ls     List installed packages
-  files  List the files of installed packages
-  owner  List the packages that own files or commands
-  clean  Remove downloaded packages from the package cache
-  prune  Remove the packages nothing needs any more
-  apply  Make this host's packages what its lists declare
+  add     Install packages
+  rm      Remove packages and the dependencies they alone needed
+  mark    Mark installed packages as dependencies or explicit
+  up      Sync the package lists and upgrade everything
+  find    Search the package lists
+  info    Describe packages
+  ls      List installed packages
+  files   List the files of installed packages
+  owner   List the packages that own files or commands
+  clean   Remove downloaded packages from the package cache
+  prune   Remove the packages nothing needs any more
+  apply   Make this host's packages what its lists declare
 
 The index:
-  index  Show the package index, or sync, schedule, or clean it
+  index   Show the package index, or sync, schedule, or clean it
+
+Settings:
+  config  Print the settings, their values, and where they come from
 
 Options:
   -n, --dry-run           Print the commands that change the system,
@@ -32,11 +36,12 @@ Options:
   -y, --yes               Answer every question yes, upkg's and the
                           package manager's, for running unattended
   -o, --output FORMAT     Output FORMAT: human (aligned, colored tables),
-                          text (tab-separated), or json
+                          text (tab-separated), json, or auto (human on a
+                          terminal, else text)
   -c, --columns COLUMNS   Print these COLUMNS, in this order, separated by
                           commas, such as name,version,rank
   -V, --version           Print upkg's version
   -h, --help              Print this help, or with a command, its own
 
 A command's own options and examples: upkg help COMMAND, or upkg COMMAND -h.
-Everything, from the output and its fields to the settings: man upkg.
+Everything: man upkg; the settings: man upkg-config; the lists: man upkg-lists.

@@ -19,18 +19,21 @@ func TestPrecedence(t *testing.T) {
 	dir := t.TempDir()
 	user := write(t, dir, "user", "UPKG_OUTPUT=json\nUPKG_TABLE=plain\n")
 	system := write(t, dir, "system", "UPKG_OUTPUT=text\nUPKG_TABLE=box\nUPKG_LINKS=off\n")
-	settings, problems := Load([]string{"UPKG_OUTPUT=human"}, user, system)
+	settings, sources, problems := Load([]string{"UPKG_OUTPUT=human"}, user, system)
 	if len(problems) != 0 {
 		t.Fatalf("problems: %v", problems)
 	}
-	for key, want := range map[string]string{
-		"UPKG_OUTPUT": "human", // the environment wins
-		"UPKG_TABLE":  "plain", // the user's file over the system's
-		"UPKG_LINKS":  "off",   // the system's file alone
+	for key, want := range map[string][2]string{
+		"UPKG_OUTPUT": {"human", Environment}, // the environment wins
+		"UPKG_TABLE":  {"plain", user},        // the user's file over the system's
+		"UPKG_LINKS":  {"off", system},        // the system's file alone
 	} {
-		if got := settings.Get(key); got != want {
-			t.Errorf("%s = %q, want %q", key, got, want)
+		if got := settings.Get(key); got != want[0] || sources[key] != want[1] {
+			t.Errorf("%s = %q from %q, want %q from %q", key, got, sources[key], want[0], want[1])
 		}
+	}
+	if _, set := sources["UPKG_CACHE"]; set {
+		t.Error("UPKG_CACHE has a source, though nothing sets it")
 	}
 }
 
@@ -39,17 +42,17 @@ func TestParse(t *testing.T) {
 	file := write(t, dir, "config", `# a comment
 
   UPKG_COLORS = "name=1;36"
-UPKG_HEADER='1;35'
-UPKG_ZEBRA=
+UPKG_TABLE='plain'
+UPKG_LINKS=
 BAD=1
 nokey
 `)
-	settings, problems := Load(nil, file)
-	if got := settings.Get("UPKG_HEADER"); got != "1;35" {
-		t.Errorf("UPKG_HEADER = %q, want unquoted 1;35", got)
+	settings, _, problems := Load(nil, file)
+	if got := settings.Get("UPKG_TABLE"); got != "plain" {
+		t.Errorf("UPKG_TABLE = %q, want unquoted plain", got)
 	}
-	if value, ok := settings.Lookup("UPKG_ZEBRA"); !ok || value != "" {
-		t.Errorf("UPKG_ZEBRA = %q, %v; want set and empty", value, ok)
+	if value, ok := settings.Lookup("UPKG_LINKS"); !ok || value != "" {
+		t.Errorf("UPKG_LINKS = %q, %v; want set and empty", value, ok)
 	}
 	// "UPKG_COLORS " with a space before = is not a known key.
 	if len(problems) != 3 {
@@ -62,10 +65,23 @@ nokey
 
 func TestEnvironmentEmptyWins(t *testing.T) {
 	dir := t.TempDir()
-	file := write(t, dir, "config", "UPKG_ZEBRA=48;5;236\n")
-	settings, _ := Load([]string{"UPKG_ZEBRA="}, file)
-	if value, ok := settings.Lookup("UPKG_ZEBRA"); !ok || value != "" {
-		t.Errorf("UPKG_ZEBRA = %q, %v; want the environment's empty value", value, ok)
+	file := write(t, dir, "config", "UPKG_COLORS=name=1\n")
+	settings, _, _ := Load([]string{"UPKG_COLORS="}, file)
+	if value, ok := settings.Lookup("UPKG_COLORS"); !ok || value != "" {
+		t.Errorf("UPKG_COLORS = %q, %v; want the environment's empty value", value, ok)
+	}
+}
+
+// Within a file the last line of a key wins, as in a shell.
+func TestLastLineWins(t *testing.T) {
+	dir := t.TempDir()
+	file := write(t, dir, "config", "UPKG_TABLE=plain\nUPKG_TABLE=box\n")
+	if settings, _, _ := Load(nil, file); settings.Get("UPKG_TABLE") != "box" {
+		t.Errorf("UPKG_TABLE = %q, want the last line's box", settings.Get("UPKG_TABLE"))
+	}
+	other := write(t, dir, "system", "UPKG_TABLE=plain\n")
+	if settings, _, _ := Load(nil, file, other); settings.Get("UPKG_TABLE") != "box" {
+		t.Errorf("UPKG_TABLE = %q, want the first file's box", settings.Get("UPKG_TABLE"))
 	}
 }
 

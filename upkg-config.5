@@ -9,20 +9,82 @@
 .Pa ~/.config/upkg/config
 .Sh DESCRIPTION
 .Xr upkg 1
-reads its settings from the environment, the user's config file, and the
-system's, in that order of precedence.
-The user's file is in
+reads its settings from the command line, the environment, and two
+optional config files: the user's,
+.Pa ~/.config/upkg/config ,
+under
 .Ev XDG_CONFIG_HOME
-when it is set.
+when it is set, and the system's,
+.Pa /etc/upkg/config .
+upkg creates neither.
+.Ss Precedence
+For each setting on its own, the first of these that sets it wins:
+.Bl -enum -offset indent -compact
+.It
+a command-line option:
+.Fl o
+over
+.Ev UPKG_OUTPUT ,
+.Fl c
+over
+.Ev UPKG_LS_COLUMNS
+and
+.Ev UPKG_SEARCH_COLUMNS ;
+.It
+the environment;
+.It
+the user's config file;
+.It
+the system's config file;
+.It
+upkg's default.
+.El
 .Pp
-A config file holds
+The files are merged setting by setting: a setting the user's file leaves out
+comes from the system's.
+Within one file, the last line of a setting wins.
+An empty value still counts as set: it hides the files below it, and means
+the default; for
+.Ev UPKG_COLORS
+and
+.Ev UPKG_LABELS ,
+nothing added to the built-in ones.
+.Pp
+.Ic upkg config
+prints every setting, the value upkg uses, and where it comes from:
+.Cm environment ,
+a file,
+.Cm default ,
+or with
+.Ql ", empty"
+after the source, an empty value.
+.Ss Format
+A config file holds a
 .Ar KEY Ns = Ns Ar value
-lines, with the settings' names; the value may be in single or double
-quotes.
+line per setting, with the setting's name and no spaces around
+.Ql = .
+One pair of matching single or double quotes around the value is removed;
+nothing else is interpreted: no escapes, no variables, no
+.Ql ~ ,
+no
+.Ic export .
 Lines starting with
 .Ql #
-are comments.
-upkg reads the files, never runs them, and names unknown settings.
+are comments; a
+.Ql #
+later in a line is part of the value.
+Blank lines, and the spaces around a line, are ignored.
+upkg reads the files and never runs them.
+.Pp
+A missing or unreadable file is skipped.
+A line that is not
+.Ar KEY Ns = Ns Ar value ,
+or an unknown setting, is reported with its file and line and skipped.
+A bad value, such as
+.Ql UPKG_TABLE=round ,
+stops the command with exit status 1;
+.Ic upkg config
+still prints the settings.
 .Sh SETTINGS
 .Bl -tag -width Ds
 .It Ev UPKG_LISTS
@@ -42,8 +104,6 @@ by default the host name, without its domain.
 .It Ev UPKG_SYSTEM
 Act for another system:
 .Cm arch ,
-.Cm aur
-.Pq Arch, showing the AUR's names ,
 .Cm void ,
 .Cm debian ,
 .Cm fedora ,
@@ -61,8 +121,10 @@ The output format, as
 .Fl o :
 .Cm human ,
 .Cm text ,
+.Cm json ,
 or
-.Cm json .
+.Cm auto ,
+the default: human on a terminal, else text.
 .It Ev UPKG_SEARCH_COLUMNS
 The columns of
 .Cm find Ns 's
@@ -86,19 +148,9 @@ The tables' style:
 .Cm box ,
 with borders, the default, or
 .Cm plain .
-.It Ev UPKG_HEADER
-The headers' SGR code; by default
-.Ql 1;34 ,
-and
-.Ql 1;4;34
-in a plain table.
 .It Ev UPKG_FOOTER
 Repeat a table's header at its bottom when it has more rows than this; by
 default 4.
-.It Ev UPKG_ZEBRA
-The SGR code that shades every other row; by default
-.Ql 48;5;236 ,
-and empty for none.
 .It Ev UPKG_COLORS
 Colors that change or add to the defaults, as
 .Ar field Ns = Ns Ar SGR
@@ -108,7 +160,7 @@ for one value, separated by colons.
 The defaults:
 .Bd -literal -offset indent
 name=1;35 package=1;35 version=36 repository=34
-size=36 path=36 license=33 url=4;34 source=4;34
+size=36 path=36 license=33 url=4;34 source=4
 depends=2 aur_votes=33 aur_popularity=32
 arch_installs=32 debian_installs=32 rank=1;32
 installed=32 Totals=1;35 grows=31 shrinks=32
@@ -116,7 +168,20 @@ action.install=1;32 action.install-dep=32
 action.mark=1;36 action.mark-dep=36 action.drift=1;33
 action.remove=1;31 action.keep=2 action.absent=2
 action.ambiguous=1;35 action.unknown=1;31
+setting=1 from.environment=1;33 from.default=2
+zebra=48;5;236
 .Ed
+.Pp
+.Cm header
+sets the headers' code, by default
+.Ql 1;34 ,
+and
+.Ql 1;4;34
+in a plain table;
+.Cm zebra
+shades every other row, and
+.Ql zebra=
+none.
 .Pp
 .Cm grows
 and
@@ -155,10 +220,22 @@ Set and not empty, turns colors off.
 .Sh FILES
 .Bl -tag -width Ds -compact
 .It Pa /etc/upkg/config
-The system's settings.
+The system's settings, for every user.
 .It Pa ~/.config/upkg/config
 The user's settings.
+.It Pa ~/.config/upkg/hosts/ Ns Ar HOST
+This host's packages; else
+.Pa hosts/default .
+.It Pa ~/.config/upkg/lists/
+The lists host files include.
+.It Pa ~/.config/upkg/packages.map
+What each package is called on every system.
 .El
+.Pp
+The last three are in
+.Ev UPKG_LISTS ;
+see
+.Xr upkg-lists 5 .
 .Sh EXAMPLES
 .Bd -literal -offset indent
 # ~/.config/upkg/config

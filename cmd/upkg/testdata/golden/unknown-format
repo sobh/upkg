@@ -2,4 +2,4 @@ $ upkg -o yaml find x
 exit 1
 --- stdout
 --- stderr
-upkg: error: Unknown output format: yaml (human, text, or json)
+upkg: error: Unknown output format: yaml (auto, human, text, or json)

@@ -7,7 +7,7 @@
 # installed packages. Load it again to refresh them.
 
 set -A complete_upkg_1 -- add rm mark up find info ls files owner clean prune \
-	apply index help
+	apply index config help
 
 set -A complete_upkg_2 -- sync schedule clean $(upkg -o text names -i 2>/dev/null)
 

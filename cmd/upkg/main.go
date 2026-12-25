@@ -40,12 +40,16 @@ type options struct {
 type app struct {
 	opts     options
 	settings config.Settings
+	sources  config.Sources   // where each setting comes from
 	problems []config.Problem // the config's
-	environ  []string
-	env      map[string]string
-	ui       *ui.UI
-	runner   *system.Runner
-	system   string // the package manager's: arch, void, debian, fedora, or openbsd
+	// badSetting is the exit code of a setting the output cannot use, which
+	// config reports after printing the settings.
+	badSetting int
+	environ    []string
+	env        map[string]string
+	ui         *ui.UI
+	runner     *system.Runner
+	system     string // the package manager's: arch, void, debian, fedora, or openbsd
 	// previewSort is the field add, rm, prune, and up sort their tables by.
 	previewSort string
 	ready       bool           // whether setup has run
@@ -64,10 +68,10 @@ func main() {
 }
 
 func run(args, environ []string) int {
-	settings, problems := config.Load(environ, config.UserFile(environ), config.SystemFile)
+	settings, sources, problems := config.Load(environ, config.UserFile(environ), config.SystemFile)
 	// Until a command's setup, and for completion: text, and no changes.
 	u, _ := ui.Setup("text", settings, environ, ui.RealTerminal)
-	a := &app{settings: settings, problems: problems, environ: environ, env: environMap(environ),
+	a := &app{settings: settings, sources: sources, problems: problems, environ: environ, env: environMap(environ),
 		ui: u, runner: system.New(true)}
 	a.system = system.Detect(settings.Get("UPKG_SYSTEM"), exec.LookPath)
 	root := a.commandTree()

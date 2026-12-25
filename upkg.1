@@ -72,8 +72,9 @@ aligned and colored tables;
 .Cm text ,
 tab-separated fields, a record a line; or
 .Cm json ,
-an array of objects.
-By default
+an array of objects; or
+.Cm auto ,
+the default:
 .Cm human
 on a terminal and
 .Cm text
@@ -287,6 +288,19 @@ Remove the expired Repology answers from the cache, or with
 .Fl a
 .Pq Fl \-all
 all of them, and print what is left.
+.El
+.Ss Settings
+.Bl -tag -width Ds
+.It Cm config Op Ar setting ...
+Print every setting, the value upkg uses, and where it comes from: the
+environment, a config file, or the default.
+With
+.Ar setting Ns s,
+print their values alone, a line each; a setting may be named without
+.Ql UPKG_
+and in any case.
+See
+.Xr upkg-config 5 .
 .El
 .Sh OUTPUT
 The query commands print the same fields on every system:

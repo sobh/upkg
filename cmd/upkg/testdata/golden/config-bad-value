@@ -1,0 +1,7 @@
+$ upkg config footer host
+exit 1
+--- stdout
+many
+hera
+--- stderr
+upkg: error: Bad UPKG_FOOTER: many (a number of rows)

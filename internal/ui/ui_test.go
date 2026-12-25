@@ -53,7 +53,7 @@ func TestProblems(t *testing.T) {
 }
 
 func TestStyle(t *testing.T) {
-	s := config.Settings{"UPKG_COLORS": "name=1;36", "UPKG_LABELS": "installed=INSTALLED", "UPKG_ZEBRA": ""}
+	s := config.Settings{"UPKG_COLORS": "name=1;36:zebra=", "UPKG_LABELS": "installed=INSTALLED"}
 	u, err := Setup("", s, []string{"LANG=en_US.UTF-8", "TERM=alacritty", "COLUMNS=90"}, terminal(true, true, 120))
 	if err != nil {
 		t.Fatal(err)
@@ -70,6 +70,26 @@ func TestStyle(t *testing.T) {
 	}
 	if st.Zebra != "" || st.Head != "1;34" {
 		t.Errorf("zebra %q, head %q", st.Zebra, st.Head)
+	}
+	if _, set := st.Colors["zebra"]; set {
+		t.Error("zebra is a field's color")
+	}
+	u, _ = Setup("", config.Settings{"UPKG_COLORS": "header=1;35", "UPKG_TABLE": "plain"}, nil, terminal(true, true, 80))
+	if u.Style.Head != "1;35" || u.Style.Zebra != "48;5;236" {
+		t.Errorf("header %q, zebra %q", u.Style.Head, u.Style.Zebra)
+	}
+}
+
+// auto is human on a terminal, else text, as when unset.
+func TestAuto(t *testing.T) {
+	for onTerminal, want := range map[bool]string{true: Human, false: Text} {
+		u, err := Setup("", config.Settings{"UPKG_OUTPUT": Auto}, nil, terminal(onTerminal, false, 80))
+		if err != nil || u.Format != want {
+			t.Errorf("terminal %v: %v, %v; want %s", onTerminal, u, err, want)
+		}
+	}
+	if u, _ := Setup(Auto, config.Settings{"UPKG_OUTPUT": JSON}, nil, terminal(false, false, 80)); u.Format != Text {
+		t.Errorf("-o auto over UPKG_OUTPUT=json: %s", u.Format)
 	}
 }
 

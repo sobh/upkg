@@ -169,6 +169,11 @@ stderr, so stdout stays the rows alone; in text and json output, so does what
 the package managers print. A dry run of `add` also names the packages installed
 already, which the package manager skips.
 
+## 🔧 config
+
+`upkg config` prints every setting, its value, and where it comes from;
+`upkg config table` prints one value. See [configuration](configuration.md).
+
 ## ✂️ Short names and help
 
 The commands' long or old names work too: `add` (`install`), `rm` (`remove`),

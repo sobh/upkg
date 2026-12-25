@@ -1,0 +1,6 @@
+$ upkg config system aur_helper
+exit 0
+--- stdout
+bogus
+
+--- stderr

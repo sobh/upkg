@@ -43,6 +43,11 @@ func (a *app) hostName() string {
 	if host := a.settings.Get("UPKG_HOST"); host != "" {
 		return host
 	}
+	return systemHostName()
+}
+
+// systemHostName returns the system's host name without its domain.
+func systemHostName() string {
 	host, _ := os.Hostname()
 	host, _, _ = strings.Cut(host, ".")
 	return host
