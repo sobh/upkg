@@ -24,6 +24,8 @@ type applyOptions struct {
 	prune   bool // remove what is installed explicitly but not declared
 	strict  bool // change nothing when a declared name does not resolve
 	refresh bool // re-resolve packages.map's lines from their projects
+	adopt   bool // declare the drift in the file of lists target names
+	target  listTarget
 }
 
 // listsDir returns the directory of the host files, the lists, and
@@ -58,6 +60,7 @@ type applyPlan struct {
 	host            string
 	declared        int
 	names, aurNames []string          // this system's declared packages
+	deps            map[string]bool   // those to have as dependencies, declared with ~
 	ids             map[string]string // each package's packages.map id
 	problems        []problem
 	added           []*pkgmap.Entry // lines new to packages.map
@@ -74,6 +77,12 @@ func (a *app) apply(args []string, o applyOptions) int {
 	}
 	if code, bad := a.badSort(&a.previewSort); bad {
 		return code
+	}
+	if code, bad := a.checkTarget(o.target); bad {
+		return code
+	}
+	if o.adopt != (o.target.host || o.target.list != "") || o.target.forget {
+		return a.usage("--adopt takes -H, this host's file, or -l LIST, where to declare the drift.")
 	}
 	dir := a.listsDir()
 	host := a.hostName()
@@ -122,24 +131,33 @@ func (a *app) converge(plan applyPlan, m *pkgmap.Map, mapFile string, o applyOpt
 		explicit[r[0]] = at(r, 4)
 		inventory[r[0]] = r
 	}
+	// What to do with each declared package: install it, as wanted or as
+	// a dependency, or change how it is installed.
 	declared := map[string]bool{}
-	var install, aurInstall, mark []string
-	for _, name := range plan.names {
-		declared[name] = true
-		if _, ok := explicit[name]; !ok {
-			install = append(install, name)
-		} else if explicit[name] == "no" {
-			mark = append(mark, name)
+	var install, aurInstall, installDep, aurInstallDep, mark, markDep []string
+	sortOut := func(names []string, aur bool) {
+		for _, name := range names {
+			declared[name] = true
+			asDep := plan.deps[name]
+			state, installed := explicit[name]
+			switch {
+			case !installed && !asDep && aur:
+				aurInstall = append(aurInstall, name)
+			case !installed && !asDep:
+				install = append(install, name)
+			case !installed && aur:
+				aurInstallDep = append(aurInstallDep, name)
+			case !installed:
+				installDep = append(installDep, name)
+			case state == "no" && !asDep:
+				mark = append(mark, name)
+			case state == "yes" && asDep:
+				markDep = append(markDep, name)
+			}
 		}
 	}
-	for _, name := range plan.aurNames {
-		declared[name] = true
-		if _, ok := explicit[name]; !ok {
-			aurInstall = append(aurInstall, name)
-		} else if explicit[name] == "no" {
-			mark = append(mark, name)
-		}
-	}
+	sortOut(plan.names, false)
+	sortOut(plan.aurNames, true)
 	var drift []string
 	for _, r := range records {
 		if at(r, 4) == "yes" && !declared[r[0]] {
@@ -147,8 +165,33 @@ func (a *app) converge(plan applyPlan, m *pkgmap.Map, mapFile string, o applyOpt
 		}
 	}
 	sort.Strings(drift)
+	if o.adopt {
+		if len(drift) == 0 {
+			a.ui.Info("No drift: every package installed by name is declared.")
+			return exitOK
+		}
+		// Their packages.map lines, from what is installed: no lookups.
+		for _, name := range drift {
+			if a.findLine(m, name) != nil {
+				continue
+			}
+			e := &pkgmap.Entry{ID: name, Systems: map[string]pkgmap.Value{a.system: {Names: []string{name}}}}
+			if at(inventory[name], 2) == "aur" {
+				// Not in Arch's repositories: the AUR's.
+				e.Systems = map[string]pkgmap.Value{"arch": {Absent: true}, "aur": {Names: []string{name}}}
+			}
+			m.Add(e)
+			plan.added = append(plan.added, e)
+			plan.changed = true
+		}
+		if code := a.saveMap(plan, m, mapFile); code != exitOK {
+			return code
+		}
+		return a.declare(o.target, drift, false)
+	}
 
-	// The plan: ls's table with what apply does to each package first.
+	// The plan: ls's table with what apply does to each declared package
+	// first; what installing them pulls in only counts in the totals.
 	t := output.Table{Fields: append([]string{"action"}, listFields...)}
 	add := func(action string, rows [][]string) {
 		for _, row := range rows {
@@ -156,25 +199,47 @@ func (a *app) converge(plan applyPlan, m *pkgmap.Map, mapFile string, o applyOpt
 		}
 	}
 	var totals sizes
-	if len(install)+len(aurInstall) > 0 {
-		installed := map[string]bool{}
-		for name := range explicit {
-			installed[name] = true
+	installed := map[string]bool{}
+	for name := range explicit {
+		installed[name] = true
+	}
+	installs := 0
+	previewInstall := func(action string, names, aurNames []string, o pkgmgr.InstallOptions) {
+		if len(names)+len(aurNames) == 0 {
+			return
 		}
-		previewed, s, ok := a.preview(install, aurInstall, pkgmgr.InstallOptions{}, installed)
+		targets := map[string]bool{}
+		for _, name := range append(append([]string{}, names...), aurNames...) {
+			targets[name] = true
+		}
+		previewed, s, ok := a.preview(names, aurNames, o, installed)
 		if !ok {
-			previewed = a.namesTable(append(append([]string{}, install...), aurInstall...))
+			previewed = a.namesTable(append(append([]string{}, names...), aurNames...))
 		}
-		totals = s
+		totals.merge(s)
+		shown := map[string]bool{}
 		for _, row := range previewed.Rows {
-			action := "install"
-			if row[4] == "no" {
-				action = "depends"
+			installs++
+			if targets[row[0]] {
+				add(action, [][]string{row})
+				shown[row[0]] = true
+			} else {
+				totals.dependencies++
 			}
-			add(action, [][]string{row})
+		}
+		// A package the preview left out, as the AUR's may, still shows.
+		for _, name := range append(append([]string{}, names...), aurNames...) {
+			if !shown[name] {
+				installs++
+				totals.unknown++
+				add(action, a.namesTable([]string{name}).Rows)
+			}
 		}
 	}
+	previewInstall("install", install, aurInstall, pkgmgr.InstallOptions{})
+	previewInstall("install-dep", installDep, aurInstallDep, pkgmgr.InstallOptions{AsDeps: true})
 	add("mark", a.inventoryRows(mark, inventory))
+	add("mark-dep", a.inventoryRows(markDep, inventory))
 	var remove []string
 	if o.prune && len(drift) > 0 {
 		// What removing them, with what only they need, takes; the
@@ -206,10 +271,11 @@ func (a *app) converge(plan applyPlan, m *pkgmap.Map, mapFile string, o applyOpt
 		add(p.kind, [][]string{row})
 	}
 
-	changes := len(install) + len(aurInstall) + len(mark) + len(remove)
+	changes := len(install) + len(aurInstall) + len(installDep) + len(aurInstallDep) + len(mark) +
+		len(markDep) + len(remove)
 	if len(t.Rows) > 0 {
-		order := map[string]int{"install": 0, "depends": 1, "mark": 2, "remove": 3, "keep": 4, "drift": 5,
-			"absent": 6, "ambiguous": 7, "unknown": 8}
+		order := map[string]int{"install": 0, "install-dep": 1, "mark": 2, "mark-dep": 3, "remove": 4,
+			"keep": 5, "drift": 6, "absent": 7, "ambiguous": 8, "unknown": 9}
 		if a.previewSort != "" {
 			a.sortBy(t.Rows, a.previewSort)
 		}
@@ -218,9 +284,9 @@ func (a *app) converge(plan applyPlan, m *pkgmap.Map, mapFile string, o applyOpt
 		if code := a.done(a.render(t, false, columns)); code != exitOK {
 			return code
 		}
-		if len(install)+len(aurInstall) > 0 {
+		if installs > 0 {
 			if a.ui.Format == ui.Human {
-				a.renderTo(a.ui.Err, totals.table(len(install)+len(aurInstall)), true, "")
+				a.renderTo(a.ui.Err, totals.table(installs), true, "")
 			} else {
 				a.ui.Info("%s", totals.summary())
 			}
@@ -249,23 +315,36 @@ func (a *app) converge(plan applyPlan, m *pkgmap.Map, mapFile string, o applyOpt
 	saved := a.runner.Rewrite
 	a.runner.Rewrite = pkgmgr.Yes
 	defer func() { a.runner.Rewrite = saved }()
-	if len(install) > 0 {
-		if err := b.Install(a.runner, install, pkgmgr.InstallOptions{}); err != nil {
-			return a.failure(err)
-		}
-	}
-	if len(aurInstall) > 0 {
-		if aur, ok := b.(aurBackend); ok {
-			a.runner.Rewrite = saved // the helper asks, as it builds
-			if err := aur.InstallAUR(a.runner, aurInstall, pkgmgr.InstallOptions{}); err != nil {
+	for _, step := range []struct {
+		names, aurNames []string
+		o               pkgmgr.InstallOptions
+	}{
+		{install, aurInstall, pkgmgr.InstallOptions{}},
+		{installDep, aurInstallDep, pkgmgr.InstallOptions{AsDeps: true}},
+	} {
+		if len(step.names) > 0 {
+			if err := b.Install(a.runner, step.names, step.o); err != nil {
 				return a.failure(err)
 			}
-			a.runner.Rewrite = pkgmgr.Yes
+		}
+		if len(step.aurNames) > 0 {
+			if aur, ok := b.(aurBackend); ok {
+				a.runner.Rewrite = saved // the helper asks, as it builds
+				if err := aur.InstallAUR(a.runner, step.aurNames, step.o); err != nil {
+					return a.failure(err)
+				}
+				a.runner.Rewrite = pkgmgr.Yes
+			}
 		}
 	}
-	if len(mark) > 0 {
-		if err := b.Mark(a.runner, mark, false); err != nil {
-			return a.failure(err)
+	for _, step := range []struct {
+		names  []string
+		asDeps bool
+	}{{mark, false}, {markDep, true}} {
+		if len(step.names) > 0 {
+			if err := b.Mark(a.runner, step.names, step.asDeps); err != nil {
+				return a.failure(err)
+			}
 		}
 	}
 	if o.prune && len(drift) > 0 {
@@ -349,7 +428,7 @@ func (a *app) saveMap(plan applyPlan, m *pkgmap.Map, file string) int {
 		return exitUnsupported
 	}
 	if len(ids) > 0 {
-		a.ui.Info("Added %d names to %s: %s", len(ids), file, strings.Join(ids, " "))
+		a.ui.Info("Added %s to %s.", count(ids), file)
 	}
 	return exitOK
 }
@@ -372,10 +451,10 @@ func (a *app) reportProblems(problems []problem) {
 // package name, else made from Repology and added; and the items that do
 // not resolve here.
 func (a *app) resolveItems(m *pkgmap.Map, items []lists.Item) applyPlan {
-	plan := applyPlan{ids: map[string]string{}}
+	plan := applyPlan{ids: map[string]string{}, deps: map[string]bool{}}
 	seen := map[string]bool{}
 	for _, item := range items {
-		e := m.Find(item.Name)
+		e := a.findLine(m, item.Name)
 		if e == nil {
 			var p *problem
 			e, p = a.newEntry(item)
@@ -395,11 +474,15 @@ func (a *app) resolveItems(m *pkgmap.Map, items []lists.Item) applyPlan {
 			plan.problems = append(plan.problems, *p)
 			continue
 		}
+		// A package wanted by one name and a dependency by another is wanted.
 		for _, name := range names {
 			if !seen[name] {
 				seen[name] = true
 				plan.names = append(plan.names, name)
 				plan.ids[name] = e.ID
+				plan.deps[name] = item.AsDeps
+			} else if !item.AsDeps {
+				plan.deps[name] = false
 			}
 		}
 		for _, name := range aur {
@@ -407,16 +490,37 @@ func (a *app) resolveItems(m *pkgmap.Map, items []lists.Item) applyPlan {
 				seen[name] = true
 				plan.aurNames = append(plan.aurNames, name)
 				plan.ids[name] = e.ID
+				plan.deps[name] = item.AsDeps
+			} else if !item.AsDeps {
+				plan.deps[name] = false
 			}
 		}
 	}
 	return plan
 }
 
+// findLine returns a name's line in packages.map, as Find does, but not a
+// line found by its project when this system has a package of that very
+// name: linux and linux-lts share a project, and are not the same.
+func (a *app) findLine(m *pkgmap.Map, name string) *pkgmap.Entry {
+	e := m.Find(name)
+	if e == nil || e.ID == name || contains(e.Names(), name) {
+		return e
+	}
+	if a.backend().Has(name) {
+		return nil
+	}
+	return e
+}
+
 // systemPackages returns a line's packages on this system, and on Arch
 // the AUR's when Arch has none; it resolves this system's field first when
 // the line lacks it, and reports whether that changed the line.
 func (a *app) systemPackages(e *pkgmap.Entry, item lists.Item) (names, aur []string, p *problem, changed bool) {
+	// A line naming an AUR package but no Arch one is the AUR's.
+	if a.system == "arch" && !e.Get("arch").Resolved() && len(e.Get("aur").Names) > 0 {
+		return nil, e.Get("aur").Names, nil, false
+	}
 	v := e.Get(a.system)
 	var unresolved *problem
 	if !v.Resolved() {
@@ -453,6 +557,12 @@ func (a *app) systemPackages(e *pkgmap.Entry, item lists.Item) (names, aur []str
 // resolveField resolves a line's packages on a system: from its project,
 // else by its id when this system has a package of that name.
 func (a *app) resolveField(e *pkgmap.Entry, field string) (pkgmap.Value, *problem) {
+	if field == a.system && a.backend().Has(e.ID) && e.Repology == "" {
+		return pkgmap.Value{Names: []string{e.ID}}, nil
+	}
+	if e.Repology == "" && a.settings.Get("UPKG_REPOLOGY") != "off" {
+		e.Repology = a.findProject(e)
+	}
 	if e.Repology != "" && a.settings.Get("UPKG_REPOLOGY") != "off" {
 		packages := a.repology().Project(e.Repology)
 		if len(packages) > 0 {
@@ -495,6 +605,12 @@ func firstName(v pkgmap.Value) string {
 // line of it alone. A name nothing knows is a problem, with no line.
 func (a *app) newEntry(item lists.Item) (*pkgmap.Entry, *problem) {
 	e := &pkgmap.Entry{ID: item.Name, Systems: map[string]pkgmap.Value{}}
+	// A package this system has by that name is that one, here; the other
+	// systems' are found when a host of theirs needs them.
+	if a.backend().Has(item.Name) {
+		e.Systems[a.system] = pkgmap.Value{Names: []string{item.Name}}
+		return e, nil
+	}
 	project := ""
 	if a.settings.Get("UPKG_REPOLOGY") != "off" {
 		a.ui.Info("Looking up %s on Repology...", item.Name)
@@ -546,12 +662,41 @@ func (a *app) newEntry(item lists.Item) (*pkgmap.Entry, *problem) {
 	return e, nil
 }
 
+// findProject returns a line's Repology project, found from the packages
+// it names, its Arch name first, else from its id: as a package of some
+// system, or as a project.
+func (a *app) findProject(e *pkgmap.Entry) string {
+	r := a.repology()
+	for _, column := range pkgmap.Systems {
+		for _, name := range e.Get(column).Names {
+			if project := r.Redirect(a.repologyRepo(column), name); project != "" {
+				return project
+			}
+		}
+	}
+	for _, column := range uniqueStrings([]string{a.system, "arch", "aur"}) {
+		if project := r.Redirect(a.repologyRepo(column), e.ID); project != "" {
+			return project
+		}
+	}
+	if len(r.Project(e.ID)) > 0 {
+		return e.ID
+	}
+	return ""
+}
+
 // refreshMap re-resolves every line with a project from Repology: its
 // unpinned fields; ids, pinned lines and fields, and lines without a
 // project stay as they are.
 func (a *app) refreshMap(m *pkgmap.Map) {
 	for _, e := range m.Entries() {
-		if e.Repology == "" || e.Pinned {
+		if e.Pinned {
+			continue
+		}
+		if e.Repology == "" && a.settings.Get("UPKG_REPOLOGY") != "off" {
+			e.Repology = a.findProject(e)
+		}
+		if e.Repology == "" {
 			continue
 		}
 		for _, system := range pkgmap.Systems {

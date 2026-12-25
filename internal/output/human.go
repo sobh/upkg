@@ -49,13 +49,19 @@ func (s Style) sgr(code, text string) string {
 	return esc + "[" + code + "m" + text + resetFore
 }
 
-// paint colors a cell's text by its field; installed is dimmed when no.
+// paint colors a cell's text by its field and value, FIELD.VALUE's color
+// winning over FIELD's, as apply's actions each have their own; installed
+// is dimmed when no.
 func (s Style) paint(field, value, text string) string {
 	if s.Colors == nil || value == "" {
 		return text
 	}
-	code := s.Colors[field]
+	code, byValue := s.Colors[field+"."+value]
+	if !byValue {
+		code = s.Colors[field]
+	}
 	switch {
+	case byValue:
 	case field == "installed" && value == "no":
 		code = "2"
 	case code == "" && signed(value, '+'):

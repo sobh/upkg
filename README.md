@@ -324,14 +324,17 @@ in cyan, licenses, languages, stars, votes, and system package names in yellow,
 ranks in green, urls and sources underlined, dependencies dimmed, and
 `installed` green for yes, dimmed for no; a change by sign, such as the totals'
 `Net Upgrade Size`, red as it grows (`grows`) and green as it shrinks
-(`shrinks`). `UPKG_COLORS` changes or adds colors as `field=SGR` pairs, such as
-`UPKG_COLORS='name=1;36:version=33'`; `UPKG_TABLE` picks the tables' style:
-`box`, with borders (the default), or `plain`; `UPKG_FOOTER` repeats a table's
-header at its bottom when it has more rows than that (default `4`);
-`UPKG_HEADER` sets the headers' SGR code (default `1;34`, bold and blue, in a
-box; `1;4;34`, also underlined, in a plain table); `UPKG_ZEBRA` sets the SGR
-code that shades every other row of a table, and every other field of `info`'s
-details (default `48;5;236`; empty for none); `NO_COLOR` turns colors off.
+(`shrinks`). apply's actions each have their own: `install` green, `mark` cyan,
+`drift` yellow, `remove` and `unknown` red. `UPKG_COLORS` changes or adds colors
+as `field=SGR` pairs, or `field.value=SGR` for one value, such as
+`action.drift=33`,, such as `UPKG_COLORS='name=1;36:version=33'`; `UPKG_TABLE`
+picks the tables' style: `box`, with borders (the default), or `plain`;
+`UPKG_FOOTER` repeats a table's header at its bottom when it has more rows than
+that (default `4`); `UPKG_HEADER` sets the headers' SGR code (default `1;34`,
+bold and blue, in a box; `1;4;34`, also underlined, in a plain table);
+`UPKG_ZEBRA` sets the SGR code that shades every other row of a table, and every
+other field of `info`'s details (default `48;5;236`; empty for none); `NO_COLOR`
+turns colors off.
 
 Human output shows lines of code, stars, and votes in thousands or millions,
 such as `56.9k`, and `-git` versions without their commit, such as

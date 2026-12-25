@@ -381,16 +381,23 @@ a field, as ls does.`,
 first prints what it would remove, and asks; -s sorts that by a field, as ls
 does.`,
 		example: `  upkg -n prune`}, nil, a.autoremove), "autoremove")
-	remove := alias(a.command("rm [-C] [-s FIELD] PACKAGE...", "Remove packages and the dependencies they alone needed", details{
+	var it, rt listTarget
+	remove := alias(a.command("rm [-C] [-H|-l LIST|--forget] [-s FIELD] PACKAGE...", "Remove packages and the dependencies they alone needed", details{
 		long: `Remove packages, and the dependencies nothing else needs, after printing what
 it would remove and asking; -s sorts that by a field, as ls does. With -C,
 remove the packages that depend on them too; without, when other packages
-depend on them, the package manager refuses, and upkg names those.` + packageNote,
+depend on them, the package manager refuses, and upkg names those. With -H,
+-l LIST, or --forget, it also takes their lines out of this host's file,
+LIST, or every file of lists, so that apply does not install them again.` + packageNote,
 		example: `  upkg rm bat
   upkg rm bat delta
-  upkg -n rm -C odin`}, a.completePackages(true),
-		func(args []string) int { return a.remove(args, cascade) }), "remove")
+  upkg -n rm -C odin
+  upkg rm --forget htop`}, a.completePackages(true),
+		func(args []string) int { return a.remove(args, cascade, rt) }), "remove")
 	remove.Flags().BoolVarP(&cascade, "cascade", "C", false, "Remove the packages that depend on them too")
+	remove.Flags().BoolVarP(&rt.host, "host", "H", false, "Take them out of this host's file of lists too")
+	remove.Flags().StringVarP(&rt.list, "list", "l", "", "Take them out of `LIST` too, or a file such as hosts/hera")
+	remove.Flags().BoolVar(&rt.forget, "forget", false, "Take them out of every file of lists too")
 	for _, cmd := range []*cobra.Command{upgrade, prune, remove} {
 		a.sortFlag(cmd)
 	}
@@ -403,18 +410,23 @@ needs them; -e as explicit, installed by name.` + packageNote,
 		func(args []string) int { return a.mark(args, asDeps, explicit) })
 	mark.Flags().BoolVarP(&asDeps, "asdeps", "d", false, "As dependencies, for prune to remove once nothing needs them")
 	mark.Flags().BoolVarP(&explicit, "explicit", "e", false, "As explicit, installed by name")
-	install := alias(a.command("add [-df] [-s FIELD] PACKAGE...", "Install packages", details{
+	install := alias(a.command("add [-df] [-H|-l LIST] [-s FIELD] PACKAGE...", "Install packages", details{
 		long: `Install packages, and on Arch, from the AUR with yay or paru those only the
 AUR has, after printing what it would install and asking; -s sorts that by a
 field, as ls does. -f reinstalls them, and builds AUR packages again, -git ones from
 their latest commit. -d installs them as dependencies, not by name, so that
 prune removes them once nothing needs them; those installed already keep
-how they were installed.` + packageNote,
+how they were installed. With -H, it also declares them in this host's file
+of lists, and with -l LIST in that list, as ~NAME with -d, for apply.` + packageNote,
 		example: `  upkg add bat delta
   upkg add -f yay
-  upkg add -d libnotify`}, a.completePackages(false),
-		func(args []string) int { return a.installCommand(args, io) }), "install")
+  upkg add -d libnotify
+  upkg add -H htop
+  upkg add -l base ripgrep`}, a.completePackages(false),
+		func(args []string) int { return a.installCommand(args, io, it) }), "install")
 	a.sortFlag(install)
+	install.Flags().BoolVarP(&it.host, "host", "H", false, "Declare them in this host's file of lists too")
+	install.Flags().StringVarP(&it.list, "list", "l", "", "Declare them in `LIST` too, or a file such as hosts/hera")
 	install.Flags().BoolVarP(&io.Reinstall, "force", "f", false,
 		"Reinstall them, and build AUR packages again")
 	install.Flags().BoolVarP(&io.AsDeps, "asdeps", "d", false,
@@ -528,7 +540,7 @@ too), or with -i the installed ones, all or those starting with PREFIX.`}, nil,
 // declare.
 func (a *app) applyCommand() *cobra.Command {
 	var o applyOptions
-	cmd := a.command("apply [--prune] [--strict] [--refresh] [-s FIELD]",
+	cmd := a.command("apply [--prune] [--strict] [--refresh] [--adopt -H|-l LIST] [-s FIELD]",
 		"Make this host's packages what its lists declare", details{
 			long: `Make this host's packages what its lists declare: install what is missing,
 mark declared packages installed as dependencies explicit, and report what is
@@ -536,18 +548,24 @@ installed explicitly but not declared, or with --prune remove it, with what
 only it needed. It shows the plan and asks once; a second run changes nothing.
 
 The host's file is hosts/HOST, else hosts/default, in UPKG_LISTS (by default
-~/.config/upkg): a package a line, @LIST to include lists/LIST, -PACKAGE to
-drop one. packages.map, beside them, says what each is called on every
+~/.config/upkg): a package a line, ~PACKAGE for one to have as a dependency,
+@LIST to include lists/LIST, -PACKAGE to drop one. packages.map, beside
+them, says what each is called on every
 system; apply adds the lines it lacks, from Repology. A name that does not
 resolve here is listed, the rest applied, and the exit code is 3; --strict
-changes nothing then.`,
+changes nothing then. --adopt declares the drift instead, in this host's
+file with -H or in LIST with -l, and changes nothing else.`,
 			example: `  upkg apply -n
   upkg apply
-  upkg apply --prune`}, nil,
+  upkg apply --prune
+  upkg apply --adopt -l dev`}, nil,
 		func(args []string) int { return a.apply(args, o) })
 	cmd.Flags().BoolVar(&o.prune, "prune", false, "Remove what is installed but not declared")
 	cmd.Flags().BoolVar(&o.strict, "strict", false, "Change nothing when a name does not resolve")
 	cmd.Flags().BoolVar(&o.refresh, "refresh", false, "Re-resolve packages.map's lines from their projects")
+	cmd.Flags().BoolVar(&o.adopt, "adopt", false, "Declare the drift, with -H or -l, and change nothing else")
+	cmd.Flags().BoolVarP(&o.target.host, "host", "H", false, "With --adopt, in this host's file of lists")
+	cmd.Flags().StringVarP(&o.target.list, "list", "l", "", "With --adopt, in `LIST`, or a file such as hosts/hera")
 	a.sortFlag(cmd)
 	return cmd
 }

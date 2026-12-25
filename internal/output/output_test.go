@@ -282,3 +282,14 @@ func TestFooter(t *testing.T) {
 		}
 	}
 }
+
+// A value's own color wins over its field's.
+func TestPaintByValue(t *testing.T) {
+	s := Style{Colors: map[string]string{"action": "33", "action.install": "32"}}
+	if got := s.paint("action", "install", "install"); got != "\x1b[32minstall"+resetFore {
+		t.Errorf("install: %q", got)
+	}
+	if got := s.paint("action", "drift", "drift"); got != "\x1b[33mdrift"+resetFore {
+		t.Errorf("drift: %q", got)
+	}
+}

@@ -29,7 +29,13 @@ const defaultColors = "name=1;35:package=1;35:version=36:" +
 	"license=33:url=4;34:source=4;" +
 	"depends=2:aur_votes=33:aur_popularity=32:" +
 	"arch_installs=32:debian_installs=32:" +
-	"rank=1;32:action=1;33:" +
+	"rank=1;32:" +
+	// apply's actions: green adds, cyan only records, yellow is drift,
+	// red removes or fails, dim leaves alone.
+	"action.install=1;32:action.install-dep=32:action.mark=1;36:action.mark-dep=36:" +
+	"action.drift=1;33:" +
+	"action.remove=1;31:action.keep=2:action.absent=2:action.ambiguous=1;35:" +
+	"action.unknown=1;31:" +
 	"installed=32:Totals=1;35:grows=31:shrinks=32"
 
 // defaultLabels are the human headers' labels; UPKG_LABELS adds to them.

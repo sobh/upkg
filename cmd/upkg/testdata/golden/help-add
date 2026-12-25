@@ -2,7 +2,7 @@ $ upkg help add
 exit 0
 --- stdout
 Usage:
-  upkg add [-df] [-s FIELD] PACKAGE...
+  upkg add [-df] [-H|-l LIST] [-s FIELD] PACKAGE...
 Aliases: install
 
 Install packages, and on Arch, from the AUR with yay or paru those only the
@@ -10,7 +10,8 @@ AUR has, after printing what it would install and asking; -s sorts that by a
 field, as ls does. -f reinstalls them, and builds AUR packages again, -git ones from
 their latest commit. -d installs them as dependencies, not by name, so that
 prune removes them once nothing needs them; those installed already keep
-how they were installed.
+how they were installed. With -H, it also declares them in this host's file
+of lists, and with -l LIST in that list, as ~NAME with -d, for apply.
 
 A PACKAGE is a package id, used under its name on this system; else this
 system's package of that name; else an Arch package name, such as fd, or a
@@ -21,6 +22,8 @@ Options:
   -d, --asdeps       Install them as dependencies, for prune to remove
                      once nothing needs them
   -f, --force        Reinstall them, and build AUR packages again
+  -H, --host         Declare them in this host's file of lists too
+  -l, --list LIST    Declare them in LIST too, or a file such as hosts/hera
   -s, --sort FIELD   Sort what it prints by FIELD, such as size or rank;
                      -FIELD reverses
 
@@ -28,4 +31,6 @@ Examples:
   upkg add bat delta
   upkg add -f yay
   upkg add -d libnotify
+  upkg add -H htop
+  upkg add -l base ripgrep
 --- stderr

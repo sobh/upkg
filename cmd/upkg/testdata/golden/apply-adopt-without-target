@@ -1,0 +1,6 @@
+$ upkg apply --adopt
+exit 1
+--- stdout
+--- stderr
+upkg: error: --adopt takes -H, this host's file, or -l LIST, where to declare the drift.
+Usage: upkg apply [--prune] [--strict] [--refresh] [--adopt -H|-l LIST] [-s FIELD]

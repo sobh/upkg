@@ -374,6 +374,7 @@ func (a *app) preview(names, aurNames []string, o pkgmgr.InstallOptions, install
 type sizes struct {
 	download, installed, replaced int64
 	unknown                       int // the packages without a size, such as those built here
+	dependencies                  int // of the packages, those pulled in, not asked for
 	removal                       bool
 }
 
@@ -424,6 +425,13 @@ func (s sizes) summary() string {
 		}
 		parts = append(parts, "net "+sign+size(net))
 	}
+	if s.dependencies > 0 {
+		noun := "dependencies"
+		if s.dependencies == 1 {
+			noun = "dependency"
+		}
+		parts = append(parts, fmt.Sprintf("%d %s pulled in", s.dependencies, noun))
+	}
 	summary := strings.Join(parts, ", ")
 	return strings.ToUpper(summary[:1]) + summary[1:] + note + "."
 }
@@ -438,6 +446,9 @@ func (s sizes) table(packages int) output.Table {
 	put := func(field, value string) {
 		fields = append(fields, field)
 		row = append(row, value)
+	}
+	if s.dependencies > 0 {
+		put("Dependencies", fmt.Sprintf("%d, pulled in", s.dependencies))
 	}
 	switch {
 	case s.removal:
@@ -461,6 +472,15 @@ func (s sizes) table(packages int) output.Table {
 		put("No Size", fmt.Sprintf("%d, built here", s.unknown))
 	}
 	return output.Table{Fields: fields, Rows: [][]string{row}}
+}
+
+// merge adds another preview's totals.
+func (s *sizes) merge(o sizes) {
+	s.download += o.download
+	s.installed += o.installed
+	s.replaced += o.replaced
+	s.unknown += o.unknown
+	s.dependencies += o.dependencies
 }
 
 // plural returns a noun for a count: package, or packages.
@@ -551,20 +571,37 @@ func (a *app) previewTable(records pkgmgr.Records, err error, removal bool) (t o
 }
 
 // installCommand installs packages, and with -f reinstalls them.
-func (a *app) installCommand(args []string, o pkgmgr.InstallOptions) int {
+func (a *app) installCommand(args []string, o pkgmgr.InstallOptions, t listTarget) int {
 	if code, bad := a.badSort(&a.previewSort); bad {
+		return code
+	}
+	if code, bad := a.checkTarget(t); bad {
 		return code
 	}
 	if len(args) == 0 {
 		return a.usage("%s needs at least one package.", a.name())
 	}
-	return a.installIDs(args, o)
+	if code := a.installIDs(args, o); code != exitOK || !t.set() {
+		return code
+	}
+	return a.declare(t, args, o.AsDeps)
 }
 
 // remove removes packages and their unneeded dependencies.
 // With cascade, it removes the packages that depend on them too; without,
 // a failed removal names those, and how to remove them too.
-func (a *app) remove(args []string, cascade bool) int {
+func (a *app) remove(args []string, cascade bool, t listTarget) int {
+	if code, bad := a.checkTarget(t); bad {
+		return code
+	}
+	if code := a.removePackages(args, cascade); code != exitOK || !t.set() {
+		return code
+	}
+	return a.undeclare(t, args)
+}
+
+// removePackages removes packages and their unneeded dependencies.
+func (a *app) removePackages(args []string, cascade bool) int {
 	if code, bad := a.badSort(&a.previewSort); bad {
 		return code
 	}

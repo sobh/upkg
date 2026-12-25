@@ -190,7 +190,7 @@ func TestApply(t *testing.T) {
 	lists := filepath.Join(dir, "upkg")
 	files := map[string]string{
 		"hosts/default": "@base\n-tmux\n",
-		"lists/base":    "git\nzsh\ntmux\ndelta\nnope\n",
+		"lists/base":    "git\nzsh\ntmux\ndelta\nnope\n~fonts-noto\n~htop\n",
 		"packages.map":  "# my names\ndelta repology=git-delta arch=git-delta debian=git-delta void=delta\n",
 	}
 	for name, text := range files {
@@ -200,12 +200,14 @@ func TestApply(t *testing.T) {
 	stubs := filepath.Join(dir, "bin")
 	os.Mkdir(stubs, 0o755)
 	for name, script := range map[string]string{
-		// zsh installed as a dependency, git and htop by name.
-		"dpkg-query": `printf 'installed\tzsh\t5.9\t2500\tshell\ninstalled\tgit\t2.47\t40000\tvcs\ninstalled\thtop\t3.4\t300\ttop\n'`,
-		"apt-mark":   `echo git; echo htop`,
-		"apt-cache":  `case "$3" in git|zsh|tmux|git-delta) exit 0 ;; esac; exit 100`,
-		"apt-get":    `printf 'Inst git-delta (0.18 Debian:13/stable [amd64])\n'`,
-		"sudo":       `exit 1`,
+		// zsh installed as a dependency; git, htop, and vim by name.
+		"dpkg-query": `printf 'installed\tzsh\t5.9\t2500\tshell\ninstalled\tgit\t2.47\t40000\tvcs\ninstalled\thtop\t3.4\t300\ttop\ninstalled\tvim\t9.1\t3000\teditor\n'`,
+		"apt-mark":   `echo git; echo htop; echo vim`,
+		"apt-cache":  `case "$3" in git|zsh|tmux|git-delta|fonts-noto|htop) exit 0 ;; esac; exit 100`,
+		// What installing git-delta pulls in counts, but is not listed.
+		"apt-get": `case "$*" in *fonts-noto*) printf 'Inst fonts-noto (1 Debian:13/stable [all])\n' ;;
+*) printf 'Inst libgit2 (1.9 Debian:13/stable [amd64])\nInst git-delta (0.18 Debian:13/stable [amd64])\n' ;; esac`,
+		"sudo": `exit 1`,
 	} {
 		os.WriteFile(filepath.Join(stubs, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755)
 	}
@@ -218,18 +220,20 @@ func TestApply(t *testing.T) {
 	if code := cmd.ProcessState.ExitCode(); code != exitPartial {
 		t.Errorf("exit %d (%v); want %d\n%s", code, err, exitPartial, stderr.String())
 	}
-	want := "install\tgit-delta\nmark\tzsh\ndrift\thtop\nunknown\tnope\n"
+	want := "install\tgit-delta\ninstall-dep\tfonts-noto\nmark\tzsh\nmark-dep\thtop\ndrift\tvim\nunknown\tnope\n"
 	if stdout.String() != want {
 		t.Errorf("plan:\n%s\nwant\n%s\nstderr:\n%s", stdout.String(), want, stderr.String())
 	}
-	for _, line := range []string{"Dry run: sudo apt-get -y install git-delta", "Dry run: sudo apt-mark manual zsh"} {
+	for _, line := range []string{"Dry run: sudo apt-get -y install git-delta", "Dry run: sudo apt-mark manual zsh",
+		"Dry run: sudo apt-get -y install fonts-noto", "Dry run: sudo apt-mark auto fonts-noto",
+		"Dry run: sudo apt-mark auto htop", "1 dependency pulled in"} {
 		if !strings.Contains(stderr.String(), line) {
 			t.Errorf("missing %q in:\n%s", line, stderr.String())
 		}
 	}
 	// git and zsh gained lines; delta kept its own; the header stayed.
 	data, _ := os.ReadFile(filepath.Join(lists, "packages.map"))
-	wantMap := "# my names\ndelta repology=git-delta arch=git-delta void=delta debian=git-delta\ngit debian=git\nzsh debian=zsh\n"
+	wantMap := "# my names\ndelta repology=git-delta arch=git-delta void=delta debian=git-delta\nfonts-noto debian=fonts-noto\ngit debian=git\nhtop debian=htop\nzsh debian=zsh\n"
 	if string(data) != wantMap {
 		t.Errorf("packages.map:\n%s\nwant\n%s", data, wantMap)
 	}
@@ -259,5 +263,68 @@ func TestMapLineDecides(t *testing.T) {
 	out, _ := cmd.CombinedOutput()
 	if !strings.Contains(string(out), "pacman -S --needed git-delta") || strings.Contains(string(out), "yay") {
 		t.Errorf("add delta:\n%s", out)
+	}
+}
+
+// add -H and -l declare what they install, ~ with -d; rm --forget takes
+// it out of every file; apply --adopt declares the drift, with
+// packages.map lines from what is installed: on Debian, its tools stubs.
+func TestDeclare(t *testing.T) {
+	dir := t.TempDir()
+	lists := filepath.Join(dir, "upkg")
+	for name, text := range map[string]string{
+		"hosts/default": "@base\n",
+		"lists/base":    "# base\ngit\n",
+	} {
+		os.MkdirAll(filepath.Dir(filepath.Join(lists, name)), 0o755)
+		os.WriteFile(filepath.Join(lists, name), []byte(text), 0o644)
+	}
+	stubs := filepath.Join(dir, "bin")
+	os.Mkdir(stubs, 0o755)
+	for name, script := range map[string]string{
+		"dpkg-query": `printf 'installed\tgit\t2.47\t40000\tvcs\ninstalled\thtop\t3.4\t300\ttop\ninstalled\tvim\t9.1\t3000\teditor\n'`,
+		"apt-mark":   `echo git; echo htop; echo vim`,
+		"apt-cache":  `exit 0`,
+		"apt-get":    `exit 0`,
+		"sudo":       `exec "$@"`,
+	} {
+		os.WriteFile(filepath.Join(stubs, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755)
+	}
+	run := func(args ...string) string {
+		cmd := exec.Command(buildUpkg(t), append([]string{"-y"}, args...)...)
+		cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
+			"UPKG_SYSTEM=debian", "UPKG_REPOLOGY=off", "UPKG_LISTS=" + lists, "UPKG_HOST=box",
+			"UPKG_CACHE=" + filepath.Join(dir, "cache")}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("upkg %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	read := func(name string) string {
+		data, _ := os.ReadFile(filepath.Join(lists, name))
+		return string(data)
+	}
+	run("add", "-H", "htop")
+	if got := read("hosts/box"); got != "@base\nhtop\n" {
+		t.Errorf("hosts/box, from the default: %q", got)
+	}
+	run("add", "-l", "base", "-d", "fonts-noto")
+	if got := read("lists/base"); got != "# base\ngit\n~fonts-noto\n" {
+		t.Errorf("lists/base: %q", got)
+	}
+	run("rm", "--forget", "htop")
+	if got := read("hosts/box"); got != "@base\n" {
+		t.Errorf("forgotten: %q", got)
+	}
+	out := run("apply", "--adopt", "-l", "extra")
+	if got := read("lists/extra"); got != "htop\nvim\n" {
+		t.Errorf("adopted: %q", got)
+	}
+	if !strings.Contains(out, "is not in") {
+		t.Errorf("no hint that lists/extra is not included:\n%s", out)
+	}
+	if got := read("packages.map"); !strings.Contains(got, "htop debian=htop\n") || !strings.Contains(got, "vim debian=vim\n") {
+		t.Errorf("packages.map:\n%s", got)
 	}
 }

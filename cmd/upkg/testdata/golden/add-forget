@@ -1,0 +1,6 @@
+$ upkg add --forget bat
+exit 1
+--- stdout
+--- stderr
+upkg: error: Unknown option: --forget
+Usage: upkg add [-df] [-H|-l LIST] [-s FIELD] PACKAGE...

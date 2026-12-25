@@ -1,0 +1,6 @@
+$ upkg rm --forget -H bat
+exit 1
+--- stdout
+--- stderr
+upkg: error: -H, -l, and --forget name one file of lists, or every one.
+Usage: upkg rm [-C] [-H|-l LIST|--forget] [-s FIELD] PACKAGE...
