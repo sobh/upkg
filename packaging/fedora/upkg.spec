@@ -49,6 +49,8 @@ UPKG_SYSTEM=fedora ./build/upkg -V
 %{_bindir}/upkg
 %{_datadir}/upkg/
 %{_mandir}/man1/upkg.1*
+%{_mandir}/man5/upkg-config.5*
+%{_mandir}/man5/upkg-lists.5*
 %{_datadir}/zsh/site-functions/_upkg
 %{_datadir}/bash-completion/completions/upkg
 %{_datadir}/fish/vendor_completions.d/upkg.fish

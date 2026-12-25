@@ -21,8 +21,8 @@
 #   prebuilt binary from the GitHub release, and a downloaded branch the
 #   latest release's; -b installs a binary built before, as packages do.
 #
-#   Files go under PREFIX: bin/upkg, the man page in share/man/man1
-#   (man/man1 on OpenBSD), and the completions in
+#   Files go under PREFIX: bin/upkg, the man pages in share/man/man1 and
+#   share/man/man5 (man/man1 and man/man5 on OpenBSD), and the completions in
 #   share/zsh/site-functions, share/bash-completion/completions, and
 #   share/fish/vendor_completions.d. doas or sudo is used when PREFIX is not
 #   writable.
@@ -335,8 +335,7 @@ trap 'exit 2' HUP INT TERM
 source_dir=""
 if [ -f "$0" ]; then
 	script_dir=$(cd "$(dirname "$0")" && pwd)
-	[ -f "$script_dir/cmd/upkg/main.go" ] && [ -d "$script_dir/packages" ] &&
-		source_dir=$script_dir
+	[ -f "$script_dir/cmd/upkg/main.go" ] && source_dir=$script_dir
 fi
 if [ -z "$source_dir" ]; then
 	downloaded=true
@@ -397,15 +396,15 @@ fi
 # ---- Install -------------------------
 # The files go under DESTDIR, for packaging, then PREFIX.
 target=$destdir$prefix
-man_dir="$target/share/man/man1"
-[ "$(uname)" = OpenBSD ] && man_dir="$target/man/man1"
+man_dir="$target/share/man"
+[ "$(uname)" = OpenBSD ] && man_dir="$target/man"
 if [ -z "$binary" ]; then
 	binary="$temp_dir/upkg"
 	build_binary "$binary"
 fi
 find_root
 
-run mkdir -p "$target/bin" "$target/share/upkg" "$man_dir" \
+run mkdir -p "$target/bin" "$target/share/upkg" "$man_dir/man1" "$man_dir/man5" \
 	"$target/share/zsh/site-functions" \
 	"$target/share/bash-completion/completions" \
 	"$target/share/fish/vendor_completions.d"
@@ -413,7 +412,9 @@ run install -m 755 "$binary" "$target/bin/upkg"
 # What older versions installed: the package files, and before them the
 # catalog.
 run rm -rf "$target/share/upkg/packages" "$target/share/upkg/catalog.tsv"
-run install -m 644 "$source_dir/upkg.1" "$man_dir/upkg.1"
+run install -m 644 "$source_dir/upkg.1" "$man_dir/man1/upkg.1"
+run install -m 644 "$source_dir/upkg-config.5" "$man_dir/man5/upkg-config.5"
+run install -m 644 "$source_dir/upkg-lists.5" "$man_dir/man5/upkg-lists.5"
 install_completion zsh "$target/share/zsh/site-functions/_upkg"
 install_completion bash "$target/share/bash-completion/completions/upkg"
 install_completion fish "$target/share/fish/vendor_completions.d/upkg.fish"

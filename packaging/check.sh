@@ -5,7 +5,7 @@
 #   Run every check CI runs: build upkg into build/, and vet, format-check,
 #   and test the Go code, which dry-runs the package commands on every
 #   system, checks config files and the index sync, and compares outputs
-#   with golden files; lint the scripts, completions, docs, man page, and
+#   with golden files; lint the scripts, completions, docs, man pages, and
 #   workflows; check the versions; and install into a
 #   temporary directory.
 #   Offline and harmless: no Repology lookups, and dry runs only. A missing
@@ -85,7 +85,7 @@ syntax() {
 }
 
 man_page() {
-	warnings=$(groff -mdoc -ww -z upkg.1 2>&1)
+	warnings=$(groff -mdoc -ww -z upkg.1 upkg-config.5 upkg-lists.5 2>&1)
 	[ -z "$warnings" ] || {
 		printf '%s\n' "$warnings"
 		return 1

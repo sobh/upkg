@@ -1,0 +1,201 @@
+.Dd December 25, 2026
+.Dt UPKG-LISTS 5
+.Os
+.Sh NAME
+.Nm upkg-lists
+.Nd the packages each host declares, and their names on every system
+.Sh SYNOPSIS
+.Pa ~/.config/upkg/hosts/ Ns Ar host
+.Pa ~/.config/upkg/lists/ Ns Ar list
+.Pa ~/.config/upkg/packages.map
+.Sh DESCRIPTION
+.Ic upkg apply
+makes the host it runs on have the packages its file of lists declares, and
+reports, or with
+.Fl \-prune
+removes, the packages installed by name that it does not.
+The files are in
+.Ev UPKG_LISTS ,
+by default
+.Pa ~/.config/upkg ,
+in
+.Ev XDG_CONFIG_HOME
+when it is set.
+.Pp
+A host's file is
+.Pa hosts/ Ns Ar host ,
+where
+.Ar host
+is
+.Ev UPKG_HOST ,
+else the host name without its domain; else
+.Pa hosts/default .
+.Ss Lists
+A host's file and the files in
+.Pa lists/
+hold a name a line:
+.Bl -tag -width "~name"
+.It Ar name
+Install the package, by name.
+.It Li ~ Ns Ar name
+Install the package as a dependency, which
+.Ic upkg prune
+removes once nothing needs it.
+.It Li @ Ns Ar list
+Include
+.Pa lists/ Ns Ar list ,
+in place.
+.It Li - Ns Ar name
+Drop the package, whatever included it.
+.El
+.Pp
+.Ql #
+starts a comment, on its own line or after a name.
+Lists may include lists.
+Each package counts once; one declared both as
+.Ar name
+and
+.Li ~ Ns Ar name
+is wanted by name.
+upkg stops with the file and line for a list that includes itself, an
+.Ql @
+of a list that is not there, or a line with two names.
+.Pp
+.Ic upkg add Fl H
+and
+.Fl l Ar list
+add lines, and
+.Ic upkg rm Fl H ,
+.Fl l Ar list ,
+and
+.Fl \-forget
+take them out.
+A host's file that
+.Fl H
+makes starts as a copy of
+.Pa hosts/default .
+.Ss Actions
+.Ic upkg apply
+prints a plan, a row per package, and asks once:
+.Bl -tag -width "install-dep" -compact
+.It Cm install
+declared, not installed: install it
+.It Cm install-dep
+declared with
+.Ql ~ ,
+not installed: install it as a dependency
+.It Cm mark
+declared, installed as a dependency: mark it explicit
+.It Cm mark-dep
+declared with
+.Ql ~ ,
+installed explicitly: mark it a dependency
+.It Cm drift
+installed explicitly, not declared: reported
+.It Cm remove
+with
+.Fl \-prune ,
+drift that goes, with what only it needed
+.It Cm keep
+with
+.Fl \-prune ,
+drift that something else needs
+.It Cm absent
+.Pa packages.map
+says this system has none: skipped
+.It Cm ambiguous
+several packages here could be it
+.It Cm unknown
+no package here, nor a Repology project
+.El
+.Pp
+When a name is ambiguous or unknown, apply does the rest and exits with 3;
+.Fl \-strict
+changes nothing then.
+.Fl \-adopt
+with
+.Fl H
+or
+.Fl l Ar list
+declares the drift instead, and changes nothing else.
+.Ss packages.map
+.Pa packages.map
+says what each declared name is called on every system, a line a package:
+.Bd -literal -offset indent
+id[!] [repology=PROJECT] [SYSTEM=PACKAGES ...]
+.Ed
+.Pp
+The id is the name lists use.
+.Cm repology
+is its Repology project.
+A
+.Ar SYSTEM
+is
+.Cm arch ,
+.Cm aur ,
+.Cm void ,
+.Cm debian ,
+.Cm fedora ,
+or
+.Cm openbsd ,
+in that order, and its
+.Ar PACKAGES
+a package, several installed together separated by commas, or
+.Ql -
+for none there.
+A system left out is not resolved yet.
+.Ql \&!
+after the id pins the line, and after a value that field: upkg never changes
+them.
+.Ql #
+starts a comment; the comments at the top stay first.
+.Pp
+.Ic upkg add ,
+.Cm rm ,
+and
+.Cm apply
+add the lines it lacks and fill this system's field, from this system's
+package of that name, or from Repology, and keep the lines sorted.
+Edit it to settle what Repology cannot, to rename an id, or to pin a choice;
+.Ic upkg apply Fl \-refresh
+resolves every field that is not pinned again.
+.Pp
+A name is found by its id, else by a system's package name on a line, else
+by a project only one line has; on a system with a package of exactly that
+name, a project match does not count.
+Of a project's packages, upkg takes the one named like the Arch package,
+else like the project, else the closest name that is not a library,
+binding, development, documentation, or debug package.
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa ~/.config/upkg/hosts/
+The hosts' files.
+.It Pa ~/.config/upkg/lists/
+The lists they include.
+.It Pa ~/.config/upkg/packages.map
+The names on every system.
+.El
+.Sh EXAMPLES
+A host with two lists, one more package, one dropped, and one as a
+dependency:
+.Bd -literal -offset indent
+# hosts/t430
+@base
+@desktop
+gnucash
+-tmux
+~noto-fonts-emoji
+.Ed
+.Pp
+Lines of
+.Pa packages.map :
+.Bd -literal -offset indent
+delta repology=git-delta arch=git-delta void=delta debian=git-delta
+code! arch=code void=vscode debian=- fedora=- openbsd=-
+yay arch=- aur=yay void=- debian=- fedora=- openbsd=-
+.Ed
+.Sh SEE ALSO
+.Xr upkg 1 ,
+.Xr upkg-config 5
+.Sh AUTHORS
+.An Mohamed Sobh

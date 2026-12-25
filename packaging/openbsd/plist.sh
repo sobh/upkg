@@ -33,6 +33,8 @@ cat <<'PLIST'
 @newuser _upkg:899:_upkg:daemon:upkg index sync:/var/empty:/sbin/nologin
 bin/upkg
 @man man/man1/upkg.1
+@man man/man5/upkg-config.5
+@man man/man5/upkg-lists.5
 share/bash-completion/
 share/bash-completion/completions/
 share/bash-completion/completions/upkg

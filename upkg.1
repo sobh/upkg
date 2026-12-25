@@ -1,4 +1,4 @@
-.Dd December 19, 2026
+.Dd December 25, 2026
 .Dt UPKG 1
 .Os
 .Sh NAME
@@ -13,1105 +13,348 @@
 .Op Ar argument ...
 .Nm
 .Cm help
-.Op Ar command ...
+.Op Ar command
 .Sh DESCRIPTION
 .Nm
 runs the same package commands on Arch Linux, with the AUR,
 Void Linux, Debian and its derivatives, Fedora and its relatives, and
 .Ox .
-Its package index knows each package's name on every system, with details
-such as its description, category, tags, url, repository, language, license,
-size, lines of code, and popularity.
-Groups are lists of package ids to install together.
+Its package index knows each package's details and popularity, and
+.Cm apply
+makes a host's packages what its lists declare; see
+.Xr upkg-lists 5 .
 .Pp
 A
 .Ar package
-is a package id, used under its name on this system; else this system's
-package of that name; else an Arch package name, such as
+is what
+.Pa packages.map
+says it is, when it has a line for it; else this system's package of that
+name; else an Arch package name, such as
 .Cm fd ,
 or a Repology project, used under its package name on this system, such as
 .Cm fd-find
 on Debian; else any other name, passed on as it is.
-See
-.Sx REPOLOGY .
 .Pp
-The commands have short names, and their long names work too:
-.Cm install
-for
+Before
 .Cm add ,
-.Cm remove
-for
 .Cm rm ,
-.Cm upgrade
-for
+.Cm prune ,
 .Cm up ,
-.Cm search
-for
-.Cm find ,
-.Cm list
-or
-.Cm versions
-for
-.Cm ls ,
-.Cm autoremove
-for
-.Cm prune ,
 and
-.Cm group install
-for
-.Cm group add .
-An unknown command is reported with the commands it may be a misspelling
-of.
-.Pp
-.Ic upkg -h
-prints a summary of the commands and options;
-.Ic upkg help Ar command
-or
-.Ic upkg Ar command Fl h
-prints a command's usage, options, and examples.
-A mistake in a command's options or arguments prints the error, then the
-command's usage line.
-.Pp
-The options are as follows; they may come before or after the command, and
-each command's own options follow its name below:
-.Bl -tag -width Ds
-.It Fl h , Fl \-help
-Print the help, or with a command its own, and exit.
-.It Fl n , Fl \-dry\-run
-Dry run: print the commands that change the system, without running them,
-to stderr.
-A dry run of
-.Cm add
-or
-.Cm group add
-then names the packages installed already, which the package manager skips,
-and when there are some, those it would install.
-.It Fl y , Fl \-yes
-Answer every question yes, for running unattended: skip the question
-.Cm add ,
-.Cm rm ,
-.Cm prune ,
-and
-.Cm up
-ask after their tables, and let the package managers answer their own:
-.Xr pacman 8 ,
-.Xr yay 8 ,
-and
-.Xr paru 8
-with
-.Fl \-noconfirm ,
-which takes each question's default;
-.Xr xbps-install 1 ,
-.Xr xbps-remove 1 ,
-.Xr apt-get 8 ,
-and
-.Xr dnf 8
-with
-.Fl y ;
-and
-.Xr pkg_add 1
-and
-.Xr pkg_delete 1
-with
-.Fl I .
-.It Fl c Ar columns , Fl \-columns Ns = Ns Ar columns
-Print these columns, in this order, separated by commas, such as
-.Ql name,version,rank ,
-in any format; see
-.Sx OUTPUT .
-.It Fl o Ar format , Fl \-output Ns = Ns Ar format
-The output format:
-.Cm human ,
-.Cm text ,
-or
-.Cm json ;
-see
-.Sx OUTPUT .
-.It Fl V , Fl \-version
-Print upkg's version and exit.
-.El
-.Ss Package commands
+.Cm apply
+change anything, they print what they would do, as
+.Cm ls
+prints packages, with a Totals table under it: how many packages, the
+dependencies pulled in, what to download, what is installed, the net change
+from the versions replaced, or what a removal frees.
+They ask once; then the package manager does not ask again.
 Commands that change the system run through
 .Xr doas 1
 or
 .Xr sudo 8 ,
 unless run as root.
+.Pp
+The options are:
 .Bl -tag -width Ds
-.It Cm add Oo Fl df Oc Oo Fl s Ar field Oc Ar package ...
-Install packages.
-First print what would be installed, dependencies included, as
-.Cm ls
-prints packages, with
-.Cm explicit
-yes for those named, and ask; then the package manager does not ask again.
-A second table under it sums it up, as
-.Xr pacman 8
-does: how many packages, what to download, what is installed, and the net
-change from the versions replaced, or what a removal frees; packages built
-here, without a size until built, are left out and counted.
-The sum goes to stderr, as a line in text and json output, so that
-stdout stays the rows alone.
-.Fl y
-skips the question,
-.Fl n
-prints the table and the commands, and
-.Fl s Ar field
-.Pq Fl \-sort
-sorts it, as
-.Cm ls
-does.
-The package managers' own dry runs give the list:
-.Ql pacman -Sp ,
-.Ql xbps-install -n ,
-.Ql apt-get -s ,
-.Ql dnf --assumeno ,
-and
-.Ql pkg_add -n .
-On Arch, AUR packages are listed themselves, and the helper, which builds
-them, still asks.
-Where the package manager cannot preview, it asks as it does.
-With
-.Fl d
-.Pq Fl \-asdeps ,
-install them as dependencies, not by name, so that
-.Cm prune
-removes them once nothing needs them, and
-.Cm ls Fl e
-leaves them out: with
-.Xr pacman 8 Ns 's
-.Fl \-asdeps ,
-.Xr xbps-install 1 Ns 's
-.Fl A ,
-and
-.Xr pkg_add 1 Ns 's
-.Fl a ;
-on Debian and Fedora,
-.Ql apt-mark auto
-and
-.Ql dnf mark dependency
-mark the new ones after installing them.
-Packages installed already keep how they were installed.
-With
-.Fl f
-.Pq Fl \-force ,
-or its old name
-.Fl \-reinstall ,
-reinstall them, and build AUR packages again from fresh build files, so that
-a
-.Ql -git
-package builds from its latest commit.
-On Arch Linux, packages with only an AUR name are installed with
+.It Fl c Ar columns , Fl \-columns Ar columns
+Print these fields, in this order, separated by commas, such as
+.Cm name,version,rank .
+.It Fl h , Fl \-help
+Print the commands, or with a command, its usage, options, and examples.
+.It Fl n , Fl \-dry-run
+Print the commands that change the system, after the preview, without
+running them.
+.It Fl o Ar format , Fl \-output Ar format
+Print in
+.Ar format :
+.Cm human ,
+aligned and colored tables;
+.Cm text ,
+tab-separated fields, a record a line; or
+.Cm json ,
+an array of objects.
+By default
+.Cm human
+on a terminal and
+.Cm text
+otherwise.
+.It Fl V , Fl \-version
+Print the version.
+.It Fl y , Fl \-yes
+Answer every question yes, upkg's and the package manager's, for running
+unattended.
+.El
+.Pp
+Options may come before or after the command.
+.Ss Package commands
+.Bl -tag -width Ds
+.It Cm add Oo Fl df Oc Oo Fl H | Fl l Ar list Oc Oo Fl s Ar field Oc Ar package ...
+Install packages, and on Arch, from the AUR with
 .Xr yay 8
 or
-.Xr paru 8 ,
-or the helper
-.Ev UPKG_AUR_HELPER
-names.
-.It Cm mark Fl d | e Ar package ...
-Mark installed packages: with
+.Xr paru 8
+those only the AUR has.
+Also
+.Cm install .
+.Bl -tag -width Ds
+.It Fl d , Fl \-asdeps
+Install them as dependencies, so that
+.Cm prune
+removes them once nothing needs them.
+Those installed already keep how they were installed.
+.It Fl f , Fl \-force
+Reinstall them, and build AUR packages again,
+.Pa -git
+ones from their latest commit.
+.It Fl H , Fl \-host
+Declare them in this host's file of lists too, as
+.Ql ~ Ns Ar name
+with
+.Fl d .
+.It Fl l Ar list , Fl \-list Ar list
+Declare them in
+.Pa lists/ Ns Ar list
+too, or in a file under the lists' directory, such as
+.Pa hosts/hera .
+.It Fl s Ar field , Fl \-sort Ar field
+Sort the preview, as
+.Cm ls
+does.
+.El
+.It Cm rm Oo Fl C Oc Oo Fl H | Fl l Ar list | Fl \-forget Oc Oo Fl s Ar field Oc Ar package ...
+Remove packages, and the dependencies nothing else needs.
+When other packages depend on them, the package manager refuses, and
+.Nm
+names those.
+Also
+.Cm remove .
+.Bl -tag -width Ds
+.It Fl C , Fl \-cascade
+Remove the packages that depend on them too.
+.It Fl \-forget
+Take their lines out of every file of lists too.
+.It Fl H , Fl \-host
+Take their lines out of this host's file of lists too.
+.It Fl l Ar list , Fl \-list Ar list
+Take their lines out of
+.Ar list
+too.
+.It Fl s Ar field , Fl \-sort Ar field
+Sort the preview.
+.El
+.It Cm mark Fl d | Fl e Ar package ...
+Mark installed packages:
 .Fl d
 .Pq Fl \-asdeps
 as dependencies, which
 .Cm prune
-removes once nothing needs them; with
+removes once nothing needs them;
 .Fl e
 .Pq Fl \-explicit
 as explicit, installed by name.
-It runs
-.Ql pacman -D --asdeps
-or
-.Ql --asexplicit ,
-.Ql xbps-pkgdb -m auto
-or
-.Ql manual ,
-.Ql apt-mark auto
-or
-.Ql manual ,
-.Ql dnf mark dependency
-or
-.Ql user ,
-and on OpenBSD
-.Ql pkg_add -aa ,
-or plain
-.Xr pkg_add 1 ,
-which tags an installed package as installed manually.
-.It Cm rm Oo Fl C Oc Oo Fl s Ar field Oc Ar package ...
-Remove packages, and the dependencies they alone needed.
-First print what would be removed, and ask, as
-.Cm add
-does.
-.Xr pacman 8 ,
-.Xr xbps-remove 1 ,
-and
-.Xr pkg_delete 1
-refuse to remove a package that others depend on;
-.Nm
-then names those, and how to remove them too.
-With
-.Fl C
-.Pq Fl \-cascade ,
-remove them too:
-.Xr pacman 8
-gets
-.Fl Rsnc ,
-and on Void and OpenBSD
-.Nm
-finds them, and those that depend on them, with
-.Ql xbps-query -X
-and
-.Ql pkg_info -qR .
-.Xr apt-get 8
-and
-.Xr dnf 8
-remove them themselves, after asking.
 .It Cm up Oo Fl s Ar field Oc Op Cm repos | builds
-Sync the package lists and upgrade every package.
-First print what would be upgraded, to which version, and ask, as
-.Cm add
-does: on Arch from
-.Xr checkupdates 8 ,
-which syncs a copy of the sync databases, and the AUR's dump; on Void from
-.Ql xbps-install -Mun ;
-on Debian after syncing the lists; on Fedora from
-.Ql dnf upgrade --assumeno .
-It upgrades both the packages from the repositories, downloaded, and those
-built here from recipes, on Arch the AUR's;
+Sync the package lists and upgrade every package: those from the
+repositories, then those built here from recipes, on Arch the AUR's, with
+.Fl \-devel .
 .Cm repos
 upgrades only the first,
 .Cm builds
 only the second.
-Repositories added, such as COPR, are repositories.
-Only Arch has builds yet: elsewhere
-.Cm builds
-says so.
-On Arch Linux with
-.Xr yay 8
-or
-.Xr paru 8 ,
-the helper does it, so that AUR packages upgrade too, with
-.Fl -devel :
-.Ql -git
-packages upgrade when their repository has new commits.
+Also
+.Cm upgrade .
 .It Cm find Oo Fl i Oc Ar term ...
-Search the system's package lists, and on Arch Linux the AUR's, from its API,
-with
-.Cm aur
-as their repository, for the packages whose name or description has every
-.Ar term ,
-ignoring case: the package manager searches for the first, and the others
-filter its results.
-The package index adds the packages whose package file's id, tags, or
-category have the first
-.Ar term ,
-and the others may be in the tags or category too.
-For a single
-.Ar term ,
-the package named
+Search the package lists, and on Arch the AUR's, for the packages whose name
+or description has every term: the package named
 .Ar term
-comes first; then the system's packages, then the AUR's, each highest ranked
-first.
-With
+first, then the system's, then the AUR's, each highest ranked first.
+In human output the most relevant come last, unless
+.Ev UPKG_SEARCH_ORDER
+is
+.Cm first .
 .Fl i
-.Pq Fl \-installed ,
-only installed packages.
-A first
-.Ar term
-with characters other than letters, digits, and
-.Ql @._+-
-is a regular expression for the package manager alone, in its order.
+.Pq Fl \-installed
+searches the installed packages only.
+Also
+.Cm search .
 .It Cm info Ar package ...
-Describe packages from the package lists.
-On Arch Linux, the AUR's packages are described from its API, with
-.Cm aur
-as their repository and no size.
-.Cm info ,
-.Cm files ,
-.Cm ls ,
+Describe packages, from the package index, and on Arch the AUR's.
+.It Cm ls Oo Fl eu Oc Oo Fl s Ar field Oc Op Ar package ...
+List the installed packages, or those named, with why each is outdated.
+.Fl e
+.Pq Fl \-explicit
+lists only those installed by name,
+.Fl u
+.Pq Fl \-upgradable
+only those with an update.
+.Fl s Ar field
+.Pq Fl \-sort
+sorts by
+.Ar field
+rather than name: numbers the largest first, and in human output the largest
+last.
+A field may be given by the start of its name; a
+.Ql -
+before it reverses the order.
+Also
+.Cm list
 and
-.Cm rm
-take installed AUR packages too.
+.Cm versions .
 .It Cm files Ar package ...
 List the files of installed packages.
 .It Cm owner Ar file ...
-Print the installed packages that own the files, or the commands named
-.Ar file
-when it has no slash.
-.It Cm ls Oo Fl eu Oc Oo Fl s Ar field Oc Op Ar package ...
-Print every installed package, or those named, as
-.Cm find
-prints its results: with its version, repository, size, rank, and
-description, and why it is outdated; see
-.Sx POPULARITY .
-They are in name order; with
-.Fl s Ar field
-.Pq Fl \-sort ,
-by another field: numbers the largest first, and in human output, as
-.Cm find ,
-the largest last.
-A field can be given by the start of its name, when no other field starts
-so, such as
-.Ql repo
-for
-.Cm repository .
-A
-.Ql -
-before it reverses the order, as in
-.Ql -s -size .
-With
-.Fl e
-.Pq Fl \-explicit ,
-only the packages installed by name, not as dependencies; with
-.Fl u
-.Pq Fl \-upgradable ,
-only those with an update.
-Arch reads pacman's local database, and the repository from the index:
-a package in none is
-.Ql aur
-when the AUR has it, else
-.Ql local .
-Void reads xbps's pkgdb, Debian
-.Xr dpkg-query 1
-and
-.Ql apt-mark showmanual ,
-Fedora
-.Ql rpm -qa
-and
-.Ql dnf repoquery --userinstalled ,
-and OpenBSD
-.Xr pkg_info 1 ,
-which has no sizes.
-.It Cm clean Oo Fl a Oc Oo Fl k Ar versions Oc Op Fl r
-Remove downloaded packages from the package cache: the outdated ones, or
-with
+Print the installed packages that own files, or commands on
+.Ev PATH
+when a word has no slash.
+.It Cm clean Oo Fl a Oc Oo Fl k Ar n Oc Op Fl r
+Remove the outdated downloaded packages from the package cache; on Arch all
+but the 3 newest versions of each, with
+.Xr paccache 8 .
 .Fl a
 .Pq Fl \-all
-all of them.
-On Arch Linux, it uses
-.Xr paccache 8
-when installed, keeping the 3 newest versions of each package, or
-.Ar versions
-with
-.Fl k
-.Pq Fl \-keep ;
+removes all of them.
+On Arch,
+.Fl k Ar n
+.Pq Fl \-keep
+keeps
+.Ar n
+versions, and
 .Fl r
 .Pq Fl \-removed
 removes only those of removed packages.
-Without
-.Xr paccache 8 ,
-it runs
-.Ql pacman -Sc ,
-or
-.Ql pacman -Scc
-with
-.Fl a .
-Void Linux runs
-.Ql xbps-remove -O ,
-Debian
-.Ql apt-get autoclean
-or
-.Ql apt-get clean ,
-Fedora
-.Ql dnf clean packages ,
-and
-.Ox
-removes the packages in
-.Ev PKG_CACHE ,
-when it is set.
 .It Cm prune Op Fl s Ar field
-First print what would be removed, and ask, as
-.Cm add
-does; then remove the packages installed as dependencies that nothing needs
-any more:
-on Arch Linux those
-.Ql pacman -Qdtq
-lists, with
-.Ql pacman -Rns ;
-elsewhere
-.Ql xbps-remove -o ,
-.Ql apt-get autoremove ,
-.Ql dnf autoremove ,
-or
-.Ql pkg_delete -a .
-.El
-.Ss Group commands
-A
-.Ar group
-is a file in the groups directory, or a path to one, listing one package id
-per line;
-.Ql #
-starts a comment.
+Remove the packages installed as dependencies that nothing needs any more.
+Also
+.Cm autoremove .
+.It Cm apply Oo Fl \-prune Oc Oo Fl \-strict Oc Oo Fl \-refresh Oc Oo Fl \-adopt Fl H | Fl l Ar list Oc Op Fl s Ar field
+Make this host's packages what its lists declare: install what is missing,
+mark declared packages installed as dependencies explicit, and report what
+is installed explicitly but not declared, the drift.
+It adds the lines
+.Pa packages.map
+lacks.
+A second run changes nothing.
+See
+.Xr upkg-lists 5 .
 .Bl -tag -width Ds
-.It Cm group
-List the groups.
-.It Cm group add Ar group ...
-Install the packages of the groups.
-.It Cm group packages Oo Fl S Ar system Oc Ar group ...
-Print the groups' package names for this system, or with
-.Fl S
-.Pq Fl \-system
-for another system's column of the package files, such as
-.Cm aur .
-.It Cm group show Ar group ...
-Print the groups' package files with aligned columns.
+.It Fl \-adopt
+Declare the drift instead, in this host's file with
+.Fl H
+.Pq Fl \-host ,
+or in
+.Ar list
+with
+.Fl l Ar list
+.Pq Fl \-list ,
+and change nothing else.
+.It Fl \-prune
+Remove the drift, with what only it needed.
+.It Fl \-refresh
+Resolve the fields of
+.Pa packages.map
+that are not pinned again.
+.It Fl \-strict
+Change nothing when a name does not resolve.
+.El
 .El
 .Ss Index commands
-The package index,
-.Pa /var/cache/upkg/index.tsv ,
-is what
-.Nm
-knows of every package this system can install, built from its sources: the
-package files, the package manager's lists, the popularity tables, and
-Repology; see
-.Sx PACKAGE INDEX .
 .Bl -tag -width Ds
 .It Cm index
-Print the index's state: its file, its packages, when it was built and
-whether it is current, the package files it was built from and their number,
-and the daily sync's method, state, log, last run, and source.
-.It Cm index show Op Ar id ...
-Print package files with aligned columns, all of them by default.
-.It Cm index tags
-Print the tags, in name order, each with its number of packages.
-.It Cm index sync Oo Fl flv Oc Op Fl j Ar jobs
-Download the latest package files and the popularity tables that are due
-into the system's cache, refresh the package files from this system, use
-them in place of those that came with
-.Nm ,
-and build the index; see
-.Sx SYNC .
-.Bl -tag -width Ds
-.It Fl f , Fl \-force
-Download even when the server says the package files have not changed.
-.It Fl j Ar jobs , Fl \-jobs Ns = Ns Ar jobs
-Refresh up to
-.Ar jobs
-packages at once, 4 by default.
-.It Fl l , Fl \-local
-Ask only the package manager: no Repology or git host lookups.
-.It Fl v , Fl \-verbose
-Print each package as it is refreshed, and each detail that changes;
-otherwise a sync prints only what it downloads and a summary.
-.El
-.It Cm index schedule Op Cm on | off
-Turn the daily sync on or off; without either, print the index's state, as
-.Cm index
-does.
-On systemd it enables
-.Pa upkg-sync.timer ;
-elsewhere it adds a line, at a random time of day, to the crontab of
-.Cm _upkg .
-The sync's messages go to the journal,
-.Ic journalctl -u upkg-sync.service ,
-or to syslog through
-.Xr logger 1 ,
-tagged
-.Ql upkg-sync .
-It needs root, through
+Print the index's file, package count, build time, whether it is current,
+this host's name and file of lists, and the daily sync's method, state, and
+log.
+.It Cm index sync Op Fl f
+Refresh the popularity tables that are due, pkgstats' and popcon's weekly and
+the AUR's daily, or with
+.Fl f
+.Pq Fl \-force
+all of them, and build the index.
+Runs as the cache's owner,
+.Va _upkg ,
+through
 .Xr doas 1
 or
 .Xr sudo 8 .
+.It Cm index schedule Op Cm on | off
+Turn the daily sync on or off, with a
+.Xr systemd.timer 5 ,
+else
+.Va _upkg Ns 's
+.Xr crontab 5 ,
+logging to the journal or
+.Xr syslog 3 .
 .It Cm index clean Op Fl a
-Remove the expired Repology answers from the cache, those older than a week,
-the leftovers of interrupted downloads, and what older versions kept, then
-print the cache's size;
-.Cm index sync
-does so too.
-With
+Remove the expired Repology answers from the cache, or with
 .Fl a
-.Pq Fl \-all ,
-remove every answer, so the next lookups ask Repology again; the index and
-its sources stay.
-It runs as the cache's owner; see
-.Sx SYNC .
-.El
-.Ss Maintenance commands
-The package files' upkeep, and the commands that completions and hooks run;
-.Cm names ,
-.Cm index ids ,
-and
-.Cm index update
-are left out of the help and the completions.
-.Bl -tag -width Ds
-.It Cm index check
-Check the package files for bad ids, TOML errors, unknown fields, values of
-the wrong type, and items of
-.Cm tags
-or
-.Cm groups
-that are not one word.
-.It Cm index fill Oo Fl f Oc Oo Fl j Ar jobs Oc Op Ar directory
-Fill the details of a directory of package files, by default those that came
-with
-.Nm ,
-from this system, fetching up to
-.Ar jobs
-packages at once, 8 by default.
-The
-.Cm language ,
-.Cm size ,
-.Cm loc ,
-and
-.Cm stars
-fields are always refreshed; the other details are filled only when empty,
-unless
-.Fl f
-.Pq Fl \-force
-is given;
-.Fl j
-is
-.Fl \-jobs .
-Only the changed lines of a file are rewritten; a new field goes before the
-first field that follows it in the order below, and comments stay.
-.Bl -bullet
-.It
-.Cm description ,
-.Cm url ,
-.Cm size ,
-.Cm license :
-the system's package manager.
-.Cm size
-is the installed size.
-.It
-.Cm repo :
-the project's repository on GitHub, Codeberg, a GitLab server, or
-SourceHut, from
-.Cm url ,
-else from a source URL in the package's build recipe whose repository is
-named like the package.
-.It
-From the repository: its description and license when the package manager
-has none, its homepage as
-.Cm url
-when the package manager has none or only the repository page, and its
-primary language.
-.It
-.Cm loc :
-the bytes GitHub or Codeberg count for the primary language, divided by 35.
-.It
-.Cm repology
-and the system names a package lacks: its Repology project, found from one
-of its names, and that project's packages.
-.El
-.Pp
-A package name can belong to another project than the one meant; review
-the changes with
-.Fl n
-first.
-.It Cm index rank Op Ar directory
-Write the
-.Cm rank
-of each package file in a directory, by default those that came with
-.Nm ,
-from its share of Arch's and Debian's systems that have it installed, as the
-index does; see
-.Sx POPULARITY .
-The weekly package files workflow runs it, and
-.Cm index sync
-brings the ranks to every system.
-.It Cm names Oo Fl i Oc Op Ar prefix
-Print the names of the packages this system's package manager can install,
-or with
-.Fl i
-.Pq Fl \-installed
-the installed ones, all or those starting with
-.Ar prefix .
-They come from the package index, on Arch Linux the AUR's too, else from the
-package manager.
-The ksh completion uses it for package arguments.
-.It Cm index ids Oo Fl d Oc Op Ar prefix
-Print every package id, or those starting with
-.Ar prefix ;
-with
-.Fl d
-.Pq Fl \-descriptions ,
-each with its description after a tab.
-.It Cm index update
-Build the package index,
-.Pa /var/cache/upkg/index.tsv ,
-from the sources already on this system, without the network: a line for
-each package, sorted by name, with what the package manager knows of it, its
-popularity, and its package file's id, category, tags, lines of code, and
-language; on Arch Linux, the AUR's too.
-.Cm find ,
-.Cm info ,
-.Cm ls ,
-and completion read it instead of asking the package manager, while no package
-list is newer; the popularity holds either way.
-On Debian,
-.Cm find
-still asks
-.Xr apt-cache 8 ,
-which matches the long descriptions; on
-.Ox ,
-the index has the names and popularity alone.
-Changes to your own package files reach the index with it.
-On Arch Linux, pacman's hook runs it after every transaction, and
-.Cm index sync
-builds the index daily.
-It runs as the cache's owner; see
-.Sx SYNC .
+.Pq Fl \-all
+all of them, and print what is left.
 .El
 .Sh OUTPUT
-The query commands print the same fields on every system, parsed from the
-package manager's output:
-.Bl -tag -width owner -compact
+The query commands print the same fields on every system:
+.Bl -tag -width "owner" -compact
 .It Cm find
 name, version, repository, installed, description, the popularity fields,
-and the installed size, from the package index
+size
 .It Cm info
-name, version, repository, size, license, url, depends, description, from
-the index source, language, loc, and category, and the popularity fields
+name, version, repository, size, license, url, depends, description, source,
+the popularity fields
 .It Cm ls
-name, version, repository, size, explicit, description, and the popularity
+name, version, repository, size, explicit, description, the popularity
 fields
 .It Cm files
 package, path
 .It Cm owner
 path, package, version
-.El
-.Pp
-So do
-.Cm names ,
-.Cm group ,
-.Cm group packages ,
-.Cm index tags ,
-.Cm index ids ,
-and
-.Cm index show ,
-with every field.
-A system that lacks a field leaves it empty; sizes are in bytes, and in
-human output in B, KiB, MiB, or GiB.
-.Pp
-The format is
-.Cm human
-on a terminal and
-.Cm text
-otherwise, unless
-.Fl o
-or
-.Ev UPKG_OUTPUT
-picks one:
-.Bl -tag -width human
-.It Cm human
-A bordered table with a bold header, each kind of field in its color, aligned
-columns, and every other row shaded, fitted to the terminal: the description,
-then the widest column, wraps.
-Listings show a few columns:
-.Cm find
-the name, version, installed, repository, size, rank, rank per loc, and
-description,
+.It Cm apply
+action, then the fields of
 .Cm ls
-the same without installed, and
-.Cm index show
-the id, name, category, this system's package, rank, rank per loc, and
-description;
-.Fl c ,
-.Ev UPKG_SEARCH_COLUMNS ,
-.Ev UPKG_LS_COLUMNS ,
-and
-.Ev UPKG_SHOW_COLUMNS
-pick others.
-Headers name
-.Cm repository
-REPO and
-.Cm installed
-INS, and
-.Cm rank_per_loc
-RPL;
-.Ev UPKG_LABELS
-changes them.
-Names link to their websites, else their source repositories; versions to
-their source repositories; repositories to the package's page, such as
-Arch's or the AUR's.
-An out-of-date version is red.
-A table repeats its header at the bottom.
-Lines of code, votes, and stars show in thousands or millions, such as
-.Ql 56.9k ,
-and
-.Ql -git
-versions without their commit.
-.Cm info
-prints a box per package with every field, long values wrapped.
-.It Cm text
-Tab-separated fields, one record per line, without a header or colors; every
-field unless
-.Fl c
-picks some.
-.It Cm json
-An array of objects named by the fields; it needs
-.Xr jq 1 .
 .El
 .Pp
-Commands that change the system show the package manager's own output.
-.Sh POPULARITY
-.Cm find
-and
-.Cm info
-end with the popularity fields, the same on every system:
-.Bl -tag -width debian_installs
+The popularity fields are:
+.Bl -tag -width "debian_installs" -compact
 .It Cm arch_installs
-The share of Arch systems that have the package installed, from pkgstats.
+the share of Arch systems with the package installed, from pkgstats
 .It Cm debian_installs
-The share of Debian systems that have it installed, from popcon.
-.It Cm aur_votes , aur_popularity
-The AUR's votes and popularity score.
-.It Cm stars
-Stars on the project's git host, from the package files.
+the share of Debian systems with it installed, from popcon
+.It Cm aur_votes
+the AUR's votes
+.It Cm aur_popularity
+the AUR's popularity score
 .It Cm rank
-From 0 to 100: 20 more for each tenfold share of systems with the package
-installed, 100 for all of them, 80 for a tenth, 60 for a hundredth, down to 0
-for a hundred thousandth; the average of Arch's and Debian's, else the AUR's
-popularity on the same scale.
-.It Cm rank_per_loc
-The rank per 10,000 lines of code, where the package files know it.
+0 to 100: 20 more for each tenfold share of systems with it installed
 .It Cm outdated
-Why the version is out of date:
+why the version is out of date:
 .Cm update ,
-a newer version is installable;
-.Cm flagged
-on the AUR; or
-.Cm upstream ,
-behind the project's newest release, from Repology, for packages with a
-package file.
+.Cm flagged ,
+or
+.Cm upstream
 .El
 .Pp
-.Cm index sync
-downloads pkgstats' and popcon's tables weekly, and the AUR's daily, into
-.Pa /var/cache/upkg/sources/popularity/ ,
-and adds every package's figures to the package index, so that they are there
-on every system.
-A package is found in them by its package file's names for it, else by its own
-name, with Debian's
-.Ql python3-
-for Arch's
-.Ql python- .
-.Sh PACKAGE INDEX
-The package index is a file of tab-separated lines,
-.Pa /var/cache/upkg/index.tsv .
-Its first line, which starts with a tab, lists the package lists it was read
-from; the index is current while none is newer.
-Then each package this system can install has a line, sorted by name, so
-that a name is found by halving the file: the package manager's details, its
-popularity, and, for the packages a package file names on this system, the
-file's id, category, tags, lines of code, and language.
-.Pp
-The package files are a directory with one TOML file per package, named after the
-package's id and
-.Ql .toml :
-the id is lowercase letters, digits, and
-.Ql +.- .
-.Ql #
-starts a comment, and a field without a value is left out.
-.Bd -literal -offset indent
-# packages/delta.toml
-name = "delta"
-description = "Syntax-highlighting pager for git and diff output"
-category = "dev"
-tags = ["dev", "pager"]
-url = "https://dandavison.github.io/delta/"
-repo = "https://github.com/dandavison/delta"
-size = 13358858
-stars = 33093
-arch = "git-delta"
-void = "delta"
-openbsd = "delta"
-.Ed
-.Pp
-The fields
-.Cm arch ,
-.Cm aur ,
-.Cm void ,
-.Cm debian ,
-.Cm fedora ,
-and
-.Cm openbsd
-hold the package's name on that system, or an array of names.
-The other fields are details, in this order:
-.Cm name , description , category , short , tags , groups , ui , url ,
-.Cm repo , language , license , size , loc , stars , rank ,
-and
-.Cm repology ,
-the package's Repology project.
-.Cm tags
-and
-.Cm groups
-are arrays of strings;
-.Cm size ,
-in bytes,
-.Cm loc ,
-.Cm stars ,
-and
-.Cm rank
-are integers; the others are strings.
-.Pp
-Files in
-.Pa ~/.config/upkg/packages/
-add to the shared ones, and replace those with the same name;
-.Cm index update
-puts their changes in the index.
-.Sh REPOLOGY
-Repology tracks the packages of hundreds of repositories and matches them
-up into projects.
-For a name that is not a package id,
-.Nm
-keeps it when this system has a package of that name; otherwise it asks
-Repology for the project of the Arch package of that name, else of the
-project of that name.
-Of a project's packages on a system, it takes the one named like the Arch
-package, else like the project, else the closest name that is not a library,
-binding, development, documentation, or debug package.
-When the Arch package is one part of a split project, only that part's name
-will do.
-.Pp
-Requests are spaced a second apart, name
-.Nm ,
-and are cached for a week in
-.Pa /var/cache/upkg/repology/ ,
-keeping only the packages of the systems
-.Nm
-supports, and only their names.
-This system's repository comes from
-.Pa /etc/os-release ,
-such as
-.Cm debian_13
-or
-.Cm ubuntu_24_04 .
-Lookups need
-.Xr curl 1
-and
-.Xr jq 1 ,
-and send the names asked for to repology.org.
-.Sh SYNC
-The system's cache,
-.Pa /var/cache/upkg ,
-belongs to the
-.Cm _upkg
-user, which upkg's packages make, or
-.Ic install.sh -S .
-Everyone reads it; only
-.Cm _upkg
-writes to it, so that downloads and lookups never run as root.
-Others run
-.Cm index sync ,
-.Cm index update ,
-and
-.Cm index clean
-as
-.Cm _upkg
-through
-.Ic doas -u _upkg
-or
-.Ic sudo -u _upkg ,
-and root through
-.Xr su 1 .
-The Repology lookups of other users are not cached.
-.Pp
-A sync downloads the main branch's tarball, or
-.Ev UPKG_SYNC_URL ,
-and stops there when its ETag says nothing changed.
-It then refreshes the package files from this system's package manager: sizes
-always, and descriptions, urls, and licenses where empty.
-For the packages that still miss details, it asks the git hosts for the
-repository, language, and lines of code, and Repology for this system's
-package name.
-Without a logged-in
-.Xr gh 1 ,
-GitHub answers 60 requests an hour.
-The new package files replace the old ones at once, in
-.Pa /var/cache/upkg/sources/packages/ ,
-where
-.Pa .sync
-holds their URL and ETag; the popularity tables that are due follow, then
-the index is built.
-.Pp
-The shared package files are
-.Ev UPKG_INDEX ,
-else a checkout's
-.Pa packages/ ,
-else the synced ones, else those that came with
-.Nm .
+Sizes are in bytes, and in human output in B, KiB, MiB, or GiB.
+The totals, the commands a dry run prints, and messages go to standard
+error, so that standard output holds the rows alone.
+.Xr upkg-config 5
+sets the human output's columns, colors, labels, and table style.
 .Sh ENVIRONMENT
-.Bl -tag -width UPKG_INDEX
-.It Ev UPKG_INDEX
-The directory of the shared package files.
-.It Ev UPKG_CACHE
-The cache's directory, by default
-.Pa /var/cache/upkg .
-.It Ev UPKG_SYNC_URL
-The tarball
-.Cm index sync
-downloads, with a
-.Pa packages/
-directory under its top directory.
-.It Ev UPKG_AUR_HELPER
-The AUR helper on Arch Linux:
-.Cm yay
-or
-.Cm paru .
-By default, the first installed of the two.
-.It Ev UPKG_GROUPS
-The groups directory.
-.It Ev UPKG_OUTPUT
-The output format:
-.Cm human ,
-.Cm text ,
-or
-.Cm json .
-.It Ev UPKG_COLORS
-Colors of fields in
-.Cm human
-output, as
-.Ar field Ns = Ns Ar SGR
-pairs separated by colons, such as
-.Ql name=1;36:version=33 ,
-which change or add to the defaults.
-A change by sign, such as the totals'
-.Ql Net Upgrade Size ,
-takes
-.Cm grows
-(red) as it grows and
-.Cm shrinks
-(green) as it shrinks.
-.It Ev UPKG_FOOTER
-The number of rows over which a table in
-.Cm human
-output repeats its header at the bottom, where a long list ends above the
-prompt; default 4.
-.It Ev UPKG_TABLE
-The style of tables in
-.Cm human
-output:
-.Cm box ,
-with borders, the default, or
-.Cm plain .
-.It Ev UPKG_HEADER
-The SGR code of table headers in
-.Cm human
-output, by default
-.Ql 1;34 ,
-bold and blue, in a box, and
-.Ql 1;4;34 ,
-also underlined, in a plain table.
-.It Ev UPKG_LINKS
-Whether names in
-.Cm human
-tables link to their websites, as OSC 8 hyperlinks:
-.Cm on ,
-.Cm off ,
-or
-.Cm auto ,
-the default: on, except on the Linux console.
-.It Ev UPKG_LABELS
-Header labels in
-.Cm human
-tables, as
-.Ar field Ns = Ns Ar LABEL
-pairs separated by colons, such as
-.Ql repository=REPOSITORY ,
-which change or add to the defaults,
-.Ql repository=REPO:installed=INS:rank_per_loc=RPL .
-.It Ev UPKG_SEARCH_ORDER
-Where
-.Cm find
-puts the most relevant packages in
-.Cm human
-output:
-.Cm last ,
-the default, just above the prompt, or
-.Cm first .
-Text and json list them first.
-.It Ev UPKG_SEARCH_COLUMNS , UPKG_LS_COLUMNS , UPKG_SHOW_COLUMNS
-The columns of
-.Cm find ,
-.Cm ls ,
-and
-.Cm index show
-in
-.Cm human
-output, separated by commas or spaces.
-.It Ev UPKG_ZEBRA
-The SGR code that shades every other table row, and every other field of
-.Cm info Ns 's
-details, by default
-.Ql 48;5;236 ;
-empty for none.
-.It Ev NO_COLOR
-When set, no colors.
-.It Ev UPKG_REPOLOGY
-Set to
-.Cm off
-to never ask Repology.
-.It Ev UPKG_REPOLOGY_REPO
-This system's Repology repository.
-.It Ev UPKG_SYSTEM
-The system to act for:
-.Cm arch , void , debian , fedora ,
-or
-.Cm openbsd ;
-or
-.Cm aur ,
-which is Arch, showing the AUR's names in
-.Cm group packages
-and
-.Cm index show .
-By default,
-.Nm
-finds it from the package manager.
-.It Ev UPKG_MAWK
-Set to
-.Cm off
-to run
-.Xr awk 1
-rather than
-.Xr mawk 1
-when mawk is installed;
-.Nm
-runs mawk by default, which is faster.
-.It Ev XDG_CONFIG_HOME
-The base of
-.Pa ~/.config .
-.El
+Every setting of
+.Xr upkg-config 5
+can be set in the environment, which wins over the config files.
 .Sh FILES
 .Bl -tag -width Ds -compact
-.It Pa /usr/local/share/upkg/packages/
-The shared package files, or
-.Pa packages/
-next to
-.Nm
-in a checkout.
-.It Pa ~/.config/upkg/packages/
-Your own package files.
-.It Pa ~/.config/upkg/groups/
-Your groups.
 .It Pa /etc/upkg/config
+The system's settings.
 .It Pa ~/.config/upkg/config
-Settings, one
-.Ar KEY Ns = Ns Ar value
-line each, with the names of
-.Sx ENVIRONMENT
-and
-.Ev NO_COLOR ;
-the value may be in quotes, and lines starting with
-.Ql #
-are comments.
-The user's file wins over the system's, and the environment over both.
-The files are read, never run.
+The user's settings.
+.It Pa ~/.config/upkg/hosts/ , Pa ~/.config/upkg/lists/
+The hosts' files and the lists they include.
+.It Pa ~/.config/upkg/packages.map
+What each declared package is called on every system.
 .It Pa /var/cache/upkg/index.tsv
-The package index; its first line lists the package lists it was read from.
-.It Pa /var/cache/upkg/sources/packages/
-The synced package files;
-.Pa .sync
-in it holds where they came from and their ETag, dated by the last sync.
+The package index.
 .It Pa /var/cache/upkg/sources/popularity/
-pkgstats', popcon's, and the AUR's tables, which the index is made from.
+pkgstats', popcon's, and the AUR's tables.
 .It Pa /var/cache/upkg/repology/
-Repology's answers, kept for a week.
-.It Pa /usr/local/share/upkg/upkg.ksh
-Completion for
-.Ox Ns 's
-.Xr ksh 1 ;
-load it from
-.Pa ~/.kshrc .
+Repology's answers, kept for a week; else in
+.Pa ~/.cache/upkg/repology/ .
 .El
 .Sh EXIT STATUS
 .Bl -tag -width Ds -compact
@@ -1120,267 +363,55 @@ Success, or the help was printed.
 .It 1
 Invalid usage.
 .It 2
-An unsupported system, or missing package files, group, package, or tool.
+An unsupported system, a missing package, list, or tool.
 .It 3
-A package command failed.
+A package command failed, or with
+.Cm apply ,
+some declared names did not resolve.
 .El
 .Sh EXAMPLES
-.Ss Installing and removing
-Install packages by their package ids, as
-.Cm git-delta
-on Arch Linux and
-.Cm delta
-on Void Linux:
-.Pp
-.Dl $ upkg add delta bat
-.Pp
-Print the commands first, without running them:
-.Pp
-.Dl $ upkg -n add delta bat
-.Pp
-Install a package without a package file: by its name on this system,
-by its Arch name, or by its Repology project, such as
-.Cm fd ,
-which is
-.Cm fd-find
-on Debian:
-.Pp
-.Dl $ upkg add fd
-.Pp
-On Arch Linux, install an AUR package, through yay or paru:
-.Pp
-.Dl $ upkg add yay-bin
-.Pp
-Reinstall a package; on Arch Linux, build an AUR
-.Cm -git
-package again from its latest commit:
-.Pp
-.Dl $ upkg add -f neovim-git
-.Pp
-Remove a package, and the dependencies it alone needed:
-.Pp
-.Dl $ upkg rm bat
-.Pp
-The long names work too:
-.Pp
-.Dl $ upkg install delta
-.Dl $ upkg remove bat
-.Pp
-Print a command's usage, options, and examples:
-.Pp
-.Dl $ upkg help add
-.Dl $ upkg index sync -h
-.Ss Upgrading and cleaning up
-Sync the package lists and upgrade everything, on Arch Linux the AUR's
-packages too:
-.Pp
-.Dl $ upkg up
-.Pp
-Remove the packages installed as dependencies that nothing needs any more:
-.Pp
-.Dl $ upkg prune
-.Pp
-Remove outdated downloads from the package cache; on Arch Linux, keep one
-version of each, or remove only those of removed packages:
-.Pp
-.Dl $ upkg clean
-.Dl $ upkg clean -k 1
-.Dl $ upkg clean -r
-.Pp
-Empty the package cache:
-.Pp
-.Dl $ upkg clean -a
-.Ss Searching and describing
-Search the package lists, and on Arch Linux the AUR's, most relevant last,
-above the prompt:
-.Pp
-.Dl $ upkg find ripgrep
-.Pp
-Search only the installed packages:
-.Pp
-.Dl $ upkg find -i zsh
-.Pp
-Search for packages whose name or description has every term:
-.Pp
-.Dl $ upkg find font mono
-.Pp
-Search with a regular expression, on Arch Linux and Debian; the AUR is left
-out, and the package manager's order kept:
-.Pp
-.Dl $ upkg find '^zsh-(a|c)'
-.Pp
-Describe packages, with their source repository, language, lines of code,
-popularity, and why they are out of date:
-.Pp
-.Dl $ upkg info ripgrep
-.Pp
-List the files of an installed package:
-.Pp
-.Dl $ upkg files ripgrep
-.Pp
-Find the packages that own a file, or commands:
-.Pp
-.Dl $ upkg owner /usr/bin/rg
-.Dl $ upkg owner rg fd
-.Pp
-List the installed packages with their versions, and which are out of date;
-only those with an update; or some packages:
-.Pp
-.Dl $ upkg ls
-.Dl $ upkg ls -u
-.Dl $ upkg ls zsh bash
-.Ss Output and scripting
-Pick the columns, in their order:
-.Pp
-.Dl $ upkg -c name,version,rank find zsh
-.Pp
-Print tab-separated fields, for
-.Xr cut 1
-and
-.Xr awk 1 :
-.Pp
-.Dl $ upkg -o text ls bash | cut -f2
-.Dl $ upkg -o text find -i zsh | cut -f1
-.Pp
-Print json, for
-.Xr jq 1 :
-.Pp
-.Dl $ upkg -o json info ripgrep | jq -r '.[].url'
-.Pp
-Show tables without borders, and the search's most relevant packages first:
-.Pp
-.Dl $ UPKG_TABLE=plain UPKG_SEARCH_ORDER=first upkg find font
-.Pp
-Rename a column's header, and color the names green:
-.Pp
-.Dl $ UPKG_LABELS=rank=POP UPKG_COLORS=name=32 upkg find ripgrep
-.Pp
-Choose the columns of human search listings:
-.Pp
-.Dl $ UPKG_SEARCH_COLUMNS=name,version,rank,description upkg find fd
-.Ss Groups
-Make a group: one package id a line, with comments:
-.Pp
-.Dl $ printf 'bat # the cat\endelta\en' > ~/.config/upkg/groups/tools
-.Pp
-List the groups, and the number of packages in each:
-.Pp
-.Dl $ upkg group
-.Pp
-Show a group's package files:
-.Pp
-.Dl $ upkg group show tools
-.Pp
-Install groups, printing the commands first:
-.Pp
-.Dl $ upkg -n group add tools
-.Dl $ upkg group add tools
-.Pp
-Print a group's package names for this system, or for Void Linux, or the
-AUR:
-.Pp
-.Dl $ upkg group packages tools
-.Dl $ upkg group packages -S void tools
-.Dl $ upkg group packages -S aur tools
-.Ss The index
-Print the index's state, and the daily sync's:
-.Pp
-.Dl $ upkg index
-.Pp
-Show every package file, or some:
-.Pp
-.Dl $ upkg index show
-.Dl $ upkg index show bat delta
-.Pp
-Find packages about fonts, by their names, descriptions, or tags:
-.Pp
-.Dl $ upkg find font
-.Pp
-List the tags:
-.Pp
-.Dl $ upkg index tags
-.Pp
-Add a package file of your own, put it in the index, then install it:
-.Pp
-.Dl $ printf 'arch = \(dqfoo-bin\(dq\envoid = \(dqfoo\(dq\en' > ~/.config/upkg/packages/foo.toml
-.Dl $ upkg index update
-.Dl $ upkg add foo
-.Pp
-Show the package names another system would install:
-.Pp
-.Dl $ UPKG_SYSTEM=debian upkg -n add fd delta
-.Ss The sync and the cache
-Sync the index now, from the package manager alone, or printing every
-package and change:
-.Pp
-.Dl $ upkg index sync
-.Dl $ upkg index sync -l
-.Dl $ upkg index sync -v
-.Pp
-Download the package files and the popularity tables even when unchanged:
-.Pp
-.Dl $ upkg index sync -f
-.Pp
-Turn the daily sync on, print its state, or turn it off:
-.Pp
-.Dl $ upkg index schedule on
-.Dl $ upkg index
-.Dl $ upkg index schedule off
-.Pp
-Read the sync's log, on systemd:
-.Pp
-.Dl $ journalctl -u upkg-sync.service
-.Pp
-Remove the expired Repology answers, or all of them:
-.Pp
-.Dl $ upkg index clean
-.Dl $ upkg index clean -a
-.Ss Configuration
-Make the human tables plain, for this user: add this line to
-.Pa ~/.config/upkg/config ,
-or change the
-.Ev UPKG_TABLE
-line already there, since the first one wins:
-.Pp
-.Dl UPKG_TABLE=plain
-.Pp
-Never ask Repology, for one command:
-.Pp
-.Dl $ UPKG_REPOLOGY=off upkg add fd
-.Pp
-Install AUR packages with paru, rather than yay:
-.Pp
-.Dl $ UPKG_AUR_HELPER=paru upkg add yay-bin
-.Ss Maintenance
-Complete the names of installable packages, or of installed ones:
-.Pp
-.Dl $ upkg names rip
-.Dl $ upkg names -i zsh
-.Pp
-Check the package files:
-.Pp
-.Dl $ upkg index check
-.Pp
-Fill the details of a directory of package files, 16 at a time, overwriting
-those that have a value:
-.Pp
-.Dl $ upkg index fill -f -j 16 packages
-.Pp
-Rank a directory of package files by their installs on Arch and Debian:
-.Pp
-.Dl $ upkg index rank packages
-.Pp
-Build the package index now from the sources here, as after
-.Ql xbps-install -S ;
-on Arch Linux, pacman's hook does after every transaction:
-.Pp
-.Dl $ upkg index update
+Install packages, and declare one in this host's lists:
+.Bd -literal -offset indent
+$ upkg add bat delta
+$ upkg add -H htop
+.Ed
+.Pp
+Print what removing a package and its dependents would run:
+.Bd -literal -offset indent
+$ upkg -n rm -C odin
+.Ed
+.Pp
+List what you installed, the largest last, and the upgradable packages:
+.Bd -literal -offset indent
+$ upkg ls -e -s size
+$ upkg ls -u
+.Ed
+.Pp
+Print the urls of packages:
+.Bd -literal -offset indent
+$ upkg -o json info ripgrep | jq -r '.[].url'
+.Ed
+.Pp
+Preview, then apply, this host's lists, and declare what was installed by
+hand:
+.Bd -literal -offset indent
+$ upkg apply -n
+$ upkg apply
+$ upkg apply --adopt -l dev
+.Ed
+.Pp
+Sync the index now, and daily:
+.Bd -literal -offset indent
+$ upkg index sync
+$ upkg index schedule on
+.Ed
 .Sh SEE ALSO
+.Xr upkg-config 5 ,
+.Xr upkg-lists 5 ,
 .Xr apt-get 8 ,
 .Xr dnf 8 ,
 .Xr pacman 8 ,
 .Xr pkg_add 1 ,
-.Xr recsel 1 ,
 .Xr xbps-install 1
 .Sh AUTHORS
 .An Mohamed Sobh

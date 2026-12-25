@@ -1,0 +1,174 @@
+.Dd December 25, 2026
+.Dt UPKG-CONFIG 5
+.Os
+.Sh NAME
+.Nm upkg-config
+.Nd upkg's settings
+.Sh SYNOPSIS
+.Pa /etc/upkg/config
+.Pa ~/.config/upkg/config
+.Sh DESCRIPTION
+.Xr upkg 1
+reads its settings from the environment, the user's config file, and the
+system's, in that order of precedence.
+The user's file is in
+.Ev XDG_CONFIG_HOME
+when it is set.
+.Pp
+A config file holds
+.Ar KEY Ns = Ns Ar value
+lines, with the settings' names; the value may be in single or double
+quotes.
+Lines starting with
+.Ql #
+are comments.
+upkg reads the files, never runs them, and names unknown settings.
+.Sh SETTINGS
+.Bl -tag -width Ds
+.It Ev UPKG_LISTS
+The directory of
+.Pa hosts/ ,
+.Pa lists/ ,
+and
+.Pa packages.map ;
+by default
+.Pa ~/.config/upkg .
+See
+.Xr upkg-lists 5 .
+.It Ev UPKG_HOST
+This host's name in
+.Pa hosts/ ;
+by default the host name, without its domain.
+.It Ev UPKG_SYSTEM
+Act for another system:
+.Cm arch ,
+.Cm aur
+.Pq Arch, showing the AUR's names ,
+.Cm void ,
+.Cm debian ,
+.Cm fedora ,
+or
+.Cm openbsd .
+By default upkg finds the system from its package manager.
+.It Ev UPKG_AUR_HELPER
+The AUR helper on Arch,
+.Cm yay
+or
+.Cm paru ;
+by default the first installed, yay first.
+.It Ev UPKG_OUTPUT
+The output format, as
+.Fl o :
+.Cm human ,
+.Cm text ,
+or
+.Cm json .
+.It Ev UPKG_SEARCH_COLUMNS
+The columns of
+.Cm find Ns 's
+human output, separated by commas or spaces; by default
+.Cm name version installed repository size rank description .
+.It Ev UPKG_LS_COLUMNS
+The columns of
+.Cm ls Ns 's
+human output; by default
+.Cm name version repository size rank description .
+.It Ev UPKG_SEARCH_ORDER
+Where human output puts the best matches,
+.Cm first
+or
+.Cm last ;
+by default
+.Cm last ,
+just above the prompt.
+.It Ev UPKG_TABLE
+The tables' style:
+.Cm box ,
+with borders, the default, or
+.Cm plain .
+.It Ev UPKG_HEADER
+The headers' SGR code; by default
+.Ql 1;34 ,
+and
+.Ql 1;4;34
+in a plain table.
+.It Ev UPKG_FOOTER
+Repeat a table's header at its bottom when it has more rows than this; by
+default 4.
+.It Ev UPKG_ZEBRA
+The SGR code that shades every other row; by default
+.Ql 48;5;236 ,
+and empty for none.
+.It Ev UPKG_COLORS
+Colors that change or add to the defaults, as
+.Ar field Ns = Ns Ar SGR
+pairs, or
+.Ar field . Ns Ar value Ns = Ns Ar SGR
+for one value, separated by colons.
+The defaults:
+.Bd -literal -offset indent
+name=1;35 package=1;35 version=36 repository=34
+size=36 path=36 license=33 url=4;34 source=4;34
+depends=2 aur_votes=33 aur_popularity=32
+arch_installs=32 debian_installs=32 rank=1;32
+installed=32 Totals=1;35 grows=31 shrinks=32
+action.install=1;32 action.install-dep=32
+action.mark=1;36 action.mark-dep=36 action.drift=1;33
+action.remove=1;31 action.keep=2 action.absent=2
+action.ambiguous=1;35 action.unknown=1;31
+.Ed
+.Pp
+.Cm grows
+and
+.Cm shrinks
+color a change by its sign, such as the totals' net upgrade size.
+.It Ev UPKG_LABELS
+Labels for the human headers, as
+.Ar field Ns = Ns Ar LABEL
+pairs separated by colons; by default
+.Ql repository=REPO:installed=INS .
+.It Ev UPKG_LINKS
+Terminal hyperlinks:
+.Cm auto ,
+the default, which leaves them out on the Linux console, or
+.Cm off .
+.It Ev UPKG_REPOLOGY
+.Cm off
+never asks Repology.
+.It Ev UPKG_REPOLOGY_REPO
+Repology's repository for this system, such as
+.Cm debian_13 ;
+by default from
+.Pa /etc/os-release .
+.It Ev UPKG_DEBIAN_REPOLOGY
+Repology's repository for the Debian names, on other systems; by default
+.Cm debian_13 .
+.It Ev UPKG_FEDORA_REPOLOGY
+Repology's repository for the Fedora names, on other systems; by default
+.Cm fedora_45 .
+.It Ev UPKG_CACHE
+The cache, which holds the package index; by default
+.Pa /var/cache/upkg .
+.It Ev NO_COLOR
+Set and not empty, turns colors off.
+.El
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa /etc/upkg/config
+The system's settings.
+.It Pa ~/.config/upkg/config
+The user's settings.
+.El
+.Sh EXAMPLES
+.Bd -literal -offset indent
+# ~/.config/upkg/config
+UPKG_OUTPUT=text
+UPKG_TABLE=plain
+UPKG_COLORS='name=1;36:action.drift=33'
+UPKG_LISTS=/home/me/src/dotfiles/upkg
+.Ed
+.Sh SEE ALSO
+.Xr upkg 1 ,
+.Xr upkg-lists 5
+.Sh AUTHORS
+.An Mohamed Sobh
