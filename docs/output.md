@@ -286,9 +286,9 @@ own. An icon takes its cell's color, unless `[style.fields]` gives it one as
 `icon.KEY`. By default `installed.yes` is `good`, `installed.no` `muted`,
 `explicit.yes` and `outdated.update` `info`, `explicit.no` `muted`,
 `outdated.flagged` and `origin.community` `warn`, `origin.local` `note`, and the
-systems' logos their brand colors: Arch `#1793d1`, Void `#478061`, Debian
-`#d70a53`, Fedora `#51a2da`, and OpenBSD `#f2ca30`. apply's actions keep their
-rows' colors.
+systems' logos their brand colors among the terminal's 16, by hue: Arch
+`bright-blue`, Void `green`, Debian `red`, Fedora `blue`, and OpenBSD `yellow`.
+apply's actions keep their rows' colors.
 
 ```toml
 [style.fields]

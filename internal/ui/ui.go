@@ -81,15 +81,16 @@ var defaultStyles = []FieldStyle{
 	{"setting", color.Spec{Bold: true}}, {"from.environment", spec("warn", "bold")},
 	{"from.default", spec("muted")},
 	// Icons' own colors, where not their cells': what they mean, and the
-	// systems' brand colors. Emoji keep theirs.
+	// systems' brand colors among the terminal's 16, by hue. Emoji keep
+	// theirs.
 	{"icon.installed.yes", spec("good")}, {"icon.installed.no", spec("muted")},
 	{"icon.explicit.yes", spec("info")}, {"icon.explicit.no", spec("muted")},
 	{"icon.outdated.none", spec("good")}, {"icon.outdated.update", spec("info")},
 	{"icon.outdated.flagged", spec("warn")},
 	{"icon.origin.community", spec("warn")}, {"icon.origin.local", spec("note")},
-	{"icon.system.arch", spec("#1793d1")}, {"icon.system.void", spec("#478061")},
-	{"icon.system.debian", spec("#d70a53")}, {"icon.system.fedora", spec("#51a2da")},
-	{"icon.system.openbsd", spec("#f2ca30")},
+	{"icon.system.arch", spec("bright-blue")}, {"icon.system.void", spec("green")},
+	{"icon.system.debian", spec("red")}, {"icon.system.fedora", spec("blue")},
+	{"icon.system.openbsd", spec("yellow")},
 }
 
 // Defaults are the values of the settings Setup reads, when not set.

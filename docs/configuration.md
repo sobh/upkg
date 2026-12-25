@@ -488,11 +488,11 @@ icon.outdated.update  = { fg = "info" }
 icon.outdated.flagged = { fg = "warn" }
 icon.origin.community = { fg = "warn" }
 icon.origin.local     = { fg = "note" }
-icon.system.arch      = { fg = "#1793d1" }
-icon.system.void      = { fg = "#478061" }
-icon.system.debian    = { fg = "#d70a53" }
-icon.system.fedora    = { fg = "#51a2da" }
-icon.system.openbsd   = { fg = "#f2ca30" }
+icon.system.arch      = { fg = "bright-blue" }
+icon.system.void      = { fg = "green" }
+icon.system.debian    = { fg = "red" }
+icon.system.fedora    = { fg = "blue" }
+icon.system.openbsd   = { fg = "yellow" }
 header                = { fg = "header" }
 ```
 
