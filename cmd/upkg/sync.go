@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/sobh/upkg/internal/cache"
 	"github.com/sobh/upkg/internal/catalog"
+	"github.com/sobh/upkg/internal/index"
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/pkgmgr"
 	"github.com/sobh/upkg/internal/popularity"
@@ -35,8 +37,81 @@ const (
 	syncTimer   = "upkg-sync.timer"
 	lockMinutes = 120
 	cacheDays   = 7
-	namesDays   = 1
 )
+
+// obsolete are what older versions kept in the cache, relative to it, once
+// cache.Migrate moved what it moves: the index replaced the snapshot, the
+// popularity's index, the names, and its own directory; .sync in the
+// package files replaced sync/; file dates replaced the popularity's
+// stamp, and popcon.tsv's first line popcon.total.
+var obsolete = []string{
+	"snapshot", "names", "index", "sync", "catalog", "popularity",
+	"sources/popularity/index.tsv", "sources/popularity/stamp", "sources/popularity/popcon.total",
+}
+
+// packageFiles returns the package files' fields the index keeps, by this
+// system's names for them, the first file's of a name: id, category, tags,
+// loc, language, and rank. On Arch, the AUR's names count too.
+func packageFiles(cat output.Table, system string) map[string][6]string {
+	files := map[string][6]string{}
+	for _, row := range cat.Rows {
+		names := cat.Get(row, system)
+		if system == "arch" {
+			names += " " + cat.Get(row, "aur")
+		}
+		f := [6]string{row[0], cat.Get(row, "category"), cat.Get(row, "tags"), cat.Get(row, "loc"),
+			cat.Get(row, "language"), cat.Get(row, "rank")}
+		for _, name := range strings.Fields(names) {
+			if _, seen := files[name]; !seen {
+				files[name] = f
+			}
+		}
+	}
+	return files
+}
+
+// syncState is the file in the synced catalog that holds where it came
+// from and its ETag, tab-separated; its date is the last sync's.
+const syncState = ".sync"
+
+// readSyncState returns the synced catalog's URL and ETag, and when it
+// was last synced; empty without a synced catalog.
+func readSyncState(root string) (address, etag string, when time.Time) {
+	file := filepath.Join(cache.Packages(root), syncState)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return "", "", time.Time{}
+	}
+	address, etag, _ = strings.Cut(strings.TrimSpace(string(data)), "\t")
+	if info, err := os.Stat(file); err == nil {
+		when = info.ModTime()
+	}
+	return address, etag, when
+}
+
+// writeSyncState writes a catalog's URL and ETag into it, dated now.
+func writeSyncState(dir, address, etag string) {
+	cache.Write(filepath.Join(dir, syncState), []byte(address+"\t"+etag+"\n"))
+}
+
+// removeExpired removes the cache's expired files, as catalog clean does,
+// so that the cache does not grow without bounds.
+func (a *app) removeExpired(root string) {
+	for _, file := range a.cleanableFiles(root, false) {
+		os.Remove(file)
+	}
+}
+
+// removeObsolete removes what older versions kept in the cache; their
+// popcon.total once popcon.tsv has the total.
+func removeObsolete(root string) {
+	for _, path := range obsolete {
+		if path == "sources/popularity/popcon.total" && !popularity.HasTotal(filepath.Join(cache.Popularity(root), "popcon.tsv")) {
+			continue
+		}
+		os.RemoveAll(filepath.Join(root, path))
+	}
+}
 
 // updateOptions are catalog fill's and sync's options: -f and -j, and
 // for sync -l and -v.
@@ -59,7 +134,7 @@ func (a *app) newUpdater(o updateOptions) (*update.Updater, bool) {
 func (a *app) updater(u *update.Updater) (*update.Updater, error) {
 	source, ok := a.backend().(update.Source)
 	if !ok || a.system == "openbsd" {
-		return nil, &pkgmgr.Problem{Message: fmt.Sprintf("catalog fill does not support %s.", a.system), Code: exitUnsupported}
+		return nil, &pkgmgr.Problem{Message: fmt.Sprintf("index fill does not support %s.", a.system), Code: exitUnsupported}
 	}
 	u.System, u.Source, u.DryRun = a.system, source, a.opts.dryRun
 	u.Info, u.Log = a.ui.Info, os.Stderr
@@ -70,9 +145,9 @@ func (a *app) updater(u *update.Updater) (*update.Updater, error) {
 	return u, nil
 }
 
-// catalogFill fills the details of a directory of package files, the
+// indexFill fills the details of a directory of package files, the
 // catalog that came with upkg by default.
-func (a *app) catalogFill(args []string, o updateOptions) int {
+func (a *app) indexFill(args []string, o updateOptions) int {
 	u, ok := a.newUpdater(o)
 	if !ok {
 		return exitUsage
@@ -102,10 +177,10 @@ func writableDir(dir string) bool {
 	return err == nil && info.IsDir() && syscall.Access(dir, 2) == nil
 }
 
-// catalogRank writes the rank of each package file in a directory, from
+// indexRank writes the rank of each package file in a directory, from
 // its share of Arch's and Debian's systems that have it installed, as the
 // popularity index does.
-func (a *app) catalogRank(args []string) int {
+func (a *app) indexRank(args []string) int {
 	directory := a.locations().Shipped()
 	if len(args) > 0 {
 		directory = args[0]
@@ -223,10 +298,10 @@ func ownerName(info fs.FileInfo) string {
 	return ""
 }
 
-// catalogSync downloads the catalog, refreshes it from this system, puts
+// indexSync downloads the catalog, refreshes it from this system, puts
 // it in the cache, where it replaces the catalog that came with upkg, and
 // indexes the popularity of this system's packages.
-func (a *app) catalogSync(args []string, o updateOptions) int {
+func (a *app) indexSync(args []string, o updateOptions) int {
 	u, ok := a.newUpdater(o)
 	if !ok {
 		return exitUsage
@@ -234,7 +309,7 @@ func (a *app) catalogSync(args []string, o updateOptions) int {
 	if len(args) > 0 {
 		return a.usage("%s takes no arguments.", a.name())
 	}
-	again := []string{"catalog", "sync", "-j", strconv.Itoa(u.Jobs)}
+	again := []string{"index", "sync", "-j", strconv.Itoa(u.Jobs)}
 	if u.Force {
 		again = append(again, "-f")
 	}
@@ -249,16 +324,16 @@ func (a *app) catalogSync(args []string, o updateOptions) int {
 	}
 	force := u.Force
 	root, _ := a.cacheRoot()
-	work := filepath.Join(root, "sync")
 	address := a.settings.Or("UPKG_SYNC_URL", syncURL)
 	if a.opts.dryRun {
 		a.ui.Info("Would download %s, refresh it from %s, and put it in %s.", address, a.system,
-			filepath.Join(root, "catalog"))
+			cache.Packages(root))
 		return exitOK
 	}
-	if err := os.MkdirAll(work, 0o755); err != nil {
+	if err := os.MkdirAll(root, 0o755); err != nil {
 		return a.failure(err)
 	}
+	cache.Migrate(root)
 	// One sync at a time; a lock older than lockMinutes was left behind.
 	lock := filepath.Join(root, "sync.lock")
 	if info, err := os.Stat(lock); err == nil && time.Since(info.ModTime()) > lockMinutes*time.Minute {
@@ -273,27 +348,27 @@ func (a *app) catalogSync(args []string, o updateOptions) int {
 	// Download, unless the catalog is there and the server says it has not
 	// changed since.
 	a.ui.Info("Downloading %s...", address)
-	// The saved ETag belongs to the URL in the stamp: a new URL downloads.
+	// The saved ETag belongs to the saved URL: a new URL downloads.
 	etag := ""
-	stamp, _ := os.ReadFile(filepath.Join(work, "stamp"))
-	if data, err := os.ReadFile(filepath.Join(work, "etag")); err == nil && !force &&
-		isDir(filepath.Join(root, "catalog")) && strings.TrimSpace(string(stamp)) == address {
-		etag = strings.TrimSpace(string(data))
+	if from, tag, _ := readSyncState(root); !force && from == address {
+		etag = tag
 	}
-	tarball := filepath.Join(work, "catalog.tar.gz")
+	tarball := filepath.Join(root, "sources", "packages.tar.gz.part")
+	defer os.Remove(tarball)
 	unchanged, newTag, err := download(address, tarball, etag)
 	if err != nil {
 		a.ui.Error("Cannot download %s.", address)
 		return exitUnsupported
 	}
 	if unchanged {
-		cache.Write(filepath.Join(work, "stamp"), []byte(address+"\n"))
-		a.ui.Info("The catalog is up to date.")
-		a.writeSnapshot(root)
+		writeSyncState(cache.Packages(root), address, etag)
+		a.ui.Info("The package files are up to date.")
 		a.syncPopularity(root, force)
+		a.writeIndex(root, true)
+		a.removeExpired(root)
 		return exitOK
 	}
-	fresh := filepath.Join(work, "catalog.new")
+	fresh := cache.Packages(root) + ".new"
 	os.RemoveAll(fresh)
 	defer os.RemoveAll(fresh)
 	count, err := unpackPackages(tarball, fresh)
@@ -314,15 +389,16 @@ func (a *app) catalogSync(args []string, o updateOptions) int {
 		made, err := full.Run(fresh)
 		changes = len(made)
 		if err != nil {
-			a.ui.Info("Keeping the catalog as downloaded.")
+			a.ui.Info("Keeping the package files as downloaded.")
 		}
 	} else {
-		a.ui.Info("Keeping the catalog as downloaded.")
+		a.ui.Info("Keeping the package files as downloaded.")
 	}
 
-	// Swap the new catalog in.
+	// Swap the new catalog in, with where it came from.
 	readable(fresh)
-	current, old := filepath.Join(root, "catalog"), filepath.Join(root, "catalog.old")
+	writeSyncState(fresh, address, newTag)
+	current, old := cache.Packages(root), cache.Packages(root)+".old"
 	os.RemoveAll(old)
 	if isDir(current) {
 		os.Rename(current, old)
@@ -331,56 +407,111 @@ func (a *app) catalogSync(args []string, o updateOptions) int {
 		return a.failure(err)
 	}
 	os.RemoveAll(old)
-	os.Remove(tarball)
-	cache.Write(filepath.Join(work, "stamp"), []byte(address+"\n"))
-	// Keep the new ETag only now that its catalog is in: a failed unpack
-	// keeps the old one, so the next sync downloads again.
-	if newTag != "" {
-		cache.Write(filepath.Join(work, "etag"), []byte(newTag+"\n"))
-	} else {
-		os.Remove(filepath.Join(work, "etag"))
-	}
-	// The catalog changed: read the new one. A fresh list of installable
-	// names, for completion.
+	// The catalog changed: read the new one.
 	a.catalogLoaded = false
-	os.Remove(filepath.Join(root, "names", a.system))
-	a.backend().Available()
-	a.writeSnapshot(root)
 	a.syncPopularity(root, force)
+	a.writeIndex(root, true)
+	a.removeExpired(root)
 	a.ui.Info("Synced %d packages; %d details from %s.", count, changes, a.system)
 	return exitOK
 }
 
-// catalogSnapshot refreshes the snapshot of pacman's package lists, on
-// Arch, as the cache's owner; quietly when there is no cache, as pacman's
-// hook runs it after every transaction.
-func (a *app) catalogSnapshot(args []string) int {
+// indexUpdate builds the package index from the sources on this system,
+// as the cache's owner; quietly when there is no cache, as pacman's hook
+// runs it after every transaction.
+func (a *app) indexUpdate(args []string) int {
 	if len(args) > 0 {
 		return a.usage("%s takes no arguments.", a.name())
 	}
 	root, _ := a.cacheRoot()
-	if a.system != "arch" || !isDir(root) {
+	if !isDir(root) {
 		return exitOK
 	}
-	if code, done := a.asCacheOwner("catalog", "snapshot"); done {
+	if code, done := a.asCacheOwner("index", "update"); done {
 		return code
 	}
 	if a.opts.dryRun {
-		a.ui.Info("Would write pacman's package lists to %s.", pkgmgr.SnapshotDir(root))
+		a.ui.Info("Would write the package index to %s.", index.File(root))
 		return exitOK
 	}
-	a.writeSnapshot(root)
+	cache.Migrate(root)
+	a.writeIndex(root, false)
 	return exitOK
 }
 
-// writeSnapshot writes the snapshot of pacman's package lists, on Arch,
-// into the cache, which this user owns.
-func (a *app) writeSnapshot(root string) {
-	if a.system != "arch" {
+// writeIndex writes the package index into the cache, which this user
+// owns: every installable package's line, from the package manager where
+// it has an Indexer, else its name alone, with its popularity. Whether a
+// package is behind upstream comes from Repology with upstream, else from
+// the index before, so that pacman's hook stays off the network.
+func (a *app) writeIndex(root string, upstream bool) {
+	begun, err := index.Begin(root)
+	if err != nil {
+		a.ui.Info("Cannot write the package index.")
 		return
 	}
-	if pkgmgr.WritePacmanSnapshot(pkgmgr.SnapshotDir(root)) != nil {
-		a.ui.Info("Cannot write the snapshot of pacman's package lists.")
+	b, ok := a.backend().(pkgmgr.Indexer)
+	if !ok {
+		return
+	}
+	rows, dbs, err := b.IndexRows()
+	if err != nil {
+		a.ui.Info("Cannot read the package lists into the index.")
+		return
+	}
+	var names []string
+	seen := map[string]bool{}
+	for _, row := range rows {
+		if !seen[row[index.Name]] {
+			seen[row[index.Name]] = true
+			names = append(names, row[index.Name])
+		}
+	}
+	cat := a.catalogTable()
+	if cat == nil {
+		cat = &output.Table{}
+	}
+	behind := map[string]bool{}
+	if upstream {
+		behind = a.behindUpstream(*cat)
+	} else {
+		index.Read(root).Each(func(line []byte) {
+			if bytes.Contains(index.Field(line, index.Outdated), []byte("upstream")) {
+				behind[string(index.Field(line, index.Name))] = true
+			}
+		})
+	}
+	// The homepages: the package manager's lines', else its own.
+	homepages := map[string]popularity.Homepage{}
+	if len(dbs) > 0 {
+		for _, row := range rows {
+			if _, seen := homepages[row[index.Name]]; !seen && row[index.Repository] != "aur" {
+				homepages[row[index.Name]] = popularity.Homepage{Page: row[index.Page], Home: row[index.URL]}
+			}
+		}
+	} else if b, ok := a.backend().(pkgmgr.Homepager); ok {
+		homepages = b.AllHomepages()
+	}
+	fields := popularity.Fields(a.system, *cat, names, behind, homepages,
+		popularity.Read(cache.Popularity(root)))
+	files := packageFiles(*cat, a.system)
+	for _, row := range rows {
+		copy(row[index.ArchInstalls:], fields[row[index.Name]])
+		if f, ok := files[row[index.Name]]; ok {
+			row[index.ID], row[index.Category], row[index.Tags] = f[0], f[1], f[2]
+			row[index.Loc], row[index.Language] = f[3], f[4]
+			if row[index.Rank] == "" {
+				row[index.Rank] = f[5]
+			}
+		}
+	}
+	if err := index.Write(root, rows, dbs, begun); err != nil {
+		a.ui.Info("Cannot write the package index.")
+		return
+	}
+	removeObsolete(root)
+	if upstream {
+		a.ui.Info("Indexed %d packages.", len(names))
 	}
 }
 
@@ -487,32 +618,13 @@ func unpackPackages(tarball, dir string) (int, error) {
 }
 
 // syncPopularity refreshes the popularity sources, weekly, and the AUR's
-// every popularity.AURHours, as search reads it; then it indexes this
-// system's packages, readable by everyone.
+// every popularity.AURHours, as search reads it, readable by everyone.
 func (a *app) syncPopularity(root string, force bool) {
-	dir := filepath.Join(root, "popularity")
+	dir := cache.Popularity(root)
 	if failed := popularity.New().Refresh(dir, force); len(failed) > 0 {
 		a.ui.Info("Keeping the last popularity of: %s.", strings.Join(failed, " "))
 	}
-	sources := popularity.Read(dir)
-	if sources.Empty() {
-		return
-	}
-	cat := a.catalogTable()
-	if cat == nil {
-		cat = &output.Table{}
-	}
-	names := a.backend().Available()
-	behind := a.behindUpstream(*cat)
-	homepages := map[string]popularity.Homepage{}
-	if b, ok := a.backend().(pkgmgr.Homepager); ok {
-		homepages = b.AllHomepages()
-	}
-	if err := popularity.Index(dir, a.system, *cat, names, behind, homepages, sources); err != nil {
-		a.ui.Info("Cannot index the popularity of this system's packages.")
-	}
 	readable(dir)
-	a.ui.Info("Indexed the popularity of %d packages.", len(names))
 }
 
 // behindUpstream returns the catalog's packages whose version on this

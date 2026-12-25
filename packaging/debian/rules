@@ -13,7 +13,7 @@ override_dh_auto_build:
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	go test ./...
-	UPKG_SYSTEM=debian UPKG_CATALOG=packages ./build/upkg catalog check
+	UPKG_SYSTEM=debian UPKG_INDEX=packages ./build/upkg index check
 endif
 
 # Go binaries have no DWARF for dwz to compress.

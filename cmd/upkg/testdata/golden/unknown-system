@@ -1,4 +1,4 @@
-$ upkg catalog ids
+$ upkg index ids
 exit 2
 --- stdout
 --- stderr

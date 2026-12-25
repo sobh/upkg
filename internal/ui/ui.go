@@ -95,6 +95,12 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 		return nil, &Problem{fmt.Sprintf("Unknown table style: %s (box or plain)", table), 1}
 	}
 
+	// The header is repeated at the bottom of a table over this many rows.
+	footer, err := strconv.Atoi(s.Or("UPKG_FOOTER", "4"))
+	if err != nil || footer < 0 {
+		return nil, &Problem{fmt.Sprintf("Bad UPKG_FOOTER: %s (a number of rows)", s.Get("UPKG_FOOTER")), 1}
+	}
+
 	// The terminal's width: COLUMNS when exported, else asked.
 	width := atoi(env["COLUMNS"])
 	if stdoutTerminal && width == 0 {
@@ -105,6 +111,7 @@ func Setup(formatOption string, s config.Settings, environ []string, term Termin
 		Unicode: utf8Locale(env),
 		Width:   width,
 		Labels:  pairs(defaultLabels + ":" + s.Get("UPKG_LABELS")),
+		Footer:  footer,
 	}
 	human := stdoutTerminal && u.Format == Human
 	// Links in terminals that show them; the Linux console would print them.

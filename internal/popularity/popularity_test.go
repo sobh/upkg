@@ -26,8 +26,7 @@ func sources(t *testing.T) (string, *Sources) {
 	dir := t.TempDir()
 	files := map[string]string{
 		"pkgstats.tsv": "ripgrep\t79.79\nyay-bin\t6.89\npython-requests\t90.32\n",
-		"popcon.tsv":   "ripgrep\t15069\t5192\ndpkg\t299082\t273711\npython3-requests\t100000\t1\n",
-		"popcon.total": "299082\n",
+		"popcon.tsv":   "\t299082\nripgrep\t15069\t5192\ndpkg\t299082\t273711\npython3-requests\t100000\t1\n",
 		"aur.tsv":      "yay-bin\t372\t2.559136\t13.1.0-1\t\thttps://github.com/Jguer/yay\nold\t1\t0.000058\t1-1\tflagged\t\n",
 	}
 	for name, text := range files {
@@ -53,8 +52,8 @@ func TestPopularity(t *testing.T) {
 	}
 }
 
-func TestIndex(t *testing.T) {
-	dir, s := sources(t)
+func TestFields(t *testing.T) {
+	_, s := sources(t)
 	cat := output.Table{
 		Fields: []string{"id", "url", "repo", "stars", "arch", "aur", "debian"},
 		Rows:   [][]string{{"rg", "", "https://github.com/BurntSushi/ripgrep", "71144", "ripgrep", "", "ripgrep"}},
@@ -63,13 +62,13 @@ func TestIndex(t *testing.T) {
 		"ripgrep":         {Page: "https://archlinux.org/packages/extra/x86_64/ripgrep/", Home: "https://example.org"},
 		"python-requests": {Home: "https://github.com/psf/requests.git"},
 	}
-	err := Index(dir, "arch", cat, []string{"ripgrep", "yay-bin", "python-requests", "old"},
-		map[string]bool{"ripgrep": true}, homepages, s)
-	if err != nil {
-		t.Fatal(err)
+	names := []string{"ripgrep", "yay-bin", "python-requests", "old"}
+	all := Fields("arch", cat, names, map[string]bool{"ripgrep": true}, homepages, s)
+	var lines []string
+	for _, name := range names {
+		lines = append(lines, name+"\t"+strings.Join(all[name], "\t"))
 	}
-	data, _ := os.ReadFile(filepath.Join(dir, "index.tsv"))
-	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	data := strings.Join(lines, "\n")
 	want := []string{
 		// The catalog's repository wins as the source; its url is empty, so
 		// the homepage is the package manager's.
@@ -187,30 +186,38 @@ func TestHasDescriptions(t *testing.T) {
 	}
 }
 
-// Refresh downloads the sources weekly, the AUR's dump every AURHours or
-// at once without descriptions, and stamps only a download of them all.
+// Refresh downloads Arch's and Debian's sources weekly, or Debian's at
+// once without its total, and the AUR's dump every AURHours or at once
+// without descriptions; a source not due is left as it was.
 func TestRefresh(t *testing.T) {
 	old := time.Now().Add(-(AURHours + 1) * time.Hour)
+	week := time.Now().Add(-8 * 24 * time.Hour)
+	withTotal, withoutTotal := "\t2\na\t1\t1\n", "a\t1\t1\n"
 	for _, tc := range []struct {
 		name       string
 		aur        string
 		aurTime    time.Time
-		stampTime  time.Time
+		popcon     string
+		weeklyTime time.Time
 		want       []string // the sources asked for
 		wantFailed int
 	}{
-		{"fresh", "a\t1\t0\t1-1\t\t\tA\n", time.Now(), time.Now(), nil, 0},
-		{"without descriptions", "a\t1\t0\t1-1\t\t\n", time.Now(), time.Now(), []string{AURDumpURL}, 0},
-		{"old dump", "a\t1\t0\t1-1\t\t\tA\n", old, time.Now(), []string{AURDumpURL}, 0},
-		{"missing dump", "", time.Time{}, time.Now(), []string{AURDumpURL}, 0},
-		{"old stamp", "a\t1\t0\t1-1\t\t\tA\n", time.Now(), time.Now().Add(-8 * 24 * time.Hour),
-			[]string{PkgstatsURL, PopconURL, AURDumpURL}, 2},
+		{"fresh", "a\t1\t0\t1-1\t\t\tA\n", time.Now(), withTotal, time.Now(), nil, 0},
+		{"without descriptions", "a\t1\t0\t1-1\t\t\n", time.Now(), withTotal, time.Now(), []string{AURDumpURL}, 0},
+		{"old dump", "a\t1\t0\t1-1\t\t\tA\n", old, withTotal, time.Now(), []string{AURDumpURL}, 0},
+		{"missing dump", "", time.Time{}, withTotal, time.Now(), []string{AURDumpURL}, 0},
+		{"without total", "a\t1\t0\t1-1\t\t\tA\n", time.Now(), withoutTotal, time.Now(), []string{PopconURL}, 1},
+		{"old weekly", "a\t1\t0\t1-1\t\t\tA\n", time.Now(), withTotal, week,
+			[]string{PkgstatsURL, PopconURL}, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			stamp := filepath.Join(dir, "stamp")
-			os.WriteFile(stamp, nil, 0o644)
-			os.Chtimes(stamp, tc.stampTime, tc.stampTime)
+			weekly := map[string]string{"pkgstats.tsv": "a\t1\n", "popcon.tsv": tc.popcon}
+			for name, text := range weekly {
+				file := filepath.Join(dir, name)
+				os.WriteFile(file, []byte(text), 0o644)
+				os.Chtimes(file, tc.weeklyTime, tc.weeklyTime)
+			}
 			if tc.aur != "" {
 				file := filepath.Join(dir, "aur.tsv")
 				os.WriteFile(file, []byte(tc.aur), 0o644)
@@ -230,19 +237,22 @@ func TestRefresh(t *testing.T) {
 					t.Errorf("did not ask %s: %v", address, f.asked)
 				}
 			}
-			if tc.want != nil && !HasDescriptions(filepath.Join(dir, "aur.tsv")) {
+			if f.asked[AURDumpURL] > 0 && !HasDescriptions(filepath.Join(dir, "aur.tsv")) {
 				t.Error("aur.tsv not downloaded again")
 			}
-			// The AUR's dump alone leaves the stamp as it was.
-			if info, err := os.Stat(stamp); err != nil || !info.ModTime().Equal(tc.stampTime) {
-				t.Errorf("stamp changed: %v", info.ModTime())
+			// A failed source keeps its last download.
+			for name, text := range weekly {
+				if data, _ := os.ReadFile(filepath.Join(dir, name)); string(data) != text {
+					t.Errorf("%s changed: %q", name, data)
+				}
 			}
 		})
 	}
 }
 
-// A download of every source stamps them.
-func TestRefreshStamps(t *testing.T) {
+// popcon.tsv starts with the total, dpkg's installs; an older version's
+// popcon.total stands in for it.
+func TestRefreshAll(t *testing.T) {
 	dir := t.TempDir()
 	client, _ := fakeClient(map[string]string{
 		PkgstatsURL: `{"total":1,"packagePopularities":[{"name":"ripgrep","count":2,"popularity":79.79}]}`,
@@ -252,7 +262,17 @@ func TestRefreshStamps(t *testing.T) {
 	if failed := client.Refresh(dir, true); len(failed) > 0 {
 		t.Fatalf("failed: %v", failed)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "stamp")); err != nil {
-		t.Error("no stamp")
+	data, _ := os.ReadFile(filepath.Join(dir, "popcon.tsv"))
+	if !strings.HasPrefix(string(data), "\t299082\n") || Read(dir).total != 299082 {
+		t.Errorf("popcon.tsv: %q", data)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 3 {
+		t.Errorf("files: %v", entries)
+	}
+	old := t.TempDir()
+	os.WriteFile(filepath.Join(old, "popcon.tsv"), []byte("ripgrep\t1\t1\n"), 0o644)
+	os.WriteFile(filepath.Join(old, "popcon.total"), []byte("4\n"), 0o644)
+	if HasTotal(filepath.Join(old, "popcon.tsv")) || Read(old).total != 4 {
+		t.Error("an older version's popcon.total")
 	}
 }

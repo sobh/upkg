@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/sobh/upkg/internal/index"
 )
 
 func recorded(t *testing.T, name string) string {
@@ -73,21 +76,41 @@ func TestPopularity(t *testing.T) {
 }
 
 // The AUR's dump as catalog sync keeps it, aur.tsv: name, votes,
-// popularity, version, flagged, homepage, and description.
+// popularity, version, flagged, homepage, and description; aurIndex makes
+// it the index's AUR lines.
 const dump = "yay-bin\t372\t2.559136\t13.1.0-1\t\thttps://github.com/Jguer/yay\tYet another yogurt. Pacman wrapper and AUR helper.\n" +
 	"yay-git\t100\t0.5\t13.1.0.r1-1\tflagged\thttps://github.com/Jguer/yay\tAn AUR helper (git)\n" +
 	"paru\t500\t9.1\t2.0-1\t\thttps://github.com/Morganamilo/paru\tFeature packed AUR HELPER\n" +
 	"helper-in-url\t1\t0\t1-1\t\thttps://example.org/aur-helper\tNothing to see\n" +
 	"aa\t1\t0.5\t1-1\t\t\tTies sort by name: aur helper\n"
 
-func TestSearchDump(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "aur.tsv")
-	os.WriteFile(file, []byte(dump), 0o644)
-	found, ok := searchDump(file, "AUR-HELPER")
+// aurIndex writes the dump's packages into a cache's index, as the AUR's
+// lines, with their votes, popularity, and flags.
+func aurIndex(t *testing.T) string {
+	t.Helper()
+	cache := t.TempDir()
+	var rows [][]string
+	for _, line := range lines(dump) {
+		f := strings.Split(line, "\t")
+		row := make([]string, index.Fields)
+		row[index.Name], row[index.Version], row[index.Repository] = f[0], f[3], "aur"
+		row[index.URL], row[index.Description] = f[5], f[6]
+		row[index.AURVotes], row[index.AURPopularity], row[index.Outdated] = f[1], f[2], f[4]
+		rows = append(rows, row)
+	}
+	if err := index.Write(cache, rows, nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return cache
+}
+
+func TestSearchIndexAUR(t *testing.T) {
+	b := &arch{env: Env{Cache: aurIndex(t)}}
+	found, ok := b.searchIndexAUR("AUR-HELPER")
 	if !ok || len(found) != 0 {
 		t.Errorf("only in a homepage: %v, %v", found, ok)
 	}
-	found, ok = searchDump(file, "Aur")
+	found, ok = b.searchIndexAUR("Aur")
 	var names []string
 	for _, p := range found {
 		names = append(names, p.Name)
@@ -100,21 +123,24 @@ func TestSearchDump(t *testing.T) {
 		aurPopularity(p.Popularity) != "0.5" || p.Description != "An AUR helper (git)" {
 		t.Errorf("yay-git = %+v", p)
 	}
-	if found, ok = searchDump(file, "yay-"); !ok || len(found) != 2 {
+	if found, ok = b.searchIndexAUR("yay-"); !ok || len(found) != 2 {
 		t.Errorf("by name: %v", found)
 	}
 	// Not a term the AUR takes: none from the AUR.
-	if found, ok = searchDump(file, "^yay"); !ok || found != nil {
+	if found, ok = b.searchIndexAUR("^yay"); !ok || found != nil {
 		t.Errorf("a regular expression: %v, %v", found, ok)
 	}
-	// Without descriptions, as an older upkg wrote it, or missing: the
-	// AUR's API is asked instead.
-	os.WriteFile(file, []byte("yay-bin\t372\t2.559136\t13.1.0-1\t\thttps://github.com/Jguer/yay\n"), 0o644)
-	if _, ok = searchDump(file, "yay"); ok {
-		t.Error("searched a dump without descriptions")
+	// Without an index, or without the AUR's lines in it: the AUR's API
+	// is asked instead.
+	if _, ok = (&arch{env: Env{Cache: t.TempDir()}}).searchIndexAUR("yay"); ok {
+		t.Error("searched a missing index")
 	}
-	if _, ok = searchDump(filepath.Join(t.TempDir(), "none"), "yay"); ok {
-		t.Error("searched a missing dump")
+	cache := t.TempDir()
+	row := make([]string, index.Fields)
+	row[index.Name], row[index.Version], row[index.Repository] = "bash", "5.3-1", "core"
+	index.Write(cache, [][]string{row}, nil, time.Now())
+	if _, ok = (&arch{env: Env{Cache: cache}}).searchIndexAUR("yay"); ok {
+		t.Error("searched an index without the AUR's lines")
 	}
 }
 
@@ -162,13 +188,10 @@ exit $status
 	}
 }
 
-// The foreign packages are compared with the AUR's dump.
+// The foreign packages are compared with the index's AUR lines.
 func TestAURUpgradable(t *testing.T) {
 	stubs(t, map[string]string{"vercmp": vercmpStub})
-	dir := t.TempDir()
-	os.MkdirAll(filepath.Join(dir, "popularity"), 0o755)
-	os.WriteFile(filepath.Join(dir, "popularity", "aur.tsv"), []byte(dump), 0o644)
-	b := &arch{env: Env{LookPath: exec.LookPath, Cache: dir}}
+	b := &arch{env: Env{LookPath: exec.LookPath, Cache: aurIndex(t)}}
 	got := b.aurUpgradable(map[string]string{"yay-bin": "13.0.0-1", "paru": "2.0-1", "aa": "2-1"})
 	if strings.Join(got, " ") != "yay-bin" {
 		t.Errorf("upgradable: %v", got)

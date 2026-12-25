@@ -1,0 +1,7 @@
+ChiPass-2026.11.2_1: cmd:ChiPass-2026.11.2_1 (https://repo-default.voidlinux.org/current)
+ChiPass-2026.11.2_1: cmd:ChiPass-cli-2026.11.2_1 (https://repo-default.voidlinux.org/current)
+ChiPass-2026.11.2_1: cmd:ChiPass-cr-recovery-2026.11.2_1 (https://repo-default.voidlinux.org/current)
+ChiPass-2026.11.2_1: cmd:ChiPass-proxy-2026.11.2_1 (https://repo-default.voidlinux.org/current)
+bat-0.27.0_1: cmd:bat-0.27.0_1 (https://repo-default.voidlinux.org/current)
+zsh-5.9.3_1: cmd:zsh-5.9.3-5.9.3_1 (https://repo-default.voidlinux.org/current)
+zsh-5.9.3_1: cmd:zsh-5.9.3_1 (https://repo-default.voidlinux.org/current)

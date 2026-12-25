@@ -1,4 +1,0 @@
-$ upkg catalog snapshot
-exit 0
---- stdout
---- stderr

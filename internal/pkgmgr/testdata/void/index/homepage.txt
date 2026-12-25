@@ -1,0 +1,4 @@
+ChiPass-2026.11.2_1: https://chipass.org/ (https://repo-default.voidlinux.org/current)
+base-system-0.114_2: https://www.voidlinux.org (https://repo-default.voidlinux.org/current)
+bat-0.27.0_1: https://github.com/sharkdp/bat (https://repo-default.voidlinux.org/current)
+zsh-5.9.3_1: https://www.zsh.org (https://repo-default.voidlinux.org/current)

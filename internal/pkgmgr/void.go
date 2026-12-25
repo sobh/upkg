@@ -75,7 +75,12 @@ func (b *void) Upgrade(r *system.Runner, o UpgradeOptions) error {
 
 // Search reads xbps-query -Rs: "[*] name-version  description", [*] when
 // installed.
+// Search reads the index, when it is current, as xbps-query -Rs does: the
+// term in a package's pkgver or description, ignoring case; else asks it.
 func (b *void) Search(term string) (Records, error) {
+	if records, ok := b.searchIndex(term); ok {
+		return records, nil
+	}
 	out, err := query("xbps-query", "-Rs", term)
 	var records Records
 	spaces := regexp.MustCompile(`^[^ ]+ +[^ ]+ +`)
@@ -94,9 +99,14 @@ func (b *void) Search(term string) (Records, error) {
 	return records, err
 }
 
-// Info reads xbps-query -R's "key: value" lines, values continued on
-// tab-indented lines.
+// Info reads the index, when it is current, else xbps-query -R.
 func (b *void) Info(names []string) (Records, error) {
+	return indexInfo(b.env.Cache, names, b.xbpsInfo)
+}
+
+// xbpsInfo reads xbps-query -R's "key: value" lines, values continued on
+// tab-indented lines.
+func (b *void) xbpsInfo(names []string) (Records, error) {
 	var records Records
 	var failed error
 	versions := regexp.MustCompile(`[<>=][^ ]*`)
@@ -274,11 +284,21 @@ func (b *void) Installed() []string {
 	return uniqueSorted(withoutVersion(fieldsWith(out, 1)))
 }
 
-func (b *void) Available() []string {
-	return cachedNames(b.env.Cache, "void", func() []string {
-		out, _ := quiet("xbps-query", "-Rs", "")
-		return withoutVersion(fieldsWith(out, 1))
-	})
+func (b *void) Available() []string { return b.AvailableWith("") }
+
+// AvailableWith returns the installable names that start with a prefix:
+// from the index, else from the package manager.
+func (b *void) AvailableWith(prefix string) []string {
+	if names, ok := indexAvailable(b.env.Cache, prefix); ok {
+		return names
+	}
+	return withPrefix(b.listAvailable(), prefix)
+}
+
+// listAvailable asks the package manager for the installable names.
+func (b *void) listAvailable() []string {
+	out, _ := quiet("xbps-query", "-Rs", "")
+	return withoutVersion(fieldsWith(out, 1))
 }
 
 func (b *void) Upgradable() []string {
@@ -292,6 +312,9 @@ func (b *void) Upgradable() []string {
 }
 
 func (b *void) Has(name string) bool {
+	if has, ok := indexHas(b.env.Cache, name); ok {
+		return has
+	}
 	_, ok := quiet("xbps-query", "-R", name)
 	return ok
 }

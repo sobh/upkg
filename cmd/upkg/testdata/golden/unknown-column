@@ -1,4 +1,4 @@
-$ upkg -c id,bogus catalog show bat
+$ upkg -c id,bogus index show bat
 exit 0
 --- stdout
 bat

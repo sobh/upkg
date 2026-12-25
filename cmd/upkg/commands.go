@@ -281,7 +281,7 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 // Command groups, in the help.
 var (
 	packageGroup     = &cobra.Group{ID: "packages", Title: "Package commands:"}
-	catalogGroup     = &cobra.Group{ID: "catalog", Title: "Groups and the catalog:"}
+	catalogGroup     = &cobra.Group{ID: "index", Title: "Groups and the index:"}
 	catCommands      = &cobra.Group{ID: "commands", Title: "Commands:"}
 	maintenanceGroup = &cobra.Group{ID: "maintenance", Title: "Maintenance commands:"}
 )
@@ -314,7 +314,7 @@ func alias(cmd *cobra.Command, aliases ...string) *cobra.Command {
 func (a *app) commandTree() *cobra.Command {
 	cobra.EnableCommandSorting = false
 	root := &cobra.Command{Use: "upkg [OPTION...] COMMAND [ARGUMENT...]",
-		Short: "One package command and package catalog", Long: rootHelp,
+		Short: "One package command and package index", Long: rootHelp,
 		Args: cobra.ArbitraryArgs, SilenceErrors: true, SilenceUsage: true,
 		ValidArgsFunction: completeAliases,
 		CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true},
@@ -356,7 +356,7 @@ func (a *app) commandTree() *cobra.Command {
 	root.RegisterFlagCompletionFunc("columns", a.completeColumns)
 	root.AddCommand(in(packageGroup, a.packageCommands()...)...)
 	root.AddCommand(hidden(a.namesCommand())...)
-	root.AddCommand(in(catalogGroup, a.groupTree(), a.catalogTree())...)
+	root.AddCommand(in(catalogGroup, a.groupTree(), a.indexTree())...)
 	root.InitDefaultHelpFlag()
 	root.Flags().Lookup("help").Usage = "Print this help, or with a command, its own"
 	return root
@@ -453,7 +453,7 @@ update.`,
 		func(args []string) int { return a.list(args, lo) }), "list", "versions")
 	list.Flags().BoolVarP(&lo.explicit, "explicit", "e", false, "Only the packages installed by name")
 	list.Flags().BoolVarP(&lo.upgradable, "upgradable", "u", false, "Only the packages with an update")
-	list.Flags().StringVarP(&lo.sort, "sort", "s", "name", "Sort by `FIELD`, such as size or rank")
+	list.Flags().StringVarP(&lo.sort, "sort", "s", "name", "Sort by `FIELD`, such as size or rank; -FIELD reverses")
 	list.RegisterFlagCompletionFunc("sort", values(listFields...))
 
 	var c pkgmgr.CleanOptions
@@ -481,8 +481,8 @@ packages.`,
 		upgrade,
 		find,
 		a.command("info PACKAGE...", "Describe packages", details{
-			long: `Describe packages from the package lists, and on Arch the AUR's, with the
-catalog's details and their popularity.` + packageNote,
+			long: `Describe packages from the package index, and on Arch the AUR's, with
+their package files' details and their popularity.` + packageNote,
 			example: `  upkg info ripgrep
   upkg -o json info bat`}, a.completePackages(false), query("info")),
 		list,
@@ -500,14 +500,14 @@ word has no slash.`,
 
 // sortFlag gives a command whose table ls's fields make -s, to sort it.
 func (a *app) sortFlag(cmd *cobra.Command) {
-	cmd.Flags().StringVarP(&a.previewSort, "sort", "s", "", "Sort what it prints by `FIELD`, such as size or rank")
+	cmd.Flags().StringVarP(&a.previewSort, "sort", "s", "", "Sort what it prints by `FIELD`, such as size or rank; -FIELD reverses")
 	cmd.RegisterFlagCompletionFunc("sort", values(listFields...))
 }
 
 // packageNote is how the commands that take packages read them.
 const packageNote = `
 
-A PACKAGE is a catalog id, used under its name on this system; else this
+A PACKAGE is a package id, used under its name on this system; else this
 system's package of that name; else an Arch package name, such as fd, or a
 Repology project, used under its package name on this system, such as
 fd-find on Debian; else any other name, passed on as it is.`
@@ -526,14 +526,14 @@ too), or with -i the installed ones, all or those starting with PREFIX.`}, nil,
 func (a *app) groupTree() *cobra.Command {
 	group := a.parent("group [COMMAND]", "List groups, or install, show, or print their packages", details{
 		long: `List the groups, and their numbers of packages; or install, show, or print
-the packages of groups. A group is a file of catalog ids, one per line, in
+the packages of groups. A group is a file of package ids, one per line, in
 UPKG_GROUPS (by default ~/.config/upkg/groups).`,
 		example: `  upkg group
   upkg group add base desktop`}, a.groupList)
 	var column string
 	packages := a.command("packages [-S SYSTEM] GROUP...", "List the package names of groups", details{
-		long: `Print each catalog id of the groups, with its package names on this system,
-or with -S another's, such as void or aur.`,
+		long: `Print each package id of the groups, with its package names on this
+system, or with -S another's, such as void or aur.`,
 		example: `  upkg group packages base
   upkg group packages -S aur desktop`}, a.completeGroups,
 		func(args []string) int { return a.group("packages", args, column) })
@@ -545,33 +545,37 @@ or with -S another's, such as void or aur.`,
 	group.AddCommand(
 		alias(a.command("add GROUP...", "Install the packages of groups", details{
 			example: `  upkg group add base`}, a.completeGroups, sub("install")), "install"),
-		a.command("show GROUP...", "Show the catalog rows of groups", details{
+		a.command("show GROUP...", "Show the package files of groups", details{
 			example: `  upkg -o human group show base`}, a.completeGroups, sub("show")),
 		packages)
 	return group
 }
 
-func (a *app) catalogTree() *cobra.Command {
-	cat := a.parent("catalog COMMAND", "Show, search, sync, or clean the catalog, and list its tags", details{
-		long: `The catalog maps each package to its name on every system, with details
-such as its description, category, url, language, license, and size. upkg
-ships one, and catalog sync keeps the system's cache of it up to date.`,
-		example: `  upkg catalog find font
-  upkg catalog show bat`}, nil)
-	cat.AddGroup(catCommands, maintenanceGroup)
+func (a *app) indexTree() *cobra.Command {
+	idx := a.parent("index [COMMAND]", "Show the package index, or sync, schedule, or clean it", details{
+		long: `The package index is what upkg knows of every package this system can
+install: the package manager's details, popularity across systems, and the
+package files' names on every system, tags, and category. upkg builds it from
+those sources in /var/cache/upkg; index sync downloads them, daily when
+scheduled. Alone, index prints its state.`,
+		example: `  upkg index
+  upkg index sync
+  upkg index show bat`}, func() int { return a.indexStatus() })
+	idx.AddGroup(catCommands, maintenanceGroup)
 	directories := func(*cobra.Command, []string, string) ([]cobra.Completion, cobra.ShellCompDirective) {
 		return nil, cobra.ShellCompDirectiveFilterDirs
 	}
 	jobs := values("1", "2", "4", "8", "16")
 
 	var s updateOptions
-	sync := a.command("sync [-f] [-l] [-v] [-j JOBS]", "Download the latest catalog, and refresh it", details{
-		long: `Download the latest catalog into the system's cache, refresh it from this
-system's package manager, and fill what it misses from Repology and the git
-hosts. Runs as the cache's owner, _upkg, through doas or sudo.`,
-		example: `  upkg catalog sync
-  upkg catalog sync -lv`}, nil,
-		func(args []string) int { return a.catalogSync(args, s) })
+	sync := a.command("sync [-f] [-l] [-v] [-j JOBS]", "Download the sources, and build the index", details{
+		long: `Download the latest package files and popularity tables into the system's
+cache, refresh the package files from this system's package manager, fill
+what they miss from Repology and the git hosts, and build the index. Runs as
+the cache's owner, _upkg, through doas or sudo.`,
+		example: `  upkg index sync
+  upkg index sync -lv`}, nil,
+		func(args []string) int { return a.indexSync(args, s) })
 	sync.Flags().BoolVarP(&s.force, "force", "f", false, "Download even when unchanged")
 	sync.Flags().BoolVarP(&s.local, "local", "l", false, "Ask only the package manager")
 	sync.Flags().BoolVarP(&s.verbose, "verbose", "v", false, "Print every package and change")
@@ -580,62 +584,56 @@ hosts. Runs as the cache's owner, _upkg, through doas or sudo.`,
 
 	var all bool
 	clean := a.command("clean [-a]", "Remove expired entries from the cache", details{
-		long: `Remove the expired Repology answers and package name lists from the cache,
-or with -a all of them, and print what is left.`,
-		example: `  upkg catalog clean`}, nil,
-		func(args []string) int { return a.catalogClean(args, all) })
-	clean.Flags().BoolVarP(&all, "all", "a", false, "Remove every answer and list")
+		long: `Remove the expired Repology answers from the cache, or with -a all of them,
+and print what is left.`,
+		example: `  upkg index clean`}, nil,
+		func(args []string) int { return a.indexClean(args, all) })
+	clean.Flags().BoolVarP(&all, "all", "a", false, "Remove every answer")
 
 	var f updateOptions
-	fill := alias(a.command("fill [-f] [-j JOBS] [DIRECTORY]", "Fill the details of package files", details{
+	fill := a.command("fill [-f] [-j JOBS] [DIRECTORY]", "Fill the details of package files", details{
 		long: `Fill the details of a directory of package files, the one that came with
 upkg by default, from this system and the git hosts; see upkg(1).`,
-		example: `  upkg -n catalog fill packages`}, directories,
-		func(args []string) int { return a.catalogFill(args, f) }), "update")
+		example: `  upkg -n index fill packages`}, directories,
+		func(args []string) int { return a.indexFill(args, f) })
 	fill.Flags().BoolVarP(&f.force, "force", "f", false, "Overwrite the fields that have a value")
 	fill.Flags().StringVarP(&f.jobs, "jobs", "j", "8", "Fetch `JOBS` packages at once, from the network")
 	fill.RegisterFlagCompletionFunc("jobs", jobs)
 
 	var describe bool
-	ids := a.command("ids [-d] [PREFIX]", "Print the ids, for completion", details{
-		long: `Print the ids, or those starting with PREFIX; with -d, each with its
-description after a tab.`}, nil,
-		func(args []string) int { return a.catalogIDs(args, describe) })
+	ids := a.command("ids [-d] [PREFIX]", "Print the package files' ids, for completion", details{
+		long: `Print the package files' ids, or those starting with PREFIX; with -d, each
+with its description after a tab.`}, nil,
+		func(args []string) int { return a.indexIDs(args, describe) })
 	ids.Flags().BoolVarP(&describe, "descriptions", "d", false, "With each description")
 
-	cat.AddCommand(in(catCommands,
-		a.command("show [ID...]", "Show catalog rows", details{
-			example: `  upkg catalog show
-  upkg -o human -c id,name,stars catalog show git ripgrep`}, a.completeIDs, a.catalogShow),
-		alias(a.command("find TERM...", "Search the catalog for the ids matching every term", details{
-			long: `Print the ids whose id, name, description, category, or tags contain every
-term.`,
-			example: `  upkg catalog find font`}, nil, a.catalogSearch), "search"),
+	idx.AddCommand(in(catCommands,
+		a.command("show [ID...]", "Show the package files", details{
+			example: `  upkg index show
+  upkg -o human -c id,name,stars index show git ripgrep`}, a.completeIDs, a.indexShow),
 		a.command("tags", "List the tags and their numbers of packages", details{
-			example: `  upkg catalog tags
-  upkg -o human catalog tags`}, nil, a.catalogTags),
+			example: `  upkg index tags
+  upkg -o human index tags`}, nil, a.indexTags),
 		sync,
-		a.command("schedule [on|off|status]", "Turn the daily sync on or off, or print its state", details{
+		a.command("schedule [on|off]", "Turn the daily sync on or off", details{
 			long: `Turn the daily sync on or off, with a systemd timer or else _upkg's
-crontab, logging to the journal or syslog; or print its state, by default.`,
-			example: `  upkg catalog schedule on`}, values(
-			"on\tturn the daily sync on", "off\tturn the daily sync off", "status\tprint its state"),
-			a.catalogSchedule),
+crontab, logging to the journal or syslog; index alone prints its state.`,
+			example: `  upkg index schedule on`}, values(
+			"on\tturn the daily sync on", "off\tturn the daily sync off"),
+			a.indexSchedule),
 		clean)...)
-	cat.AddCommand(in(maintenanceGroup,
+	idx.AddCommand(in(maintenanceGroup,
 		a.command("check", "Check the package files", details{
 			long: `Check the package files for bad ids, TOML errors, unknown fields, values
-of the wrong type, and items of tags or groups that are not one word.`}, nil, a.catalogCheck),
+of the wrong type, and items of tags or groups that are not one word.`}, nil, a.indexCheck),
 		fill,
 		a.command("rank [DIRECTORY]", "Rank the package files by popularity", details{
 			long: `Rank the package files from 0 to 100 by their installs on Arch and Debian;
-see upkg(1).`}, directories, a.catalogRank))...)
-	cat.AddCommand(hidden(ids,
-		a.command("snapshot", "Write pacman's package lists to the cache", details{
-			long: `On Arch, write pacman's package lists to the cache, for search, info, and
-list to read instead of asking pacman; pacman's hook runs it after every
-transaction.`}, nil, a.catalogSnapshot))...)
-	return cat
+see upkg(1).`}, directories, a.indexRank))...)
+	idx.AddCommand(hidden(ids, a.command("update", "Build the index from the sources on this system", details{
+		long: `Build the index from the sources already on this system, without the
+network: pacman's hook runs it after every transaction.`}, nil, a.indexUpdate))...)
+	return idx
 }
 
 // completeCommands completes help's words: the commands, and their
@@ -687,7 +685,7 @@ func aliasesOf(cmd *cobra.Command, prefix string) []cobra.Completion {
 	return aliases
 }
 
-// completeIDs completes catalog ids, with their descriptions.
+// completeIDs completes package ids, with their descriptions.
 func (a *app) completeIDs(_ *cobra.Command, _ []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	var ids []cobra.Completion
 	if cat := a.catalogTable(); cat != nil {
@@ -700,7 +698,7 @@ func (a *app) completeIDs(_ *cobra.Command, _ []string, prefix string) ([]cobra.
 	return ids, cobra.ShellCompDirectiveNoFileComp
 }
 
-// completePackages completes catalog ids, then the system's package names:
+// completePackages completes package ids, then the system's package names:
 // those it can install, or the installed ones.
 func (a *app) completePackages(installed bool) cobra.CompletionFunc {
 	return func(cmd *cobra.Command, args []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {

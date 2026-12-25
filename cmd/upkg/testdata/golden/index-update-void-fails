@@ -1,0 +1,5 @@
+$ upkg index update
+exit 0
+--- stdout
+--- stderr
+upkg: Cannot read the package lists into the index.

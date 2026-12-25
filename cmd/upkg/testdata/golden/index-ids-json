@@ -1,0 +1,12 @@
+$ upkg -o json index ids z
+exit 0
+--- stdout
+[
+  {
+    "id": "zsh"
+  },
+  {
+    "id": "zsh-autosuggestions"
+  }
+]
+--- stderr

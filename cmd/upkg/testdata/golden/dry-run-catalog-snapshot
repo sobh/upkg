@@ -1,5 +1,0 @@
-$ upkg -n catalog snapshot
-exit 0
---- stdout
---- stderr
-upkg: Would write pacman's package lists to TMP/own-cache/snapshot.

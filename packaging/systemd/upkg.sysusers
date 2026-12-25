@@ -1,2 +1,2 @@
-# The user that syncs upkg's catalog and owns its cache.
-u _upkg - "upkg catalog sync" /var/cache/upkg
+# The user that syncs upkg's package index and owns its cache.
+u _upkg - "upkg index sync" /var/cache/upkg

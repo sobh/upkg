@@ -1,6 +1,0 @@
-$ upkg catalog fill -j
-exit 1
---- stdout
---- stderr
-upkg: error: Option -j needs a value.
-Usage: upkg catalog fill [-f] [-j JOBS] [DIRECTORY]

@@ -1,4 +1,4 @@
-COMMENT =		one package command and package catalog for several systems
+COMMENT =		one package command and package index for several systems
 
 GH_ACCOUNT =		sobh
 GH_PROJECT =		upkg

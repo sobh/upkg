@@ -1,6 +1,0 @@
-$ upkg catalog sync x
-exit 1
---- stdout
---- stderr
-upkg: error: catalog sync takes no arguments.
-Usage: upkg catalog sync [-f] [-l] [-v] [-j JOBS]

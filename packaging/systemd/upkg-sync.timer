@@ -1,7 +1,7 @@
-# Sync upkg's catalog daily, at a random time; a sync missed while the
+# Sync upkg's package index daily, at a random time; a sync missed while the
 # machine was off runs at the next boot.
 [Unit]
-Description=Sync the upkg catalog daily
+Description=Sync the upkg package index daily
 Documentation=man:upkg(1)
 
 [Timer]

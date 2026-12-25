@@ -33,7 +33,7 @@ func (a *app) locations() catalog.Locations {
 		config = filepath.Join(a.env["HOME"], ".config")
 	}
 	return catalog.Locations{
-		Override: a.settings.Get("UPKG_CATALOG"),
+		Override: a.settings.Get("UPKG_INDEX"),
 		ExeDir:   exeDir,
 		Cache:    a.cacheDir(),
 		Config:   config,
@@ -107,9 +107,9 @@ func (a *app) renderTo(w io.Writer, t output.Table, details bool, columns string
 	return output.Human(w, t, a.ui.Style)
 }
 
-// catalogShow prints catalog rows, all or those of ids, with every field
+// indexShow prints catalog rows, all or those of ids, with every field
 // and the rank per 10,000 lines of code.
-func (a *app) catalogShow(ids []string) int {
+func (a *app) indexShow(ids []string) int {
 	cat, err := a.locations().Load()
 	if err != nil {
 		return a.fail(err)
@@ -140,30 +140,9 @@ func rankPerLoc(rank, loc string) string {
 	return fmt.Sprintf("%.1f", r/(l/10000))
 }
 
-// catalogSearch prints the ids whose id, name, description, category, or
-// tags contain the term, ignoring case.
-func (a *app) catalogSearch(terms []string) int {
-	if len(terms) == 0 {
-		return a.usage("%s needs at least one term.", a.name())
-	}
-	cat, err := a.locations().Load()
-	if err != nil {
-		return a.fail(err)
-	}
-	t := output.Table{Fields: []string{"id", "description"}}
-	for _, row := range cat.Rows {
-		text := strings.Join([]string{row[0], cat.Get(row, "name"),
-			cat.Get(row, "description"), cat.Get(row, "category"), cat.Get(row, "tags")}, " ")
-		if hasTerms(text, terms) {
-			t.Rows = append(t.Rows, []string{row[0], cat.Get(row, "description")})
-		}
-	}
-	return a.done(a.render(t, false, a.opts.columns))
-}
-
-// catalogIDs prints the ids, or those starting with a prefix; with -d,
+// indexIDs prints the ids, or those starting with a prefix; with -d,
 // each with its description.
-func (a *app) catalogIDs(args []string, describe bool) int {
+func (a *app) indexIDs(args []string, describe bool) int {
 	prefix := ""
 	if len(args) > 0 {
 		prefix = args[0]
@@ -189,8 +168,8 @@ func (a *app) catalogIDs(args []string, describe bool) int {
 	return a.done(a.render(t, false, a.opts.columns))
 }
 
-// catalogCheck checks the package files.
-func (a *app) catalogCheck(args []string) int {
+// indexCheck checks the package files.
+func (a *app) indexCheck(args []string) int {
 	if len(args) > 0 {
 		return a.usage("%s takes no arguments.", a.name())
 	}
@@ -209,8 +188,8 @@ func (a *app) catalogCheck(args []string) int {
 	return exitOK
 }
 
-// catalogTags prints the tags and their numbers of packages, in name order.
-func (a *app) catalogTags(args []string) int {
+// indexTags prints the tags and their numbers of packages, in name order.
+func (a *app) indexTags(args []string) int {
 	if len(args) > 0 {
 		return a.usage("%s takes no arguments.", a.name())
 	}
@@ -268,7 +247,7 @@ func (a *app) group(sub string, args []string, column string) int {
 	}
 	switch sub {
 	case "show":
-		return a.catalogShow(ids)
+		return a.indexShow(ids)
 	case "install":
 		return a.installIDs(ids, pkgmgr.InstallOptions{})
 	}

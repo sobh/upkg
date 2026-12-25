@@ -15,6 +15,7 @@ type Style struct {
 	Head    string            // the header's SGR code
 	Key     string            // the details' field names' SGR code
 	Zebra   string            // every other row's SGR code, or ""
+	Footer  int               // the header is repeated at the bottom over this many rows
 	Labels  map[string]string // header labels by field
 	Links   bool              // OSC 8 hyperlinks
 }
@@ -118,7 +119,7 @@ func (s Style) label(field string) string {
 
 // Human writes a table: a header, aligned columns, every other row shaded,
 // fitted to the terminal by wrapping the description, then the widest
-// column; the header again at the bottom.
+// column; the header again at the bottom, over Footer rows.
 func Human(w io.Writer, t Table, s Style) error {
 	out := bufio.NewWriter(w)
 	if len(t.Rows) == 0 {
@@ -237,11 +238,13 @@ func Human(w io.Writer, t Table, s Style) error {
 	}
 	// The header again at the bottom, where a long list ends, above the
 	// prompt.
-	if s.Box {
-		emit(rule(b.midLeft, b.midJoin, b.midRight))
-	}
-	for _, line := range headerLines {
-		emit(line)
+	if len(t.Rows) > s.Footer {
+		if s.Box {
+			emit(rule(b.midLeft, b.midJoin, b.midRight))
+		}
+		for _, line := range headerLines {
+			emit(line)
+		}
 	}
 	if s.Box {
 		emit(rule(b.bottomLeft, b.bottomJoin, b.bottomRight))

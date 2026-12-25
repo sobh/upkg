@@ -3,7 +3,7 @@ pkgname=upkg-git
 _pkgname=upkg
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='One package command and package catalog for Arch, Void, Debian, Fedora, and OpenBSD (development version)'
+pkgdesc='One package command and package index for Arch, Void, Debian, Fedora, and OpenBSD (development version)'
 arch=('x86_64' 'aarch64')
 url='https://github.com/sobh/upkg'
 license=('GPL-3.0-or-later')
@@ -15,8 +15,8 @@ optdepends=(
 	'yay: installing AUR packages'
 	'paru: installing AUR packages'
 	'pacman-contrib: clean keeping package versions'
-	'expac: catalog fill'
-	'github-cli: catalog fill for GitHub repositories'
+	'expac: index fill'
+	'github-cli: index fill for GitHub repositories'
 )
 provides=("$_pkgname")
 conflicts=("$_pkgname")
@@ -43,7 +43,7 @@ check() {
 	cd "$_pkgname"
 	go test ./...
 	UPKG_SYSTEM=arch ./build/upkg -V
-	UPKG_SYSTEM=arch UPKG_CATALOG=packages ./build/upkg catalog check
+	UPKG_SYSTEM=arch UPKG_INDEX=packages ./build/upkg index check
 }
 
 package() {

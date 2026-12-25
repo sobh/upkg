@@ -1,0 +1,6 @@
+$ upkg index tags dev
+exit 1
+--- stdout
+--- stderr
+upkg: error: index tags takes no arguments.
+Usage: upkg index tags

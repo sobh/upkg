@@ -11,8 +11,8 @@ import (
 
 // rootHelp is what upkg -h says first.
 const rootHelp = `One package command for Arch Linux (with the AUR), Void Linux, Debian and
-its derivatives, Fedora and its relatives, and OpenBSD, and a catalog that
-maps each package to its name on every system.`
+its derivatives, Fedora and its relatives, and OpenBSD, with a package index
+that knows each package's name on every system, and its popularity.`
 
 // helpFooter is the end of upkg -h.
 const helpFooter = `A command's own options and examples: upkg help COMMAND, or upkg COMMAND -h.

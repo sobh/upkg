@@ -2,7 +2,7 @@
 # {{SCRIPT}}
 #
 # Description:
-#   Build and install upkg, its catalog, man page, and zsh, bash, fish, and
+#   Build and install upkg, its package files, man page, and zsh, bash, fish, and
 #   ksh completions.
 #   Run it from a checkout to install that checkout, or straight from the
 #   web to download it:
@@ -21,22 +21,22 @@
 #   prebuilt binary from the GitHub release, and a downloaded branch the
 #   latest release's; -b installs a binary built before, as packages do.
 #
-#   Files go under PREFIX: bin/upkg, the catalog in share/upkg/packages (one
-#   file per package; packages no longer in the catalog are removed), the man
+#   Files go under PREFIX: bin/upkg, the package files in share/upkg/packages (one
+#   file per package; packages no longer among them are removed), the man
 #   page in
 #   share/man/man1 (man/man1 on OpenBSD), and the completions in
 #   share/zsh/site-functions, share/bash-completion/completions, and
 #   share/fish/vendor_completions.d. doas or sudo is used when PREFIX is not
 #   writable.
 #
-#   The catalog sync runs as the _upkg user, who owns the system's cache,
+#   The index sync runs as the _upkg user, who owns the system's cache,
 #   /var/cache/upkg. -s installs its systemd files, for packages: the
 #   service and timer in lib/systemd/system, and the user and cache in
 #   lib/sysusers.d and lib/tmpfiles.d; on Arch, also pacman's hook that
-#   refreshes upkg's snapshot of the package lists, in share/libalpm/hooks,
+#   refreshes upkg's package index, in share/libalpm/hooks,
 #   or /etc/pacman.d/hooks outside /usr. -S sets the system up: it makes the
 #   user and the cache, and on systemd installs those files. Then
-#   "upkg catalog schedule on" turns the daily sync on.
+#   "upkg index schedule on" turns the daily sync on.
 #
 # Usage:
 #   {{SCRIPT}} [-h] [-n] [-F] [-s] [-S] [-u] [-b BINARY] [-d DESTDIR]
@@ -53,7 +53,7 @@
 #   -r REF     Branch or tag to download (default: main)
 #   -s         Install the systemd service, timer, sysusers, and tmpfiles
 #              files, and on Arch pacman's hook
-#   -S         Set the system up for the catalog sync: the _upkg user, the
+#   -S         Set the system up for the index sync: the _upkg user, the
 #              cache, and on systemd the files of -s; needs root
 #   -u         Install for this user only: PREFIX is ~/.local
 #
@@ -75,7 +75,7 @@
 # ==== Constants ===============================================================
 REPO_URL=${UPKG_REPO_URL:-https://github.com/sobh/upkg/archive}
 RELEASE_URL=${UPKG_RELEASE_URL:-https://github.com/sobh/upkg/releases/download}
-# The user that syncs the catalog, and the cache it owns.
+# The user that syncs the package index, and the cache it owns.
 SYNC_USER=_upkg
 CACHE=/var/cache/upkg
 
@@ -167,7 +167,7 @@ build_binary() {
 	v[0-9]*) url="$RELEASE_URL/$ref/$name" ;;
 	*)
 		url="${RELEASE_URL%/download}/latest/download/$name"
-		info "No go: installing the latest release's upkg with $ref's catalog."
+		info "No go: installing the latest release's upkg with $ref's package files."
 		;;
 	esac
 	info "Downloading $url..."
@@ -233,17 +233,17 @@ find_system_root() {
 	exit 2
 }
 
-# Make the _upkg user, who syncs the catalog, and the cache it owns.
+# Make the _upkg user, who syncs the package index, and the cache it owns.
 setup_system() {
 	find_system_root
 	if ! id "$SYNC_USER" >/dev/null 2>&1; then
 		if [ "$(uname)" = OpenBSD ]; then
 			run useradd -L daemon -g =uid -d /var/empty -s /sbin/nologin \
-				-c "upkg catalog sync" "$SYNC_USER"
+				-c "upkg index sync" "$SYNC_USER"
 		else
 			nologin=$(command -v nologin || echo /sbin/nologin)
 			run useradd -r -U -M -d "$CACHE" -s "$nologin" \
-				-c "upkg catalog sync" "$SYNC_USER"
+				-c "upkg index sync" "$SYNC_USER"
 		fi
 	fi
 	run install -d -o "$SYNC_USER" -g "$SYNC_USER" -m 755 "$CACHE"
@@ -251,7 +251,7 @@ setup_system() {
 		run systemctl daemon-reload
 	fi
 	info "Set up $SYNC_USER and $CACHE; turn the daily sync on with:"
-	info "  upkg catalog schedule on"
+	info "  upkg index schedule on"
 }
 
 # ==== Main ====================================================================
@@ -386,7 +386,7 @@ if [ "$files" = false ]; then
 		else
 			sh "$local_build" || exit 2
 		fi
-		info "Turn the daily catalog sync on with: upkg catalog schedule on"
+		info "Turn the daily index sync on with: upkg index schedule on"
 		exit 0
 	fi
 	if [ -f "$local_build" ]; then
@@ -412,7 +412,7 @@ run mkdir -p "$target/bin" "$target/share/upkg" "$man_dir" \
 	"$target/share/bash-completion/completions" \
 	"$target/share/fish/vendor_completions.d"
 run install -m 755 "$binary" "$target/bin/upkg"
-# Replace the catalog whole, so packages taken out of it go too.
+# Replace the package files whole, so packages taken out go too.
 run rm -rf "$target/share/upkg/packages" "$target/share/upkg/catalog.tsv"
 run cp -R "$source_dir/packages" "$target/share/upkg/packages"
 run chmod -R u=rwX,go=rX "$target/share/upkg/packages"
@@ -440,17 +440,18 @@ if [ "$systemd" = true ]; then
 		"$lib/tmpfiles.d/upkg.conf"
 fi
 
-# On Arch, pacman's hook refreshes the snapshot of its package lists after
-# every transaction; pacman reads hooks from /usr/share/libalpm/hooks and
-# /etc/pacman.d/hooks.
+# On Arch, pacman's hook refreshes upkg's package index after every
+# transaction; pacman reads hooks from /usr/share/libalpm/hooks and
+# /etc/pacman.d/hooks. An older upkg's hook had another name.
 if [ "$systemd" = true ] && command -v pacman >/dev/null 2>&1; then
 	hooks="$target/share/libalpm/hooks"
 	[ "$prefix" = /usr ] || hooks="$destdir/etc/pacman.d/hooks"
 	run mkdir -p "$hooks"
 	hook=$(mktemp) || exit 2
-	sed "s|@BINDIR@|$prefix/bin|" "$source_dir/packaging/pacman/upkg-snapshot.hook" \
+	sed "s|@BINDIR@|$prefix/bin|" "$source_dir/packaging/pacman/upkg-index.hook" \
 		>"$hook" || exit 2
-	run install -m 644 "$hook" "$hooks/upkg-snapshot.hook"
+	run install -m 644 "$hook" "$hooks/upkg-index.hook"
+	run rm -f "$hooks/upkg-snapshot.hook"
 	rm -f "$hook"
 fi
 

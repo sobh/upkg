@@ -210,7 +210,7 @@ jobs:
           install -m 755 packaging/void/INSTALL /stage/INSTALL
           mkdir out && cd out
           xbps-create -q -A "$(xbps-uhelper arch)" -n "upkg-${version}_1" \
-            -s "One package command and package catalog for several systems" \
+            -s "One package command and package index for several systems" \
             -l GPL-3.0-or-later -H https://github.com/sobh/upkg \
             -m "Mohamed Sobh <m@sobh.dev>" /stage
       - name: 📤 Keep the package

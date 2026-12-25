@@ -14,7 +14,9 @@ import (
 
 	"github.com/sobh/upkg/internal/cache"
 	"github.com/sobh/upkg/internal/catalog"
+	"github.com/sobh/upkg/internal/index"
 	"github.com/sobh/upkg/internal/output"
+	"github.com/sobh/upkg/internal/popularity"
 	"github.com/sobh/upkg/internal/system"
 )
 
@@ -29,20 +31,17 @@ func scheduleMethod() string {
 	return "cron"
 }
 
-// catalogSchedule turns the daily sync on or off, or prints its state.
-func (a *app) catalogSchedule(args []string) int {
-	action := "status"
-	if len(args) > 0 {
-		action = args[0]
+// indexSchedule turns the daily sync on or off, or prints its state.
+func (a *app) indexSchedule(args []string) int {
+	if len(args) == 0 {
+		return a.indexStatus()
 	}
-	if len(args) > 1 || !slices.Contains([]string{"on", "off", "status"}, action) {
-		return a.usage("%s takes on, off, or status.", a.name())
+	action := args[0]
+	if len(args) > 1 || !slices.Contains([]string{"on", "off"}, action) {
+		return a.usage("%s takes on or off.", a.name())
 	}
 	var err error
 	method := scheduleMethod()
-	if action == "status" {
-		return a.scheduleStatus(method)
-	}
 	if _, err := user.Lookup(syncUser); err != nil {
 		a.ui.Error("There is no %s user: install upkg's package, or run install.sh -S.", syncUser)
 		return exitUnsupported
@@ -81,14 +80,14 @@ func (a *app) scheduleCron(on bool) error {
 	current, _ := exec.Command(read[0], read[1:]...).Output()
 	var lines []string
 	for _, line := range strings.Split(string(current), "\n") {
-		if line != "" && !strings.HasSuffix(line, "# upkg catalog sync") {
+		if line != "" && !strings.HasSuffix(line, "# upkg index sync") {
 			lines = append(lines, line)
 		}
 	}
 	if on {
 		self, _ := os.Executable()
-		// The mark, "# upkg catalog sync", finds the line again.
-		job := fmt.Sprintf("%d %d * * * %s catalog sync 2>&1 | logger -t upkg-sync # upkg catalog sync",
+		// The mark, "# upkg index sync", finds the line again.
+		job := fmt.Sprintf("%d %d * * * %s index sync 2>&1 | logger -t upkg-sync # upkg index sync",
 			rand.Intn(60), rand.Intn(24), system.Quote(self))
 		lines = append(lines, job)
 	}
@@ -100,9 +99,12 @@ func (a *app) scheduleCron(on bool) error {
 	return a.runner.RunRoot("crontab", "-u", syncUser, "-")
 }
 
-// scheduleStatus prints the sync's state: its method, whether it is on,
-// where it logs, the last sync and its source, and the synced catalog.
-func (a *app) scheduleStatus(method string) int {
+// indexStatus prints the index's state: where it is, its packages, when it
+// was built and whether it is current; the package files it was built
+// from; and the sync's method, whether it is on, where it logs, and the
+// last sync and its source.
+func (a *app) indexStatus() int {
+	method := scheduleMethod()
 	root, _ := a.cacheRoot()
 	state, log := "", ""
 	switch method {
@@ -131,35 +133,45 @@ func (a *app) scheduleStatus(method string) int {
 		if os.Geteuid() == 0 {
 			out, _ := exec.Command("crontab", "-u", syncUser, "-l").Output()
 			state = "disabled"
-			if strings.Contains(string(out), "# upkg catalog sync\n") || strings.HasSuffix(string(out), "# upkg catalog sync") {
+			if strings.Contains(string(out), "# upkg index sync\n") || strings.HasSuffix(string(out), "# upkg index sync") {
 				state = "enabled"
 			}
 		} else {
 			state = "unknown: crontab -u " + syncUser + " -l as root shows it"
 		}
 	}
-	last, source := "never", ""
-	stamp := filepath.Join(root, "sync", "stamp")
-	if info, err := os.Stat(stamp); err == nil {
-		last = info.ModTime().Format("Jan _2 15:04")
-		data, _ := os.ReadFile(stamp)
-		source = strings.TrimSpace(string(data))
+	last := "never"
+	source, _, when := readSyncState(root)
+	if !when.IsZero() {
+		last = when.Format("Jan _2 15:04")
 	}
+	built, packages, current := "never", "0", "no"
+	file := index.File(root)
+	if info, err := os.Stat(file); err == nil {
+		built = info.ModTime().Format("Jan _2 15:04")
+		x := index.Read(root)
+		packages = strconv.Itoa(len(x.Names("")))
+		if x.Current() {
+			current = "yes"
+		}
+	}
+	files := a.locations().Shared()
 	t := output.Table{
-		Fields: []string{"name", "directory", "method", "schedule", "log", "last_sync", "source", "packages"},
-		Rows: [][]string{{"catalog", filepath.Join(root, "catalog"), method, state, log, last, source,
-			strconv.Itoa(len(catalog.PackageFiles(filepath.Join(root, "catalog"))))}},
+		Fields: []string{"name", "file", "packages", "built", "current", "package_files", "files",
+			"method", "schedule", "log", "last_sync", "source"},
+		Rows: [][]string{{"index", file, packages, built, current, files,
+			strconv.Itoa(len(catalog.PackageFiles(files))), method, state, log, last, source}},
 	}
 	return a.done(a.render(t, true, a.opts.columns))
 }
 
-// catalogClean removes the expired Repology answers and name lists, and
+// indexClean removes the expired Repology answers and name lists, and
 // the leftovers of interrupted downloads; with -a every answer and list.
-func (a *app) catalogClean(args []string, all bool) int {
+func (a *app) indexClean(args []string, all bool) int {
 	if len(args) > 0 {
 		return a.usage("%s takes no arguments.", a.name())
 	}
-	again := []string{"catalog", "clean"}
+	again := []string{"index", "clean"}
 	if all {
 		again = append(again, "-a")
 	}
@@ -170,6 +182,26 @@ func (a *app) catalogClean(args []string, all bool) int {
 	if !isDir(root) {
 		return exitOK
 	}
+	files := a.cleanableFiles(root, all)
+	switch {
+	case len(files) == 0:
+		a.ui.Info("Nothing to clean.")
+	case a.opts.dryRun:
+		a.ui.Info("Would remove %d files.", len(files))
+	default:
+		for _, file := range files {
+			os.Remove(file)
+		}
+		removeObsolete(root)
+		a.ui.Info("Removed %d files.", len(files))
+	}
+	a.cacheSummary(root)
+	return exitOK
+}
+
+// cleanableFiles returns the files catalog clean removes, as cleanable
+// tells.
+func (a *app) cleanableFiles(root string, all bool) []string {
 	var files []string
 	filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -180,19 +212,7 @@ func (a *app) catalogClean(args []string, all bool) int {
 		}
 		return nil
 	})
-	switch {
-	case len(files) == 0:
-		a.ui.Info("Nothing to clean.")
-	case a.opts.dryRun:
-		a.ui.Info("Would remove %d files.", len(files))
-	default:
-		for _, file := range files {
-			os.Remove(file)
-		}
-		a.ui.Info("Removed %d files.", len(files))
-	}
-	a.cacheSummary(root)
-	return exitOK
+	return files
 }
 
 // cleanable reports a file catalog clean removes.
@@ -200,8 +220,12 @@ func (a *app) cleanable(root, path string, all bool) bool {
 	relative, _ := filepath.Rel(root, path)
 	dir := strings.SplitN(relative, string(os.PathSeparator), 2)[0]
 	base := filepath.Base(path)
+	if relative := filepath.ToSlash(relative); slices.Contains(obsolete, dir) || slices.Contains(obsolete, relative) {
+		return relative != "sources/popularity/popcon.total" ||
+			popularity.HasTotal(filepath.Join(cache.Popularity(root), "popcon.tsv"))
+	}
 	if all {
-		return dir == "repology" || dir == "names"
+		return dir == "repology"
 	}
 	if strings.HasSuffix(base, ".part") || strings.HasSuffix(base, ".trim") {
 		return true
@@ -209,8 +233,6 @@ func (a *app) cleanable(root, path string, all bool) bool {
 	switch dir {
 	case "repology":
 		return base != ".last" && !cache.Fresh(path, cacheDays)
-	case "names":
-		return !cache.Fresh(path, namesDays)
 	}
 	return false
 }

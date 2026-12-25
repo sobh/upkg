@@ -1,10 +1,17 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/sobh/upkg/internal/config"
+	"github.com/sobh/upkg/internal/index"
+	"github.com/sobh/upkg/internal/pkgmgr"
+	"github.com/sobh/upkg/internal/ui"
 )
 
 // The global options combine, and take their values joined or apart.
@@ -41,7 +48,6 @@ func TestAliases(t *testing.T) {
 	for words, want := range map[string]string{
 		"install": "upkg add", "remove": "upkg rm", "upgrade": "upkg up", "search": "upkg find",
 		"list": "upkg ls", "versions": "upkg ls", "autoremove": "upkg prune",
-		"catalog search": "upkg catalog find", "catalog update": "upkg catalog fill",
 		"group install": "upkg group add",
 	} {
 		cmd, _, err := root.Find(strings.Fields(words))
@@ -55,7 +61,6 @@ func TestAliases(t *testing.T) {
 func TestCompleteAliases(t *testing.T) {
 	root := (&app{}).commandTree()
 	group, _, _ := root.Find([]string{"group"})
-	catalog, _, _ := root.Find([]string{"catalog"})
 	for _, test := range []struct {
 		cmd    *cobra.Command
 		prefix string
@@ -66,7 +71,6 @@ func TestCompleteAliases(t *testing.T) {
 		{root, "pru", ""}, {root, "autore", "autoremove"}, {root, "re", "remove"}, {root, "li", "list"},
 		{root, "na", ""}, {root, "x", ""},
 		{group, "i", "install"}, {group, "a", ""},
-		{catalog, "u", "update"}, {catalog, "se", "search"}, {catalog, "s", ""},
 	} {
 		var got []string
 		for _, completion := range aliasesOf(test.cmd, test.prefix) {
@@ -98,7 +102,7 @@ func TestCommandsHaveExamples(t *testing.T) {
 func TestSuggest(t *testing.T) {
 	root := (&app{}).commandTree()
 	for word, want := range map[string]string{
-		"instal": "add", "searxh": "find", "removr": "rm", "fimd": "find", "lst": "ls", "catalgo": "catalog", "x": "",
+		"instal": "add", "searxh": "find", "removr": "rm", "fimd": "find", "lst": "ls", "indxe": "index", "x": "",
 	} {
 		if got := strings.Join(suggest(root, word), " "); got != want {
 			t.Errorf("suggest(%q) = %q; want %q", word, got, want)
@@ -131,13 +135,13 @@ func TestSortRows(t *testing.T) {
 		{2, "acl zsh bat git", true},
 	} {
 		r := rows()
-		if numeric := sortRows(r, test.key); names(r) != test.want || numeric != test.numeric {
+		if numeric := sortRows(r, test.key, false); names(r) != test.want || numeric != test.numeric {
 			t.Errorf("key %d: %s (numeric %v), want %s (%v)", test.key, names(r), numeric, test.want, test.numeric)
 		}
 	}
 	// A field with text sorts as text.
 	r := [][]string{{"b", "extra"}, {"a", "core"}, {"c", "1"}}
-	if sortRows(r, 1) || names(r) != "c a b" {
+	if sortRows(r, 1, false) || names(r) != "c a b" {
 		t.Errorf("text: %s", names(r))
 	}
 }
@@ -190,5 +194,77 @@ func TestSizesTable(t *testing.T) {
 		if strings.Join(got, " ") != test.want {
 			t.Errorf("%+v: %s, want %s", test.s, strings.Join(got, " "), test.want)
 		}
+	}
+}
+
+// A - before the field reverses the order: text and numbers, in text and in
+// human output, where numbers otherwise go largest last; a package without
+// a size, git, stays at the end away from the prompt; a field's start
+// still names it.
+func TestSortReverse(t *testing.T) {
+	rows := func() [][]string {
+		r := make([][]string, 4)
+		for i, name := range []string{"bat", "zsh", "acl", "git"} {
+			r[i] = make([]string, len(listFields))
+			r[i][0] = name
+		}
+		size := slices.Index(listFields, "size")
+		r[0][size], r[1][size], r[2][size] = "2", "3", "1"
+		return r
+	}
+	names := func(rows [][]string) string {
+		var out []string
+		for _, row := range rows {
+			out = append(out, row[0])
+		}
+		return strings.Join(out, " ")
+	}
+	for _, test := range []struct {
+		format, field, want string
+	}{
+		{ui.Text, "name", "acl bat git zsh"},
+		{ui.Text, "-name", "zsh git bat acl"},
+		{ui.Text, "size", "zsh bat acl git"},
+		{ui.Text, "-size", "acl bat zsh git"},
+		{ui.Human, "size", "git acl bat zsh"},
+		{ui.Human, "-size", "zsh bat acl git"},
+		{ui.Human, "-si", "zsh bat acl git"},
+	} {
+		a := &app{ui: &ui.UI{Format: test.format, SearchOrder: "last"}}
+		field := test.field
+		if _, bad := a.badSort(&field); bad {
+			t.Fatalf("%s: bad", test.field)
+		}
+		r := rows()
+		if a.sortBy(r, field); names(r) != test.want {
+			t.Errorf("%s %s: %s, want %s", test.format, test.field, names(r), test.want)
+		}
+	}
+}
+
+// find also finds the packages whose package file's id, tags, or category
+// has the term, from the index, once each.
+func TestFileMatches(t *testing.T) {
+	cache := t.TempDir()
+	row := func(name, repository, id, tags, category string) []string {
+		r := make([]string, index.Fields)
+		r[index.Name], r[index.Version], r[index.Repository] = name, "1-1", repository
+		r[index.ID], r[index.Tags], r[index.Category] = id, tags, category
+		return r
+	}
+	index.Write(cache, [][]string{
+		row("git-delta", "extra", "delta", "dev, pager", "dev"),
+		row("bat", "extra", "bat", "dev, pager", "dev"),
+		row("zsh", "extra", "zsh", "shell", "cli"),
+		row("less", "core", "", "", ""),
+	}, nil, time.Now())
+	a := &app{settings: config.Settings{"UPKG_CACHE": cache}, system: "openbsd", ui: &ui.UI{}}
+	found := pkgmgr.Records{{"bat", "1-1", "extra", "no", "Cat clone"}}
+	var names []string
+	for _, r := range a.fileMatches("PAGER", found) {
+		names = append(names, r[0])
+	}
+	if strings.Join(names, " ") != "git-delta" {
+		t.Errorf("pager: %v", names)
 	}
 }

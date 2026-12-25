@@ -74,9 +74,14 @@ func (b *debian) Search(term string) (Records, error) {
 	return records, err
 }
 
-// Info reads apt-cache show's blocks of "Field: value" lines; the first of
-// a field wins, and translated descriptions count as Description.
+// Info reads the index, when it is current, else apt-cache show.
 func (b *debian) Info(names []string) (Records, error) {
+	return indexInfo(b.env.Cache, names, b.aptInfo)
+}
+
+// aptInfo reads apt-cache show's blocks of "Field: value" lines; the first
+// of a field wins, and translated descriptions count as Description.
+func (b *debian) aptInfo(names []string) (Records, error) {
 	out, err := query(append([]string{"apt-cache", "show", "--no-all-versions"}, names...)...)
 	var records Records
 	f := map[string]string{}
@@ -174,11 +179,21 @@ func (b *debian) Installed() []string {
 	return uniqueSorted(names)
 }
 
-func (b *debian) Available() []string {
-	return cachedNames(b.env.Cache, "debian", func() []string {
-		out, _ := quiet("apt-cache", "pkgnames")
-		return lines(out)
-	})
+func (b *debian) Available() []string { return b.AvailableWith("") }
+
+// AvailableWith returns the installable names that start with a prefix:
+// from the index, else from the package manager.
+func (b *debian) AvailableWith(prefix string) []string {
+	if names, ok := indexAvailable(b.env.Cache, prefix); ok {
+		return names
+	}
+	return withPrefix(b.listAvailable(), prefix)
+}
+
+// listAvailable asks the package manager for the installable names.
+func (b *debian) listAvailable() []string {
+	out, _ := quiet("apt-cache", "pkgnames")
+	return lines(out)
 }
 
 func (b *debian) Upgradable() []string {
@@ -193,6 +208,9 @@ func (b *debian) Upgradable() []string {
 }
 
 func (b *debian) Has(name string) bool {
+	if has, ok := indexHas(b.env.Cache, name); ok {
+		return has
+	}
 	_, ok := quiet("apt-cache", "show", "--", name)
 	return ok
 }

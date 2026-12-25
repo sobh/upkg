@@ -1,7 +1,7 @@
-# Sync upkg's catalog into /var/cache/upkg as the _upkg user; started daily
-# by upkg-sync.timer, which "upkg catalog schedule on" turns on.
+# Sync upkg's package index in /var/cache/upkg as the _upkg user; started daily
+# by upkg-sync.timer, which "upkg index schedule on" turns on.
 [Unit]
-Description=Sync the upkg catalog
+Description=Sync the upkg package index
 Documentation=man:upkg(1)
 Wants=network-online.target
 After=network-online.target
@@ -10,7 +10,7 @@ After=network-online.target
 Type=oneshot
 User=_upkg
 Group=_upkg
-ExecStart=@BINDIR@/upkg catalog sync
+ExecStart=@BINDIR@/upkg index sync
 Nice=19
 IOSchedulingClass=idle
 NoNewPrivileges=yes

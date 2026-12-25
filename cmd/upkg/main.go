@@ -1,4 +1,4 @@
-// Command upkg is one package command and package catalog for Arch Linux
+// Command upkg is one package command and package index for Arch Linux
 // (with the AUR), Void Linux, Debian, Fedora, and OpenBSD.
 package main
 
@@ -46,16 +46,16 @@ type app struct {
 	ui       *ui.UI
 	runner   *system.Runner
 	system   string // the package manager's: arch, void, debian, fedora, or openbsd
-	column   string // the catalog column whose names show: the system's, or aur
+	column   string // the package files' column whose names show: the system's, or aur
 	// previewSort is the field add, rm, prune, and up sort their tables by.
 	previewSort string
 	ready       bool           // whether setup has run
 	running     *cobra.Command // the command running, for its usage
 
 	pm             pkgmgr.Backend      // the package manager, once asked for
-	cat            *output.Table       // the catalog, once loaded
+	cat            *output.Table       // the package files, once loaded
 	catalogLoaded  bool                // whether the catalog was loaded
-	popularity     map[string][]string // the popularity index's lines read so far
+	popularity     map[string][]string // the index's popularity fields read so far
 	indexed        map[string]bool     // the names looked for in the index
 	repologyClient *repology.Client    // Repology, once asked
 	relevantLast   bool                // the rows run from least to most relevant

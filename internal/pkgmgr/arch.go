@@ -2,7 +2,6 @@ package pkgmgr
 
 import (
 	"bufio"
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,20 +11,18 @@ import (
 	"strings"
 
 	"github.com/sobh/upkg/internal/cache"
+	"github.com/sobh/upkg/internal/index"
 	"github.com/sobh/upkg/internal/system"
 	"github.com/sobh/upkg/internal/web"
 )
-
-// namesDays is how long a list of installable names is kept.
-const namesDays = 1
 
 // arch is Arch Linux: pacman, and the AUR through yay or paru.
 type arch struct {
 	env Env
 	aur *aur
 
-	snapshotData []byte // the snapshot of pacman's package lists, once read
-	snapshotRead bool   // whether the snapshot was read
+	info     string // pacman -Si's output for every package, once read
+	infoRead bool
 }
 
 func (b *arch) Install(r *system.Runner, names []string, o InstallOptions) error {
@@ -158,7 +155,7 @@ func (b *arch) Search(term string) (Records, error) {
 	// The AUR is asked while pacman searches.
 	aurFound := make(chan []aurPackage, 1)
 	go func() { aurFound <- b.aurSearch(term) }()
-	records, ok, err := b.searchSnapshot(term)
+	records, ok, err := b.searchIndex(term)
 	if !ok {
 		var out string
 		out, err = query("pacman", "-Ss", term)
@@ -189,7 +186,7 @@ func (b *arch) Search(term string) (Records, error) {
 // that catalog sync keeps, else, without its descriptions, from the AUR's
 // API.
 func (b *arch) aurSearch(term string) []aurPackage {
-	if found, ok := searchDump(b.aurDump(), term); ok {
+	if found, ok := b.searchIndexAUR(term); ok {
 		return found
 	}
 	return b.aur.Search(term)
@@ -197,7 +194,7 @@ func (b *arch) aurSearch(term string) []aurPackage {
 
 // aurDump returns the AUR's dump that catalog sync keeps, aur.tsv.
 func (b *arch) aurDump() string {
-	return filepath.Join(b.env.Cache, "popularity", "aur.tsv")
+	return filepath.Join(cache.Popularity(b.env.Cache), "aur.tsv")
 }
 
 func parsePacmanSearch(out string) Records {
@@ -224,18 +221,19 @@ func parsePacmanSearch(out string) Records {
 	return records
 }
 
-// Info returns the repositories' packages from the snapshot, else pacman,
+// Info returns the repositories' packages from the index, else pacman,
 // the others from the AUR.
 func (b *arch) Info(names []string) (Records, error) {
 	var records Records
-	if data := b.snapshot(); data != nil {
+	if first, ok := b.repositoryRows(names); ok {
 		// The first repository's, in the order asked for, as pacman -Si.
-		first := firstRows(snapshotRows(data, names))
 		printed := map[string]bool{}
 		for _, name := range names {
 			if row, ok := first[name]; ok && !printed[name] {
 				printed[name] = true
-				records = append(records, append([]string(nil), row[:8]...))
+				record := append([]string(nil), row[:index.Description+1]...)
+				record[index.Description] = listSpaces.ReplaceAllString(record[index.Description], " ")
+				records = append(records, record)
 			}
 		}
 	} else {
@@ -392,9 +390,9 @@ func (b *arch) repositories(records Records) map[string]string {
 		names[i] = record[0]
 	}
 	repositories := map[string]string{}
-	if data := b.snapshot(); data != nil {
-		for name, row := range firstRows(snapshotRows(data, names)) {
-			repositories[name] = row[2]
+	if first, ok := b.repositoryRows(names); ok {
+		for name, row := range first {
+			repositories[name] = row[index.Repository]
 		}
 	} else {
 		out, _ := quiet("pacman", "-Sl")
@@ -410,33 +408,14 @@ func (b *arch) repositories(records Records) map[string]string {
 			foreign = append(foreign, name)
 		}
 	}
-	inAUR := aurHas(b.aurDump(), foreign)
+	inAUR, _ := b.aurLines(foreign)
 	for _, name := range foreign {
 		repositories[name] = "local"
-		if inAUR[name] {
+		if inAUR[name] != nil {
 			repositories[name] = "aur"
 		}
 	}
 	return repositories
-}
-
-// aurHas returns which of the names the AUR's dump lists.
-func aurHas(dump string, names []string) map[string]bool {
-	has := map[string]bool{}
-	if len(names) == 0 {
-		return has
-	}
-	data, err := os.ReadFile(dump)
-	if err != nil {
-		return has
-	}
-	wanted := setOf(names)
-	for _, line := range lines(string(data)) {
-		if name, _, ok := strings.Cut(line, "\t"); ok && wanted[name] {
-			has[name] = true
-		}
-	}
-	return has
 }
 
 func (b *arch) Files(names []string) (Records, error) {
@@ -463,25 +442,21 @@ func (b *arch) Installed() []string {
 }
 
 // Available returns pacman's and the AUR's package names, from files kept
-// current, so that completing is quick: the snapshot, else pacman -Slq, and
-// the AUR's dump that catalog sync keeps, else the AUR's list.
+// current, so that completing is quick: the index, which has both, else
+// pacman -Slq, and the AUR's dump that catalog sync keeps, else the AUR's
+// list.
 func (b *arch) Available() []string { return b.AvailableWith("") }
 
 // AvailableWith returns the names Available does that start with a prefix:
-// only their lines are split, which keeps completing a word quick.
+// in the index, sorted by name, they are found by halving it, which keeps
+// completing a word quick.
 func (b *arch) AvailableWith(prefix string) []string {
-	var names []string
-	if data := b.snapshot(); data != nil {
-		names = firstFields(data, prefix)
-	} else {
-		out, _ := quiet("pacman", "-Slq")
-		names = withPrefix(lines(out), prefix)
+	if names, ok := b.indexNames(prefix); ok {
+		return names
 	}
-	if data, err := os.ReadFile(b.aurDump()); err == nil && len(data) > 0 {
-		names = append(names, firstFields(data, prefix)...)
-	} else {
-		names = append(names, withPrefix(b.aurNames(), prefix)...)
-	}
+	out, _ := quiet("pacman", "-Slq")
+	names := withPrefix(lines(out), prefix)
+	names = append(names, withPrefix(b.aurNames(), prefix)...)
 	return uniqueSorted(names)
 }
 
@@ -494,30 +469,6 @@ func withPrefix(names []string, prefix string) []string {
 		}
 	}
 	return kept
-}
-
-// firstFields returns each line's first tab-separated field, of the lines
-// that start with a prefix.
-func firstFields(data []byte, prefix string) []string {
-	start := []byte(prefix)
-	var fields []string
-	for len(data) > 0 {
-		line := data
-		if end := bytes.IndexByte(data, '\n'); end >= 0 {
-			line, data = data[:end], data[end+1:]
-		} else {
-			data = nil
-		}
-		if !bytes.HasPrefix(line, start) {
-			continue
-		}
-		if tab := bytes.IndexByte(line, '\t'); tab > 0 {
-			fields = append(fields, string(line[:tab]))
-		} else if len(line) > 0 {
-			fields = append(fields, string(line))
-		}
-	}
-	return fields
 }
 
 // aurNames returns every AUR package's name, from its list.
@@ -595,9 +546,9 @@ func (b *arch) UpgradableOf(names []string) []string {
 // -Si.
 func (b *arch) repositoryVersions(names []string) map[string]string {
 	versions := map[string]string{}
-	if data := b.snapshot(); data != nil {
-		for name, row := range firstRows(snapshotRows(data, names)) {
-			versions[name] = row[1]
+	if first, ok := b.repositoryRows(names); ok {
+		for name, row := range first {
+			versions[name] = row[index.Version]
 		}
 		return versions
 	}
@@ -639,34 +590,25 @@ func (b *arch) aurUpgradable(installed map[string]string) []string {
 }
 
 // aurUpgrades is aurUpgradable with each package's new version and
-// description from the dump: name, version, and description.
+// description from the index: name, version, and description.
 func (b *arch) aurUpgrades(installed map[string]string) Records {
 	if len(installed) == 0 {
 		return nil
 	}
-	dump, err := os.ReadFile(b.aurDump())
-	if err != nil {
-		return nil
+	names := make([]string, 0, len(installed))
+	for name := range installed {
+		names = append(names, name)
 	}
+	sort.Strings(names)
+	lines, _ := b.aurLines(names)
 	var upgradable Records
-	for len(dump) > 0 {
-		line := dump
-		if end := bytes.IndexByte(dump, '\n'); end >= 0 {
-			line, dump = dump[:end], dump[end+1:]
-		} else {
-			dump = nil
-		}
-		tab := bytes.IndexByte(line, '\t')
-		if tab < 0 {
+	for _, name := range names {
+		row := lines[name]
+		if row == nil || row[index.Version] == "" || row[index.Version] == installed[name] {
 			continue
 		}
-		version, ok := installed[string(line[:tab])]
-		if !ok {
-			continue
-		}
-		f := strings.Split(string(line), "\t")
-		if len(f) >= 4 && f[3] != "" && f[3] != version && newer(version, f[3], b.env) {
-			upgradable = append(upgradable, []string{f[0], f[3], at(f, 6)})
+		if newer(installed[name], row[index.Version], b.env) {
+			upgradable = append(upgradable, []string{name, row[index.Version], row[index.Description]})
 		}
 	}
 	return upgradable
@@ -712,8 +654,8 @@ func newer(installed, latest string, env Env) bool {
 // Has reports whether the repositories have a package of the name: from
 // the snapshot, else pacman.
 func (b *arch) Has(name string) bool {
-	if data := b.snapshot(); data != nil {
-		return len(snapshotRows(data, []string{name})) > 0
+	if first, ok := b.repositoryRows([]string{name}); ok {
+		return first[name] != nil
 	}
 	_, ok := quiet("pacman", "-Si", "--", name)
 	return ok
@@ -771,26 +713,6 @@ func columns(out string, n int) Records {
 		}
 	}
 	return records
-}
-
-// cachedNames returns a list of names kept in the cache for namesDays, or
-// made by list when it is older or missing; a list that cannot be kept is
-// returned all the same.
-func cachedNames(root, system string, list func() []string) []string {
-	file := filepath.Join(root, "names", system)
-	writable := cache.Writable(root, filepath.Dir(file), root != cache.Default)
-	// A list that cannot be made again here is kept, however old, rather
-	// than made at every completion.
-	if cache.Fresh(file, namesDays) || !writable {
-		if data, err := os.ReadFile(file); err == nil && len(data) > 0 {
-			return lines(string(data))
-		}
-	}
-	names := uniqueSorted(list())
-	if len(names) > 0 && writable {
-		cache.Write(file, []byte(strings.Join(names, "\n")+"\n"))
-	}
-	return names
 }
 
 // Problem is a failure upkg reports itself; Code is the exit code.

@@ -1,0 +1,6 @@
+$ upkg index clean x
+exit 1
+--- stdout
+--- stderr
+upkg: error: index clean takes no arguments.
+Usage: upkg index clean [-a]

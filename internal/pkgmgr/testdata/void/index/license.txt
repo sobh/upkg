@@ -1,0 +1,5 @@
+ChiPass-2026.11.2_1: GPL-2.0-or-later AND CC-BY-SA-4.0 AND MIT AND CC0-1.0 AND Apache-2.0
+ AND LGPL-2.1-only AND BSD-2-Clause (https://repo-default.voidlinux.org/current)
+base-system-0.114_2: Public Domain (https://repo-default.voidlinux.org/current)
+bat-0.27.0_1: Apache-2.0 OR MIT (https://repo-default.voidlinux.org/current)
+zsh-5.9.3_1: MIT, GPL-3.0-or-later (https://repo-default.voidlinux.org/current)

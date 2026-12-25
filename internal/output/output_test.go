@@ -268,3 +268,17 @@ func TestPaintSigned(t *testing.T) {
 		}
 	}
 }
+
+// The header is repeated at the bottom only over Footer rows.
+func TestFooter(t *testing.T) {
+	table := Table{Fields: []string{"name"}, Rows: [][]string{{"a"}, {"b"}, {"c"}}}
+	for footer, want := range map[int]int{2: 2, 3: 1, 4: 1, 0: 2} {
+		var out bytes.Buffer
+		if err := Human(&out, table, Style{Footer: footer}); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Count(out.String(), "NAME"); got != want {
+			t.Errorf("footer %d: %d headers:\n%s", footer, got, out.String())
+		}
+	}
+}

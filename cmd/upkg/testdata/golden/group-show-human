@@ -9,6 +9,4 @@ exit 0
 | delta | delta | dev      | git-delta | 67   | 14.9 | Syntax-highlighting pager for git and diff  |
 |       |       |          |           |      |      | output                                      |
 +-------+-------+----------+-----------+------+------+---------------------------------------------+
-| ID    | NAME  | CATEGORY | ARCH      | RANK | RPL  | DESCRIPTION                                 |
-+-------+-------+----------+-----------+------+------+---------------------------------------------+
 --- stderr

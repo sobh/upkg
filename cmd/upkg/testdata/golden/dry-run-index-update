@@ -1,0 +1,5 @@
+$ upkg -n index update
+exit 0
+--- stdout
+--- stderr
+upkg: Would write the package index to TMP/own-cache/index.tsv.

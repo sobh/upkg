@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/sobh/upkg/internal/catalog"
+	"github.com/sobh/upkg/internal/index"
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/pkgmgr"
 	"github.com/sobh/upkg/internal/repology"
@@ -25,8 +25,8 @@ import (
 var (
 	popularityFields = []string{"arch_installs", "debian_installs", "aur_votes",
 		"aur_popularity", "stars", "rank", "rank_per_loc", "outdated"}
-	searchFields = append([]string{"name", "version", "repository", "installed",
-		"description"}, popularityFields...)
+	searchFields = append(append([]string{"name", "version", "repository", "installed",
+		"description"}, popularityFields...), "size")
 	infoFields = append([]string{"name", "version", "repository", "size",
 		"license", "url", "depends", "description", "source", "language", "loc",
 		"category"}, popularityFields...)
@@ -713,40 +713,55 @@ func (a *app) list(args []string, o listOptions) int {
 // badSort reports a field to sort by that ls's table has not, with the
 // usage error's exit code; "" is none. A field may be given by the start
 // of its name, when no other starts so, such as repo for repository; it is
-// then written in full.
+// then written in full. A - before it, as in -size, reverses the order.
 func (a *app) badSort(field *string) (code int, bad bool) {
-	if *field == "" || slices.Contains(listFields, *field) {
+	reverse, name := "", *field
+	if rest, ok := strings.CutPrefix(name, "-"); ok {
+		reverse, name = "-", rest
+	}
+	if *field == "" || slices.Contains(listFields, name) {
 		return exitOK, false
 	}
 	var matches []string
-	for _, name := range listFields {
-		if strings.HasPrefix(name, *field) {
-			matches = append(matches, name)
+	for _, f := range listFields {
+		if name != "" && strings.HasPrefix(f, name) {
+			matches = append(matches, f)
 		}
 	}
 	switch len(matches) {
 	case 1:
-		*field = matches[0]
+		*field = reverse + matches[0]
 		return exitOK, false
 	case 0:
-		return a.usage("No such field to sort by: %s; the fields: %s", *field, strings.Join(listFields, ", ")), true
+		return a.usage("No such field to sort by: %s; the fields: %s", name, strings.Join(listFields, ", ")), true
 	}
-	return a.usage("%s could be %s.", *field, strings.Join(matches, " or ")), true
+	return a.usage("%s could be %s.", name, strings.Join(matches, " or ")), true
 }
 
 // sortBy sorts rows of ls's table by a field, as sortRows does; in human
 // output, as search does, numbers the largest last, just above the prompt.
+// A - before the field reverses the order.
 func (a *app) sortBy(rows [][]string, field string) {
-	if sortRows(rows, slices.Index(listFields, field)) && a.ui.Format == ui.Human && a.ui.SearchOrder == "last" {
-		a.relevantLast = true
-		slices.Reverse(rows)
+	field, reverse := strings.CutPrefix(field, "-")
+	key := slices.Index(listFields, field)
+	numeric := sortRows(rows, key, reverse)
+	if numeric && a.ui.Format == ui.Human && a.ui.SearchOrder == "last" {
+		// Reversed, the largest first, as in text; else last.
+		if reverse {
+			sortRows(rows, key, false)
+		} else {
+			slices.Reverse(rows)
+		}
+		// The most relevant, for the links' lookups: the largest numbers.
+		a.relevantLast = !reverse
 	}
 }
 
 // sortRows sorts rows by a field: as numbers, the largest first and the
 // empty last, when every value is a number or empty, such as size or a
 // share like 79.79%, and reports so; else as text. Ties go by name.
-func sortRows(rows [][]string, key int) (numeric bool) {
+// Reversed, the order is, but for the empty numbers, still last.
+func sortRows(rows [][]string, key int, reverse bool) (numeric bool) {
 	number := func(value string) (float64, bool) {
 		n, err := strconv.ParseFloat(strings.TrimSuffix(value, "%"), 64)
 		return n, err == nil
@@ -766,12 +781,12 @@ func sortRows(rows [][]string, key int) (numeric bool) {
 				return oki
 			}
 			if ni != nj {
-				return ni > nj
+				return ni > nj != reverse
 			}
 		} else if rows[i][key] != rows[j][key] {
-			return rows[i][key] < rows[j][key]
+			return rows[i][key] < rows[j][key] != reverse
 		}
-		return rows[i][0] < rows[j][0]
+		return rows[i][0] < rows[j][0] != reverse
 	})
 	return numeric
 }
@@ -865,12 +880,19 @@ func (a *app) query(command string, names []string) int {
 func (a *app) search(terms []string, installedOnly bool) int {
 	term := terms[0]
 	records, err := a.backend().Search(term)
+	if matches := a.fileMatches(term, records); len(matches) > 0 {
+		records, err = append(records, matches...), nil
+	}
 	rows := a.addPopularity(records, 5, false)
 	a.addUpdates(searchFields, rows, true, true)
-	// The package manager has the first term; the rows have the others too.
+	a.addSizes(rows)
+	// The package manager has the first term; the rows have the others too,
+	// in their names, descriptions, tags, or categories.
+	index := a.index(recordNames(records))
 	var kept [][]string
 	for _, row := range rows {
-		if (!installedOnly || row[3] == "yes") && hasTerms(row[0]+" "+row[4], terms[1:]) {
+		text := row[0] + " " + row[4] + " " + at(index[row[0]], indexTags) + " " + at(index[row[0]], indexCategory)
+		if (!installedOnly || row[3] == "yes") && hasTerms(text, terms[1:]) {
 			kept = append(kept, row)
 		}
 	}
@@ -914,8 +936,75 @@ func (a *app) search(terms []string, installedOnly bool) int {
 		}
 	}
 	columns := a.columnsFor(a.settings.Get("UPKG_SEARCH_COLUMNS"),
-		"name version installed repository rank rank_per_loc description")
+		"name version installed repository size rank rank_per_loc description")
 	return a.show(output.Table{Fields: searchFields, Rows: rows}, false, columns, err)
+}
+
+// fileMatches returns search's records of the packages whose package
+// file's id, tags, or category has the term, ignoring case, that the
+// package manager did not find: from the index.
+func (a *app) fileMatches(term string, found pkgmgr.Records) pkgmgr.Records {
+	seen := map[string]bool{}
+	for _, record := range found {
+		seen[record[0]] = true
+	}
+	term = strings.ToLower(term)
+	var matches pkgmgr.Records
+	index.Open(a.cacheDir()).Each(func(line []byte) {
+		id := index.Field(line, index.ID)
+		if len(id) == 0 || len(index.Field(line, index.Version)) == 0 {
+			return
+		}
+		text := strings.ToLower(string(id) + " " + string(index.Field(line, index.Tags)) + " " +
+			string(index.Field(line, index.Category)))
+		name := string(index.Field(line, index.Name))
+		if seen[name] || !strings.Contains(text, term) {
+			return
+		}
+		seen[name] = true
+		f := index.Split(line)
+		matches = append(matches, []string{name, f[index.Version], f[index.Repository], "no", f[index.Description]})
+	})
+	if len(matches) > 0 {
+		installed := map[string]bool{}
+		for _, name := range a.backend().Installed() {
+			installed[name] = true
+		}
+		for _, record := range matches {
+			if installed[record[0]] {
+				record[3] = "yes"
+			}
+		}
+	}
+	return matches
+}
+
+// addSizes adds the installed size to search's rows, from the index while
+// it is current: the line of the row's repository, else the package
+// manager's first; the AUR's have none.
+func (a *app) addSizes(rows [][]string) {
+	x := index.Open(a.cacheDir())
+	for i, row := range rows {
+		size := ""
+		if x.Current() && row[2] != "aur" {
+			lines := x.Rows(row[0])
+			for _, line := range lines {
+				if line[index.Repository] == row[2] {
+					size = line[index.Size]
+					break
+				}
+			}
+			if size == "" {
+				for _, line := range lines {
+					if line[index.Version] != "" && line[index.Repository] != "aur" {
+						size = line[index.Size]
+						break
+					}
+				}
+			}
+		}
+		rows[i] = append(row, size)
+	}
 }
 
 // hasTerms reports whether text has every term, ignoring case.
@@ -948,6 +1037,11 @@ const (
 	indexHome              // the homepage
 	indexSource            // the source repository
 	indexPage              // the package's page
+	indexID                // the package file's id
+	indexCategory          // its category
+	indexTags              // its tags
+	indexLoc               // its lines of code
+	indexLanguage          // its main language
 )
 
 // at returns a record's field i, or "" when it has fewer.
@@ -967,72 +1061,37 @@ func recordNames(records pkgmgr.Records) []string {
 	return names
 }
 
-// index returns the popularity index's fields of names, after the name:
-// arch_installs, debian_installs, aur_votes, aur_popularity, stars, rank,
-// outdated, homepage, source, and page.
+// index returns the package index's popularity fields of names, after
+// the name: arch_installs, debian_installs, aur_votes, aur_popularity,
+// stars, rank, outdated, homepage, source, and page; a name not in it has
+// none. They hold while the
+// package manager's fields are stale, as after pacman -Sy alone.
 func (a *app) index(names []string) map[string][]string {
 	if a.popularity == nil {
 		a.popularity = map[string][]string{}
 		a.indexed = map[string]bool{}
 	}
-	// Only the lines of names not looked for yet are split: the index has
-	// every package of the system, and most commands need a few.
-	wanted := map[string]bool{}
+	x := index.Open(a.cacheDir())
 	for _, name := range names {
-		if !a.indexed[name] {
-			wanted[name] = true
-			a.indexed[name] = true
-		}
-	}
-	if len(wanted) == 0 {
-		return a.popularity
-	}
-	cache := a.cacheDir()
-	data, err := os.ReadFile(filepath.Join(cache, "popularity", "index.tsv"))
-	if err != nil {
-		return a.popularity
-	}
-	for len(data) > 0 {
-		line := data
-		if end := bytes.IndexByte(data, '\n'); end >= 0 {
-			line, data = data[:end], data[end+1:]
-		} else {
-			data = nil
-		}
-		tab := bytes.IndexByte(line, '\t')
-		if tab < 0 || !wanted[string(line[:tab])] {
+		if a.indexed[name] {
 			continue
 		}
-		f := strings.Split(string(line), "\t")
-		a.popularity[f[0]] = f[1:]
+		a.indexed[name] = true
+		if rows := x.Rows(name); len(rows) > 0 {
+			a.popularity[name] = rows[0][index.ArchInstalls:]
+		}
 	}
 	return a.popularity
 }
 
 // addPopularity pads records to their fields and adds the popularity
-// fields: from the index, else from the catalog alone; an AUR record's own
-// votes and popularity win. With withCatalog, the catalog's source,
-// language, loc, and category go first.
-func (a *app) addPopularity(records pkgmgr.Records, fields int, withCatalog bool) [][]string {
-	type entry struct{ repo, language, loc, category, stars, rank string }
-	known := map[string]entry{}
-	if cat := a.catalogTable(); cat != nil {
-		for _, row := range cat.Rows {
-			e := entry{cat.Get(row, "repo"), cat.Get(row, "language"), cat.Get(row, "loc"),
-				cat.Get(row, "category"), cat.Get(row, "stars"), cat.Get(row, "rank")}
-			for _, name := range strings.Fields(cat.Get(row, a.system)) {
-				if _, seen := known[name]; !seen {
-					known[name] = e
-				}
-			}
-		}
-	}
+// fields, from the index; an AUR record's own votes and popularity win.
+// With withFiles, the source, language, loc, and category go first.
+func (a *app) addPopularity(records pkgmgr.Records, fields int, withFiles bool) [][]string {
 	index := a.index(recordNames(records))
 	var rows [][]string
 	for _, record := range records {
-		name := record[0]
-		f := index[name]
-		e, inCatalog := known[name]
+		f := index[record[0]]
 		votes := at(record, fields+2)
 		if votes == "" {
 			votes = at(f, indexVotes)
@@ -1041,14 +1100,7 @@ func (a *app) addPopularity(records pkgmgr.Records, fields int, withCatalog bool
 		if pop == "" {
 			pop = at(f, indexPopularity)
 		}
-		stars := e.stars
-		if stars == "" {
-			stars = at(f, indexStars)
-		}
 		rank := at(f, indexRank)
-		if rank == "" {
-			rank = e.rank
-		}
 		outdated := at(f, indexOutdated)
 		if at(record, fields+4) != "" && !strings.Contains(outdated, "flagged") {
 			if outdated == "" {
@@ -1061,15 +1113,11 @@ func (a *app) addPopularity(records pkgmgr.Records, fields int, withCatalog bool
 		for i := 0; i < fields; i++ {
 			row = append(row, at(record, i))
 		}
-		if withCatalog {
-			if inCatalog {
-				row = append(row, e.repo, e.language, e.loc, e.category)
-			} else {
-				row = append(row, "", "", "", "")
-			}
+		if withFiles {
+			row = append(row, at(f, indexSource), at(f, indexLanguage), at(f, indexLoc), at(f, indexCategory))
 		}
-		row = append(row, at(f, indexArch), at(f, indexDebian), votes, pop, stars, rank,
-			rankPerLoc(rank, e.loc), outdated)
+		row = append(row, at(f, indexArch), at(f, indexDebian), votes, pop, at(f, indexStars), rank,
+			rankPerLoc(rank, at(f, indexLoc)), outdated)
 		rows = append(rows, row)
 	}
 	return rows

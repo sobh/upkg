@@ -1,0 +1,13 @@
+$ upkg index ids
+exit 0
+--- stdout
+bat
+delta
+git
+neovim
+noto-fonts
+ripgrep
+terminus-font
+zsh
+zsh-autosuggestions
+--- stderr

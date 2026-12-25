@@ -3,7 +3,7 @@ Name:           upkg
 Version:        0.3.0
 # x-release-please-end
 Release:        1%{?dist}
-Summary:        One package command and package catalog for several systems
+Summary:        One package command and package index for several systems
 
 License:        GPL-3.0-or-later
 URL:            https://github.com/sobh/upkg
@@ -20,9 +20,9 @@ Requires:       dnf
 
 %description
 upkg runs the same package commands on Arch Linux, Void Linux, Debian and its
-derivatives, Fedora and its relatives, and OpenBSD. Its catalog maps each
+derivatives, Fedora and its relatives, and OpenBSD. Its package index maps each
 package to its name on every system, and groups list packages to install
-together. Names not in the catalog are looked up on Repology.
+together. Names not in its package files are looked up on Repology.
 
 %prep
 %autosetup
@@ -42,7 +42,7 @@ mkdir -p %{buildroot}/var/cache/upkg
 %check
 go test ./...
 UPKG_SYSTEM=fedora ./build/upkg -V
-UPKG_SYSTEM=fedora UPKG_CATALOG=packages ./build/upkg catalog check
+UPKG_SYSTEM=fedora UPKG_INDEX=packages ./build/upkg index check
 
 %files
 %license LICENSE

@@ -47,7 +47,7 @@
 # ==== Constants ===============================================================
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DIST="$ROOT/dist"
-SUMMARY="One package command and package catalog for several systems"
+SUMMARY="One package command and package index for several systems"
 MAINTAINER="Mohamed Sobh <m@sobh.dev>"
 HOMEPAGE=https://github.com/sobh/upkg
 

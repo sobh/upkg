@@ -1,0 +1,6 @@
+$ upkg ls -s -nope
+exit 1
+--- stdout
+--- stderr
+upkg: error: No such field to sort by: nope; the fields: name, version, repository, size, explicit, description, arch_installs, debian_installs, aur_votes, aur_popularity, stars, rank, rank_per_loc, outdated
+Usage: upkg ls [-eu] [-s FIELD] [PACKAGE...]

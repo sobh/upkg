@@ -1,6 +1,0 @@
-$ upkg catalog sync -j 0
-exit 1
---- stdout
---- stderr
-upkg: error: Option -j needs a positive number: 0
-Usage: upkg catalog sync [-f] [-l] [-v] [-j JOBS]

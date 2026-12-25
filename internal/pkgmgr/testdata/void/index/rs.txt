@@ -1,0 +1,4 @@
+[-] ChiPass-2026.11.2_1                                Cross-platform secure password manager
+[-] base-system-0.114_2                                Void Linux base system meta package
+[-] bat-0.27.0_1                                       Cat(1) clone with syntax highlighting and Git integration
+[-] zsh-5.9.3_1                                        Z SHell

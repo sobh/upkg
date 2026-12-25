@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sobh/upkg/internal/index"
 )
 
 // inventory joins records as "name version repository size explicit
@@ -29,7 +31,7 @@ func writeFile(t *testing.T, path, text string) {
 }
 
 // Arch reads pacman's local database; the repository is the sync
-// database's, else aur when the AUR's dump has it, else local.
+// database's, else aur when the index's AUR lines have it, else local.
 func TestArchInventory(t *testing.T) {
 	db, cache := t.TempDir(), t.TempDir()
 	saved := pacmanDB
@@ -50,7 +52,9 @@ func TestArchInventory(t *testing.T) {
 	writeFile(t, filepath.Join(db, "local", "foo-bin-1-1", "desc"), desc("foo-bin", "1-1", "100", "", "Foo"))
 	writeFile(t, filepath.Join(db, "local", "mine-1-1", "desc"), desc("mine", "1-1", "", "", "Mine"))
 	writeFile(t, filepath.Join(db, "local", "ALPM_DB_VERSION"), "9\n")
-	writeFile(t, filepath.Join(cache, "popularity", "aur.tsv"), "foo-bin\t1\t0.1\n")
+	aurRow := make([]string, index.Fields)
+	aurRow[index.Name], aurRow[index.Version], aurRow[index.Repository] = "foo-bin", "1-1", "aur"
+	index.Write(cache, [][]string{aurRow}, nil, time.Now())
 	stubs(t, map[string]string{"pacman": `[ "$1" = -Sl ] && printf 'core glibc 2.40-1 [installed]\nextra bat 0.27.0-1 [installed]\n'`})
 	b := For("arch", Env{Cache: cache})
 
@@ -169,40 +173,26 @@ func TestDescFields(t *testing.T) {
 	}
 }
 
-// Arch completes from the AUR's dump and pacman -Slq, without a snapshot:
-// only the names with the prefix, sorted, each once.
+// Arch completes from the index, the repositories' and the AUR's names,
+// stale or not: only the names with the prefix, sorted, each once.
 func TestArchAvailableWith(t *testing.T) {
 	cache := t.TempDir()
-	writeFile(t, filepath.Join(cache, "popularity", "aur.tsv"), "kitty-git\t5\t0.1\nyay\t1\t0.1\nkitty\t1\t0\n")
-	stubs(t, map[string]string{"pacman": `[ "$1" = -Slq ] && printf 'kitty\nkitty-terminfo\nbat\n'`})
+	var rows [][]string
+	for _, line := range []string{"kitty extra", "kitty-git aur", "yay aur", "kitty aur", "kitty-terminfo extra", "bat extra"} {
+		f := strings.Fields(line)
+		row := make([]string, index.Fields)
+		row[index.Name], row[index.Version], row[index.Repository] = f[0], "1-1", f[1]
+		rows = append(rows, row)
+	}
+	db := filepath.Join(cache, "core.db")
+	writeFile(t, db, "x")
+	index.Write(cache, rows, []string{db}, time.Now().Add(-time.Hour))
+	stubs(t, map[string]string{"pacman": "exit 1"})
 	b := For("arch", Env{Cache: cache}).(*arch)
 	if got := strings.Join(b.AvailableWith("kit"), " "); got != "kitty kitty-git kitty-terminfo" {
 		t.Errorf("kit: %s", got)
 	}
 	if got := len(b.Available()); got != 5 {
 		t.Errorf("all: %d names", got)
-	}
-}
-
-// A stale list that cannot be made again here is kept, rather than made at
-// every completion.
-func TestCachedNamesStale(t *testing.T) {
-	root := t.TempDir()
-	file := filepath.Join(root, "names", "test")
-	writeFile(t, file, "old\n")
-	old := time.Now().Add(-48 * time.Hour)
-	os.Chtimes(file, old, old)
-	made := false
-	list := func() []string { made = true; return []string{"new"} }
-	// Writable: made again.
-	if got := cachedNames(root, "test", list); strings.Join(got, " ") != "new" || !made {
-		t.Errorf("writable: %v, made %v", got, made)
-	}
-	os.Chtimes(file, old, old)
-	os.Chmod(filepath.Join(root, "names"), 0o555)
-	t.Cleanup(func() { os.Chmod(filepath.Join(root, "names"), 0o755) })
-	made = false
-	if got := cachedNames(root, "test", list); strings.Join(got, " ") != "new" || made {
-		t.Errorf("not writable: %v, made %v", got, made)
 	}
 }

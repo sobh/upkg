@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/sobh/upkg/internal/index"
 	"github.com/sobh/upkg/internal/system"
 )
 
@@ -173,33 +174,57 @@ func (b *openbsd) Installed() []string {
 	return uniqueSorted(names)
 }
 
-// Available reads the mirror's index.txt, which lists the package files,
-// such as bash-5.2.37.tgz.
-func (b *openbsd) Available() []string {
-	return cachedNames(b.env.Cache, "openbsd", func() []string {
-		data, err := os.ReadFile("/etc/installurl")
-		if err != nil {
-			return nil
-		}
-		mirror := strings.Fields(string(data))
-		if len(mirror) == 0 {
-			return nil
-		}
-		release, _ := quiet("uname", "-r")
-		machine, _ := quiet("machine", "-a")
-		index := strings.TrimSpace(mirror[0]) + "/" + strings.TrimSpace(release) +
-			"/packages/" + strings.TrimSpace(machine) + "/index.txt"
-		out, _ := quiet("ftp", "-V", "-o", "-", index)
-		var names []string
-		version := regexp.MustCompile(`-[0-9].*`)
-		for _, file := range fieldsWith(out, 0) {
-			f := strings.Fields(file)
-			if last := f[len(f)-1]; strings.HasSuffix(last, ".tgz") {
-				names = append(names, version.ReplaceAllString(last, ""))
-			}
-		}
+func (b *openbsd) Available() []string { return b.AvailableWith("") }
+
+// AvailableWith returns the installable names that start with a prefix:
+// from the index, else from the mirror.
+func (b *openbsd) AvailableWith(prefix string) []string {
+	if names, ok := indexAvailable(b.env.Cache, prefix); ok {
 		return names
-	})
+	}
+	return withPrefix(b.mirrorNames(), prefix)
+}
+
+// IndexRows returns the mirror's packages, by name alone; nothing on this
+// system tells when the mirror changes.
+func (b *openbsd) IndexRows() ([][]string, []string, error) {
+	var rows [][]string
+	for _, name := range uniqueSorted(b.mirrorNames()) {
+		row := make([]string, index.Fields)
+		row[index.Name] = name
+		rows = append(rows, row)
+	}
+	if len(rows) == 0 {
+		return nil, nil, Status(1)
+	}
+	return rows, nil, nil
+}
+
+// mirrorNames reads the mirror's index.txt, which lists the package files,
+// such as bash-5.2.37.tgz.
+func (b *openbsd) mirrorNames() []string {
+	data, err := os.ReadFile("/etc/installurl")
+	if err != nil {
+		return nil
+	}
+	mirror := strings.Fields(string(data))
+	if len(mirror) == 0 {
+		return nil
+	}
+	release, _ := quiet("uname", "-r")
+	machine, _ := quiet("machine", "-a")
+	index := strings.TrimSpace(mirror[0]) + "/" + strings.TrimSpace(release) +
+		"/packages/" + strings.TrimSpace(machine) + "/index.txt"
+	out, _ := quiet("ftp", "-V", "-o", "-", index)
+	var names []string
+	version := regexp.MustCompile(`-[0-9].*`)
+	for _, file := range fieldsWith(out, 0) {
+		f := strings.Fields(file)
+		if last := f[len(f)-1]; strings.HasSuffix(last, ".tgz") {
+			names = append(names, version.ReplaceAllString(last, ""))
+		}
+	}
+	return names
 }
 
 // Upgradable is unknown on OpenBSD without running pkg_add -u.

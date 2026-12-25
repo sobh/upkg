@@ -2,7 +2,7 @@
 pkgname=upkg
 pkgver=0.3.0 # x-release-please-version
 pkgrel=1
-pkgdesc='One package command and package catalog for Arch, Void, Debian, Fedora, and OpenBSD'
+pkgdesc='One package command and package index for Arch, Void, Debian, Fedora, and OpenBSD'
 arch=('x86_64' 'aarch64')
 url='https://github.com/sobh/upkg'
 license=('GPL-3.0-or-later')
@@ -14,8 +14,8 @@ optdepends=(
 	'yay: installing AUR packages'
 	'paru: installing AUR packages'
 	'pacman-contrib: clean keeping package versions'
-	'expac: catalog fill'
-	'github-cli: catalog fill for GitHub repositories'
+	'expac: index fill'
+	'github-cli: index fill for GitHub repositories'
 )
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
 # The release workflow sets the checksum before publishing to the AUR.
@@ -32,7 +32,7 @@ check() {
 	cd "$pkgname-$pkgver"
 	go test ./...
 	UPKG_SYSTEM=arch ./build/upkg -V
-	UPKG_SYSTEM=arch UPKG_CATALOG=packages ./build/upkg catalog check
+	UPKG_SYSTEM=arch UPKG_INDEX=packages ./build/upkg index check
 }
 
 package() {

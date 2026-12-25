@@ -1,12 +1,12 @@
-# 📦 upkg: one package command, one package catalog
+# 📦 upkg: one package command, one package index
 
 `upkg` is one Go program with the same package commands on every system it
-supports. Its catalog maps each package to its name on every system, with
+supports. Its package index knows each package's name on every system, with
 details such as its description, category, tags, url, repository, language,
-license, size, and lines of code. Groups are lists of catalog ids you install
-together, so one list sets up the same software everywhere.
+license, size, lines of code, and popularity. Groups are lists of package ids
+you install together, so one list sets up the same software everywhere.
 
-| System                                   | Package manager           | Catalog field |
+| System                                   | Package manager           | Package field |
 | ---------------------------------------- | ------------------------- | ------------- |
 | Arch Linux                               | pacman, yay or paru (AUR) | `arch`, `aur` |
 | Void Linux                               | xbps                      | `void`        |
@@ -43,15 +43,14 @@ manager, so that the package makes the `_upkg` user and the cache. Elsewhere, or
 without the build tools (Go 1.24 or later, and `makepkg` and `fakeroot`,
 `xbps-create`, `dpkg-buildpackage`, `debhelper`, and `gcc`, or `rpmbuild`,
 `systemd-rpm-macros`, and `gcc`), which it names, it builds `upkg` with Go, or
-without Go downloads the release's static binary, and installs it, the catalog,
-the man page, and zsh, bash, and fish completions under `/usr/local`, using
-`doas` or `sudo`. Pass options after `sh -s --`: `-F` installs the files even
-where it could build a package, `-u` installs them under `~/.local` without
+without Go downloads the release's static binary, and installs it, the package
+files, the man page, and zsh, bash, and fish completions under `/usr/local`,
+using `doas` or `sudo`. Pass options after `sh -s --`: `-F` installs the files
+even where it could build a package, `-u` installs them under `~/.local` without
 root, `-b BINARY` installs a binary built before, `-p PREFIX` under another
 prefix, `-r REF` picks a branch or tag, `-d DESTDIR` installs into a staging
-directory for packaging, `-S` sets the system up for the catalog sync (see
-below), `-s` installs the systemd files for packages, and `-n` prints the steps
-only.
+directory for packaging, `-S` sets the system up for the index sync (see below),
+`-s` installs the systemd files for packages, and `-n` prints the steps only.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sobh/upkg/main/install.sh | sh -s -- -u
@@ -68,7 +67,7 @@ From a checkout, `./install.sh` installs that checkout's files, and
 
 ## 🧰 Package commands
 
-A package is a catalog id, used under its name on this system: `upkg add delta`
+A package is a package id, used under its name on this system: `upkg add delta`
 runs `pacman -S git-delta` on Arch and `xbps-install delta` on Void. Other names
 are looked up on [Repology](#-repology), which tracks the packages of every
 system, so you can use the short names you know: `upkg add fd` runs
@@ -113,9 +112,9 @@ upkg ls -e -s size    # what you installed, the largest last
 upkg ls -s rank       # the most popular last
 ```
 
-Arch reads pacman's local database, and the repository from the snapshot: a
-package in none is `aur` when the AUR has it, else `local`. Void reads xbps's
-pkgdb, Debian `dpkg-query` and `apt-mark showmanual`, Fedora `rpm -qa` and
+Arch reads pacman's local database, and the repository from the index: a package
+in none is `aur` when the AUR has it, else `local`. Void reads xbps's pkgdb,
+Debian `dpkg-query` and `apt-mark showmanual`, Fedora `rpm -qa` and
 `dnf repoquery --userinstalled`, and OpenBSD `pkg_info` and `pkg_info -m`, which
 has no sizes. Only Arch has the repository.
 
@@ -126,7 +125,7 @@ only those of removed packages. On OpenBSD, packages are kept only in
 `PKG_CACHE`, when it is set. `upkg prune` removes the packages installed as
 dependencies that nothing needs any more; on Arch, those `pacman -Qdtq` lists.
 
-On Arch, catalog ids with only an AUR name are installed with yay or paru,
+On Arch, package ids with only an AUR name are installed with yay or paru,
 whichever is installed, yay first; set `UPKG_AUR_HELPER` to pick one. The helper
 also runs `upkg up`, as `-Syu --devel`, so that AUR packages upgrade too, and
 `-git` ones when their repository has new commits; without one, `pacman -Syu`.
@@ -149,7 +148,9 @@ a line in text and json output, so that stdout stays the rows alone; so do the
 commands a dry run prints, and in text and json, what the package managers
 print. `-s FIELD` sorts these tables, as `ls -s` does: `upkg -n up -s size`. A
 field can be given by the start of its name, when no other field starts so:
-`-s repo` for `repository`, `-s ex` for `explicit`.
+`-s repo` for `repository`, `-s ex` for `explicit`. A `-` before it reverses the
+order, as `ps --sort` does: `upkg ls -s -name` lists Z to A, and
+`upkg ls -s -size` puts the largest first in human output.
 
 | Command | Arch                    | Void                | Debian                  | Fedora                      | OpenBSD                                   |
 | ------- | ----------------------- | ------------------- | ----------------------- | --------------------------- | ----------------------------------------- |
@@ -228,48 +229,48 @@ upkg -y group add base
 The query commands print the same fields on every system, parsed from the
 package manager's output:
 
-| Command    | Fields                                                                                                                                            |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `find`     | name, version, repository, installed, description, then the popularity fields                                                                     |
-| `info`     | name, version, repository, size, license, url, depends, description, from the catalog source, language, loc, category, then the popularity fields |
-| `ls`       | name, version, repository, size, explicit, description, then the popularity fields                                                                |
-| `files`    | package, path                                                                                                                                     |
-| `owner`    | path, package, version                                                                                                                            |
+| Command | Fields                                                                                                                                            |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `find`  | name, version, repository, installed, description, then the popularity fields, then the size, from the package index                              |
+| `info`  | name, version, repository, size, license, url, depends, description, from the index source, language, loc, category, then the popularity fields   |
+| `ls`    | name, version, repository, size, explicit, description, then the popularity fields                                                                |
+| `files` | package, path                                                                                                                                     |
+| `owner` | path, package, version                                                                                                                            |
 
 So do upkg's own: `names` (name), `group` (group, packages), `group packages`
-(id, package), `catalog find` (id, description), `catalog tags` (tag, packages),
-`catalog ids` (id, and with `-d` description), and `catalog show` (every field).
-A system that lacks a field leaves it empty, such as Debian's search versions.
-Sizes are in bytes, and in human output in B, KiB, MiB, or GiB, as pacman prints
-them. In `info`, `repository` is the system's package repository, such as Arch's
-`extra`, and `source` the project's code repository, from the catalog.
+(id, package), `index tags` (tag, packages), `index ids` (id, and with `-d`
+description), and `index show` (every field). A system that lacks a field leaves
+it empty, such as Debian's search versions. Sizes are in bytes, and in human
+output in B, KiB, MiB, or GiB, as pacman prints them. In `info`, `repository` is
+the system's package repository, such as Arch's `extra`, and `source` the
+project's code repository, from the package index.
 
 ### 📈 Popularity
 
 `find` and `info` end with the popularity fields, the same on every system:
 
-| Field                         | Meaning                                                                                           |
-| ----------------------------- | ------------------------------------------------------------------------------------------------- |
-| `arch_installs`               | Share of Arch systems with the package installed, from [pkgstats](https://pkgstats.archlinux.de/) |
-| `debian_installs`             | Share of Debian systems with it installed, from [popcon](https://popcon.debian.org/)              |
-| `aur_votes`, `aur_popularity` | The AUR's votes and popularity score                                                              |
-| `stars`                       | Stars on the project's git host, from the catalog                                                 |
-| `rank`                        | 0 to 100, combining them: see below                                                               |
-| `rank_per_loc`                | The rank per 10,000 lines of code, for catalog packages: popularity for the code's size           |
-| `outdated`                    | Why the version is out of date: `update`, `flagged`, `upstream`; see below                        |
+| Field                         | Meaning                                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `arch_installs`               | Share of Arch systems with the package installed, from [pkgstats](https://pkgstats.archlinux.de/)  |
+| `debian_installs`             | Share of Debian systems with it installed, from [popcon](https://popcon.debian.org/)               |
+| `aur_votes`, `aur_popularity` | The AUR's votes and popularity score                                                               |
+| `stars`                       | Stars on the project's git host, from the package files                                            |
+| `rank`                        | 0 to 100, combining them: see below                                                                |
+| `rank_per_loc`                | The rank per 10,000 lines of code, where the package files know it: popularity for the code's size |
+| `outdated`                    | Why the version is out of date: `update`, `flagged`, `upstream`; see below                         |
 
-`catalog sync` downloads pkgstats', popcon's, and the AUR's tables weekly, about
-18 MB, and indexes every package this system can install, so the figures are
-there on Void, Fedora, and OpenBSD too. A package is found in them by the
-catalog's names for it, else by its own name, as `ripgrep` is `ripgrep`
+`index sync` downloads pkgstats' and popcon's tables weekly, and the AUR's
+daily, about 18 MB, and adds their figures to every package in the index, so
+they are there on Void, Fedora, and OpenBSD too. A package is found in them by
+its package file's names for it, else by its own name, as `ripgrep` is `ripgrep`
 everywhere, with Debian's `python3-` for Arch's `python-`.
 
 The rank grows 20 for each tenfold share of systems with the package installed:
 100 for all of them, 80 for a tenth, 60 for a hundredth, down to 0 for a hundred
 thousandth. It averages Arch's and Debian's shares; an AUR package without
-either takes its AUR popularity on the same scale. `upkg catalog rank` writes it
-into the catalog the same way, so packages known only by the catalog's names
-have it too.
+either takes its AUR popularity on the same scale. `upkg index rank` writes it
+into the package files the same way, so packages known only by their package
+files' names have it too.
 
 A version is out of date, and red in human output, for any of these:
 
@@ -277,8 +278,8 @@ A version is out of date, and red in human output, for any of these:
   packages, the AUR's versions; `xbps-install -un`; `apt list --upgradable`; or
   `dnf list --upgrades`.
 - `flagged`: flagged out of date on the AUR.
-- `upstream`: behind the project's newest release, from Repology, for catalog
-  packages.
+- `upstream`: behind the project's newest release, from Repology, for packages
+  with a package file.
 
 On every system, `find` lists the package named the term first, then the
 system's packages, then the AUR's, each highest ranked first; `-i` lists only
@@ -307,14 +308,14 @@ upkg -o json info ripgrep | jq -r '.[].url'
 ```
 
 Human listings show a few columns: `find` the name, version, installed,
-repository, rank, rank per loc, and description; `ls` the same, with the size in
-place of installed; `catalog show` the id, name, category, this system's
-package, rank, rank per loc, and description. `-c` picks others, in its order,
-separated by commas, for any command and format; `UPKG_SEARCH_COLUMNS`,
-`UPKG_LS_COLUMNS`, and `UPKG_SHOW_COLUMNS` set the human defaults, in the
-environment or a config file. Text and json keep every field without `-c`.
-Headers name `repository` `REPO`, `installed` `INS`, and `rank_per_loc` `RPL`;
-`UPKG_LABELS` changes or adds labels as `field=LABEL` pairs, such as
+repository, size, rank, rank per loc, and description; `ls` the same without
+installed; `index show` the id, name, category, this system's package, rank,
+rank per loc, and description. `-c` picks others, in its order, separated by
+commas, for any command and format; `UPKG_SEARCH_COLUMNS`, `UPKG_LS_COLUMNS`,
+and `UPKG_SHOW_COLUMNS` set the human defaults, in the environment or a config
+file. Text and json keep every field without `-c`. Headers name `repository`
+`REPO`, `installed` `INS`, and `rank_per_loc` `RPL`; `UPKG_LABELS` changes or
+adds labels as `field=LABEL` pairs, such as
 `UPKG_LABELS='repository=REPOSITORY'`.
 
 Each kind of field has its color: names in bold magenta, versions in cyan, red
@@ -325,11 +326,12 @@ ranks in green, urls and sources underlined, dependencies dimmed, and
 `Net Upgrade Size`, red as it grows (`grows`) and green as it shrinks
 (`shrinks`). `UPKG_COLORS` changes or adds colors as `field=SGR` pairs, such as
 `UPKG_COLORS='name=1;36:version=33'`; `UPKG_TABLE` picks the tables' style:
-`box`, with borders (the default), or `plain`; `UPKG_HEADER` sets the headers'
-SGR code (default `1;34`, bold and blue, in a box; `1;4;34`, also underlined, in
-a plain table); `UPKG_ZEBRA` sets the SGR code that shades every other row of a
-table, and every other field of `info`'s details (default `48;5;236`; empty for
-none); `NO_COLOR` turns colors off.
+`box`, with borders (the default), or `plain`; `UPKG_FOOTER` repeats a table's
+header at its bottom when it has more rows than that (default `4`);
+`UPKG_HEADER` sets the headers' SGR code (default `1;34`, bold and blue, in a
+box; `1;4;34`, also underlined, in a plain table); `UPKG_ZEBRA` sets the SGR
+code that shades every other row of a table, and every other field of `info`'s
+details (default `48;5;236`; empty for none); `NO_COLOR` turns colors off.
 
 Human output shows lines of code, stars, and votes in thousands or millions,
 such as `56.9k`, and `-git` versions without their commit, such as
@@ -352,10 +354,10 @@ the package manager's own output and prompts.
 
 The commands have short names, and their long or old ones work too: `add`
 (`install`), `rm` (`remove`), `up` (`upgrade`), `find` (`search`), `ls` (`list`,
-`versions`), `prune` (`autoremove`), and `group add` (`group install`); and
-under `catalog`, `find` (`search`) and `fill` (`update`). A misspelled command
-gets a suggestion: `upkg instal` asks whether you meant `add`. Options may come
-before or after the command, and have long names too, such as `--dry-run`.
+`versions`), `prune` (`autoremove`), and `group add` (`group install`). A
+misspelled command gets a suggestion: `upkg instal` asks whether you meant
+`add`. Options may come before or after the command, and have long names too,
+such as `--dry-run`.
 
 `upkg -h` lists the commands; `upkg help COMMAND`, or `upkg COMMAND -h`, prints
 a command's usage, options, and examples.
@@ -363,7 +365,7 @@ a command's usage, options, and examples.
 ## 🗂️ Groups
 
 A group is a file in `~/.config/upkg/groups/` (under `$XDG_CONFIG_HOME` when
-set) listing one catalog id per line; `#` starts a comment. Set `UPKG_GROUPS` to
+set) listing one package id per line; `#` starts a comment. Set `UPKG_GROUPS` to
 use another directory, or pass a path to a group file.
 
 ```text
@@ -378,11 +380,20 @@ sway   # Wayland
 | `upkg group`                   | Lists the groups                                         |
 | `upkg group add GROUP…`        | Installs the groups' packages                            |
 | `upkg group packages GROUP…`   | Prints their names for this system; `-S aur` for another |
-| `upkg group show GROUP…`       | Prints their catalog details, aligned                    |
+| `upkg group show GROUP…`       | Prints their package files' details, aligned             |
 
-## 📚 Catalog
+## 📚 Package index
 
-The catalog is the [`packages/`](packages/) directory: one
+The package index is what upkg knows of every package this system can install,
+in `/var/cache/upkg/index.tsv`. upkg builds it from its sources: the package
+files below, the package manager's lists, pkgstats', popcon's, and the AUR's
+tables, and Repology. `upkg index` prints its state: where it is, its packages,
+when it was built and whether it is current, the package files it was built
+from, and the daily sync's method, state, log, last run, and source.
+
+### 📄 Package files
+
+The package files are the [`packages/`](packages/) directory: one
 [TOML](https://toml.io) file per package, named after its id, such as
 `delta.toml`. `#` starts a comment, and a field without a value is left out.
 
@@ -415,30 +426,35 @@ openbsd = "delta"
 
 The other fields are strings. The file name is the id you type: lowercase
 letters, digits, and `+.-`, then `.toml`. Your own files in
-`~/.config/upkg/packages/` add to the shared catalog, and replace its files with
-the same name:
+`~/.config/upkg/packages/` add to the shared ones, and replace those with the
+same name; `upkg index update` puts their changes in the index:
 
 ```sh
 printf 'arch = "foo-bin"\nvoid = "foo"\n' > ~/.config/upkg/packages/foo.toml
+upkg index update
 upkg add foo
 ```
 
-| Command                           | Does                                                                      |
-| --------------------------------- | ------------------------------------------------------------------------- |
-| `upkg catalog show [ID…]`         | Prints packages as aligned columns; all of them by default                |
-| `upkg catalog find TERM…`         | Prints the ids whose id, name, description, category, or tags match       |
-| `upkg catalog tags`               | Prints the tags, each with its number of packages                         |
-| `upkg catalog ids [PREFIX]`       | Prints every id, or those starting with PREFIX                            |
-| `upkg catalog check`              | Checks ids, TOML syntax, field types, and one-word tags and groups        |
-| `upkg catalog fill [DIRECTORY]`   | Fills the details from this system; see below                             |
-| `upkg catalog rank [DIRECTORY]`   | Ranks the packages by their installs across systems; see below            |
-| `upkg catalog sync [-f] [-l]`     | Downloads the latest catalog and refreshes it from this system; see below |
-| `upkg catalog schedule [on\|off]` | Turns the daily sync on or off, or prints its state                       |
-| `upkg catalog clean [-a]`         | Removes expired Repology answers from the cache; `-a` all of them         |
+The index keeps a package file's id, category, tags, lines of code, and language
+on the lines of the packages it names, so `find` also finds the packages whose
+id, tags, or category have the term: `upkg find pager` finds `git-delta` by its
+tag.
+
+| Command                         | Does                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------ |
+| `upkg index`                    | Prints the index's state, and the daily sync's                           |
+| `upkg index show [ID…]`         | Prints package files as aligned columns; all of them by default          |
+| `upkg index tags`               | Prints the tags, each with its number of packages                        |
+| `upkg index sync [-f] [-l]`     | Downloads the sources, refreshes them from this system, builds the index |
+| `upkg index schedule [on\|off]` | Turns the daily sync on or off                                           |
+| `upkg index clean [-a]`         | Removes expired Repology answers from the cache; `-a` all of them        |
+| `upkg index check`              | Checks ids, TOML syntax, field types, and one-word tags and groups       |
+| `upkg index fill [DIRECTORY]`   | Fills the details from this system; see below                            |
+| `upkg index rank [DIRECTORY]`   | Ranks the packages by their installs across systems; see below           |
 
 ### 🔄 Updating the details
 
-`upkg catalog fill` refreshes `language`, `size`, `loc`, and `stars` every time,
+`upkg index fill` refreshes `language`, `size`, `loc`, and `stars` every time,
 and fills the other details only when empty; `-f` overwrites them too. It
 rewrites only the changed lines of a file, adding a new field in the order of
 the table above, and keeps comments. It fetches up to 8 packages at once; `-j`
@@ -468,7 +484,7 @@ package, or like part of its name, is used.
 
 > [!WARNING]
 > A package name can belong to a different project than the one you meant,
-> especially in the AUR. Review the changes with `upkg -n catalog fill` first.
+> especially in the AUR. Review the changes with `upkg -n index fill` first.
 
 It also links each package to its Repology project, in the `repology` field, and
 fills the system names a package lacks from that project, such as its `debian`
@@ -480,12 +496,12 @@ and `fedora` names.
 and matches them up into projects, so it knows that Arch's `git-delta` is Void's
 `delta` and Fedora's `git-delta`. upkg uses its API:
 
-- For a name that is not a catalog id, `upkg` keeps it when this system has a
+- For a name that is not a package id, `upkg` keeps it when this system has a
   package of that name. Otherwise it reads it as an Arch package name, such as
   `fd`, or a Repology project, such as `fd-find`, and installs this system's
   package of that project. Arch names are usually the upstream ones, so they
   serve as the common short names.
-- `upkg catalog fill` finds each package's project from one of its names, and
+- `upkg index fill` finds each package's project from one of its names, and
   fills the system names it lacks.
 
 Of a project's packages on a system, upkg takes the one named like the Arch
@@ -502,18 +518,20 @@ system comes from `/etc/os-release`, such as `debian_13` or `ubuntu_24_04`; set
 `UPKG_REPOLOGY_REPO` to pick another. Set `UPKG_REPOLOGY=off` to never ask
 Repology.
 
-`upkg catalog clean` removes the expired answers and the leftovers of
-interrupted downloads, then prints the cache's size; `-a` removes every answer,
-so the next lookups ask again.
+`upkg index clean` removes the expired answers, the leftovers of interrupted
+downloads, and what older versions kept, then prints the cache's size; `-a`
+removes every answer, so the next lookups ask again. `index sync` removes the
+expired ones too, so the cache does not grow.
 
 > [!NOTE]
 > Lookups send the package names you ask for to repology.org.
 
 ### 🔄 Sync
 
-The catalog that comes with upkg is as old as its release. `upkg catalog sync`
-fetches the latest one, from the main branch, into the system's cache, where it
-replaces the one that came with upkg:
+The package files that come with upkg are as old as its release.
+`upkg index sync` fetches the latest ones, from the main branch, into the
+system's cache, where they replace the ones that came with upkg, and builds the
+index:
 
 1. **Download** the tarball, unless its ETag says nothing changed.
 2. **Refresh from this system:** sizes from the package manager every time;
@@ -521,13 +539,13 @@ replaces the one that came with upkg:
 3. **Fill the gaps:** for packages that still miss details, the git hosts
    (GitHub, Codeberg, GitLab) give the repository, language, and lines of code,
    and Repology this system's package name. `-l` skips these lookups.
-4. **Swap** the new catalog in at once, and refresh the list of installable
-   names used by completion.
+4. **Swap** the new package files in at once, refresh the popularity tables that
+   are due, and build the index.
 
 ```sh
-upkg catalog sync              # now
-upkg catalog schedule on       # daily: a systemd timer, else a cron job
-upkg catalog schedule          # method, state, log, last sync, packages
+upkg index sync                # now
+upkg index schedule on         # daily: a systemd timer, else a cron job
+upkg index                     # the index, and the sync's method, state, log
 ```
 
 A sync prints what it downloads and a summary, or with `-v` every package and
@@ -537,18 +555,45 @@ changed detail. Scheduled syncs log to the journal on systemd
 > [!NOTE]
 > The cache, `/var/cache/upkg`, belongs to the `_upkg` user, which the packages
 > and `install.sh -S` make. Everyone reads it; only `_upkg` writes, so downloads
-> and lookups never run as root. Others run `catalog sync` and `catalog clean`
+> and lookups never run as root. Others run `index sync` and `index clean`
 > through `doas -u _upkg` or `sudo -u _upkg`, which upkg does for you. Without
 > `gh` logged in, GitHub allows 60 requests an hour, plenty for the gaps.
 
-On Arch, the cache also keeps a snapshot of pacman's package lists, so that
-`find`, `info`, and `ls` need not ask pacman, which takes a quarter of a second
-to read its sync databases: they run about twice as fast. pacman's hook writes
-it after every transaction (`upkg catalog snapshot`), and the sync daily; while
-a sync database is newer, as after `pacman -Sy` alone, upkg asks pacman.
+The cache also keeps the package index, `/var/cache/upkg/index.tsv`: a line for
+each package this system can install, sorted by name, with what the package
+manager knows of it and its popularity fields; on Arch, the AUR's packages too.
+`find`, `info`, `ls`, and completion read it rather than asking the package
+manager, which takes from a quarter of a second (pacman) to a second or two
+(apt, dnf), and find a name by halving the file rather than reading it all:
+completing a word takes a few thousandths of a second. `index sync` writes it
+daily, and `upkg index update` now, from the sources already here; on Arch,
+pacman's hook after every transaction. While a package list is newer, as after
+`pacman -Sy`, `xbps-install -S`, `apt update`, or dnf's refresh, upkg asks the
+package manager, and keeps the popularity.
 
-The shared catalog is `UPKG_CATALOG`, else a checkout's `packages/`, else the
-synced catalog, else the one that came with upkg; `UPKG_CACHE` and
+| System  | Index from                                             | Package lists                     | `find` reads it |
+| ------- | ------------------------------------------------------ | --------------------------------- | --------------- |
+| Arch    | `pacman -Si`, and the AUR's dump                       | `pacman.conf`, the sync databases | ✅              |
+| Void    | `xbps-query -Rs ''`, and `-p` for each property        | the repodata files, `xbps.d`      | ✅              |
+| Debian  | `apt-cache dumpavail`                                  | `/var/lib/apt/lists`, the sources | ❌ (long texts) |
+| Fedora  | `dnf repoquery`, the newest of each, the system's arch | each repository's `repomd.xml`    | ✅              |
+| OpenBSD | the names alone                                        | none                              | ❌              |
+
+Debian's `apt-cache search` matches the long descriptions too, which the index
+leaves out, so it is still asked.
+
+The cache holds the index, its sources, and Repology's answers, and removes what
+older versions kept:
+
+| Path                  | Holds                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `index.tsv`           | The package index; its first line lists the package lists it was read from          |
+| `sources/packages/`   | The synced package files; `.sync` in it, their URL and ETag, dated by the last sync |
+| `sources/popularity/` | pkgstats', popcon's, and the AUR's tables                                           |
+| `repology/`           | Repology's answers, kept for a week                                                 |
+
+The shared package files are `UPKG_INDEX`, else a checkout's `packages/`, else
+the synced ones, else the ones that came with upkg; `UPKG_CACHE` and
 `UPKG_SYNC_URL` change where the cache is and what sync downloads.
 
 ### ⚙️ Config
@@ -561,21 +606,21 @@ files, never runs them, and names unknown settings.
 
 ### 🏆 Rank
 
-`upkg catalog rank` writes each catalog package's `rank`, from 0 to 100, from
-its share of Arch's and Debian's systems that have it installed, as the
-popularity index does (see [Popularity](#-popularity)): it downloads pkgstats',
-popcon's, and the AUR's tables, and takes the package's Arch, Debian, and AUR
-names from the catalog. The weekly refresh runs it, and `catalog sync` brings
-the ranks to every system, so `catalog show` has them there too.
+`upkg index rank` writes each package file's `rank`, from 0 to 100, from its
+share of Arch's and Debian's systems that have it installed, as the index does
+(see [Popularity](#-popularity)): it downloads pkgstats', popcon's, and the
+AUR's tables, and takes the package's Arch, Debian, and AUR names from its
+package file. The weekly refresh runs it, and `index sync` brings the ranks to
+every system, so `index show` has them there too.
 
 ### 🤖 Weekly refresh
 
-[`.github/workflows/catalog.yaml`](.github/workflows/catalog.yaml) runs
-`upkg catalog fill` every Monday, and on demand, in Arch, Void, Debian, and
-Fedora containers, one after the other, then checks the catalog and opens a pull
-request with the changes, as a `fix(catalog)` commit that the next patch release
-includes. A system's names must be in the catalog for that system to add its
-details.
+[`.github/workflows/packages.yaml`](.github/workflows/packages.yaml) runs
+`upkg index fill` every Monday, and on demand, in Arch, Void, Debian, and Fedora
+containers, one after the other, then ranks and checks the package files and
+opens a pull request with the changes, on the `packages-update` branch, as a
+`fix(packages)` commit that the next patch release includes. A system's names
+must be in the package files for that system to add its details.
 
 ## ⌨️ Completion and manual
 
@@ -583,7 +628,7 @@ The install script adds completion for zsh, bash, fish, and OpenBSD's ksh. upkg
 completes itself in zsh, bash, and fish: their scripts come from
 `upkg completion zsh`, `bash`, or `fish`, which [cobra](https://cobra.dev)
 generates, and ask upkg for each completion. It completes every command and
-option, the values of `-o`, `-c`, `-s`, `-k`, and `-j`, group names, catalog ids
+option, the values of `-o`, `-c`, `-s`, `-k`, and `-j`, group names, package ids
 with their descriptions, and the system's own package names: the ones it can
 install for `add`, `info`, and `find`, with the AUR's on Arch, and the installed
 ones for `rm`, `files`, and `ls`. `owner` completes commands, and files once the
@@ -591,17 +636,14 @@ word has a slash. The old names complete only when no command's name starts the
 word: `ins` completes to `install`, while `up` stays `up`. The same cobra
 commands parse and run upkg's command line, so the completions always match it.
 
-The package names come from the same lists as `upkg names [-i] PREFIX`. On Arch,
-the installable ones come from the snapshot and the AUR's dump that
-`catalog sync` keeps, so completing a word takes a few hundredths of a second.
-Elsewhere they are cached for a day in `/var/cache/upkg/names/`, from
-`xbps-query`, `apt-cache pkgnames`, `dnf repoquery`, or the OpenBSD mirror's
-`index.txt`, and a list older than that is kept when you cannot write the cache.
-The installed ones are asked for each time.
+The package names come from the same lists as `upkg names [-i] PREFIX`. The
+installable ones, on Arch the AUR's too, come from the package index, so
+completing a word takes a few thousandths of a second; without an index, from
+the package manager. The installed ones are asked for each time.
 
 OpenBSD's ksh completes from fixed lists, read when its file is loaded: add
 `. /usr/local/share/upkg/upkg.ksh` to `~/.kshrc`. It completes commands,
-subcommands, groups, catalog ids, and installed packages; load it again to
+subcommands, groups, package ids, and installed packages; load it again to
 refresh them. `man upkg` covers every command; `upkg -h` prints a summary.
 
 ## 📦 Packaging and releases
@@ -619,7 +661,7 @@ binary with `go build ./cmd/upkg` and installs through
 | `packaging/fedora/upkg.spec`       | RPM spec, also built on COPR                                          |
 | `packaging/openbsd/sysutils/upkg/` | OpenBSD port; `plist.sh` writes its `pkg/PLIST`                       |
 | `packaging/systemd/`               | The sync's service and timer, and its user and cache                  |
-| `packaging/pacman/`                | pacman's hook, which refreshes the snapshot of the package lists      |
+| `packaging/pacman/`                | pacman's hook, which builds the package index (`upkg index update`)   |
 | `packaging/local.sh`               | Builds and installs the package from the checkout                     |
 
 ### 🔁 Installing from the checkout
@@ -645,7 +687,7 @@ On OpenBSD, use `./install.sh`.
 
 `packaging/check.sh` runs every check: it builds `build/upkg`, runs `go vet`,
 `gofmt`, and `go test`, then lint for the scripts, completions, docs, man page,
-and workflows; the versions; the catalog; and an install into a temporary
+and workflows; the versions; the package files; and an install into a temporary
 directory. `go test` compares upkg's output, the dry runs on every system
 included, with the golden files in `cmd/upkg/testdata/golden/`: after an
 intended change, `go test ./cmd/upkg -update` records them again, and the diff
@@ -688,12 +730,12 @@ workflow only builds. Publishing needs the `AUR_SSH_PRIVATE_KEY` and
 `COPR_CONFIG` secrets, and optionally the `COPR_PROJECT` variable.
 
 > [!NOTE]
-> A GitHub App opens the release and catalog pull requests and turns auto-merge
-> on for them, with the `BOT_APP_ID` variable and the `BOT_PRIVATE_KEY` secret:
-> with `GITHUB_TOKEN`, CI would not run on those pull requests, nor the release
-> workflow on their merge. A ruleset on `main` asks for pull requests with an
-> approval and a passing `🔍 Check`, squash merges only, and no force pushes;
-> the repository's admin bypasses it.
+> A GitHub App opens the release and package files pull requests and turns
+> auto-merge on for them, with the `BOT_APP_ID` variable and the
+> `BOT_PRIVATE_KEY` secret: with `GITHUB_TOKEN`, CI would not run on those pull
+> requests, nor the release workflow on their merge. A ruleset on `main` asks
+> for pull requests with an approval and a passing `🔍 Check`, squash merges
+> only, and no force pushes; the repository's admin bypasses it.
 
 ## 📜 License
 
@@ -705,8 +747,8 @@ see [`LICENSE`](LICENSE).
 1. Detect it in `system.Detect`, add it to `system.Systems`, and write its
    backend in `internal/pkgmgr`: the `Backend` interface, with parsers tested
    against recorded output.
-2. Add a field named after it to `catalog.Fields`, and the package's name there
-   to each package file.
-3. For `catalog fill`, implement `update.Source` (`Detail` and `RecipeURLs`),
-   and add a job to the catalog workflow.
+2. Add a field named after it to `Fields` in `internal/catalog`, and the
+   package's name there to each package file.
+3. For `index fill`, implement `update.Source` (`Detail` and `RecipeURLs`), and
+   add a job to the package files workflow.
 4. Add the field to the completions and the man page.

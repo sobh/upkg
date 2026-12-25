@@ -1,10 +1,9 @@
 package pkgmgr
 
 import (
-	"bytes"
-	"os"
 	"strings"
 
+	"github.com/sobh/upkg/internal/index"
 	"github.com/sobh/upkg/internal/popularity"
 )
 
@@ -63,26 +62,26 @@ func pacmanHomepages(out string) map[string]popularity.Homepage {
 }
 
 func (b *arch) AllHomepages() map[string]popularity.Homepage {
-	out, _ := quiet("pacman", "-Si")
-	return pacmanHomepages(out)
+	return pacmanHomepages(b.pacmanInfo())
 }
 
-// Homepages reads the snapshot, when it is current, and the AUR's dump,
+// Homepages reads the index, when it is current, and the AUR's dump,
 // which hold every package's; it asks pacman, then the AUR in one request,
 // only for the others, up to Lookups.
 func (b *arch) Homepages(names []string) map[string]popularity.Homepage {
 	pages := map[string]popularity.Homepage{}
-	if data := b.snapshot(); data != nil {
-		for name, row := range firstRows(snapshotRows(data, names)) {
+	if first, ok := b.repositoryRows(names); ok {
+		for name, row := range first {
 			// archlinux.org sends x86_64 to any for packages built for any.
 			pages[name] = popularity.Homepage{
-				Page: "https://archlinux.org/packages/" + row[2] + "/x86_64/" + name + "/",
-				Home: row[5],
+				Page: "https://archlinux.org/packages/" + row[index.Repository] + "/x86_64/" + name + "/",
+				Home: row[index.URL],
 			}
 		}
 	}
-	for name, home := range dumpHomepages(b.aurDump(), missingFrom(pages, names)) {
-		pages[name] = popularity.Homepage{Home: home}
+	aurLines, _ := b.aurLines(missingFrom(pages, names))
+	for name, row := range aurLines {
+		pages[name] = popularity.Homepage{Home: row[index.URL]}
 	}
 	if others := atMost(missingFrom(pages, names)); len(others) > 0 {
 		out, _ := quiet(append([]string{"pacman", "-Si", "--"}, others...)...)
@@ -107,38 +106,6 @@ func missingFrom(pages map[string]popularity.Homepage, names []string) []string 
 	return missing
 }
 
-// dumpHomepages returns the homepages of the AUR's packages among the
-// names, from the dump catalog sync keeps: its sixth field. Only their
-// lines are split.
-func dumpHomepages(file string, names []string) map[string]string {
-	homes := map[string]string{}
-	if len(names) == 0 {
-		return homes
-	}
-	wanted := map[string]bool{}
-	for _, name := range names {
-		wanted[name] = true
-	}
-	dump, err := os.ReadFile(file)
-	if err != nil {
-		return homes
-	}
-	for len(dump) > 0 {
-		line := dump
-		if end := bytes.IndexByte(dump, '\n'); end >= 0 {
-			line, dump = dump[:end], dump[end+1:]
-		} else {
-			dump = nil
-		}
-		if tab := bytes.IndexByte(line, '\t'); tab >= 0 && wanted[string(line[:tab])] {
-			if f := strings.Split(string(line), "\t"); len(f) >= 6 {
-				homes[f[0]] = f[5]
-			}
-		}
-	}
-	return homes
-}
-
 func (b *void) AllHomepages() map[string]popularity.Homepage {
 	out, _ := quiet("xbps-query", "-Rs", "", "-p", "homepage")
 	pages := map[string]popularity.Homepage{}
@@ -153,6 +120,10 @@ func (b *void) AllHomepages() map[string]popularity.Homepage {
 }
 
 func (b *void) Homepages(names []string) map[string]popularity.Homepage {
+	return indexHomepages(b.env.Cache, names, b.xbpsHomepages)
+}
+
+func (b *void) xbpsHomepages(names []string) map[string]popularity.Homepage {
 	pages := map[string]popularity.Homepage{}
 	for _, name := range atMost(names) {
 		out, _ := quiet("xbps-query", "-R", "-p", "homepage", name)
@@ -186,6 +157,10 @@ func (b *debian) AllHomepages() map[string]popularity.Homepage {
 }
 
 func (b *debian) Homepages(names []string) map[string]popularity.Homepage {
+	return indexHomepages(b.env.Cache, names, b.aptHomepages)
+}
+
+func (b *debian) aptHomepages(names []string) map[string]popularity.Homepage {
 	out, _ := quiet(append([]string{"apt-cache", "show", "--no-all-versions", "--"}, atMost(names)...)...)
 	return debianHomepages(out)
 }
@@ -206,6 +181,10 @@ func (b *fedora) AllHomepages() map[string]popularity.Homepage {
 }
 
 func (b *fedora) Homepages(names []string) map[string]popularity.Homepage {
+	return indexHomepages(b.env.Cache, names, b.dnfHomepages)
+}
+
+func (b *fedora) dnfHomepages(names []string) map[string]popularity.Homepage {
 	out, _ := quiet(append([]string{"dnf", "repoquery", "--quiet", "--latest-limit", "1",
 		"--qf", "%{name}\t\t%{url}\n", "--"}, atMost(names)...)...)
 	return fedoraHomepages(out)

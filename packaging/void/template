@@ -5,14 +5,14 @@ revision=1
 build_style=go
 go_import_path="github.com/sobh/upkg"
 go_package="${go_import_path}/cmd/upkg"
-short_desc="One package command and package catalog for several systems"
+short_desc="One package command and package index for several systems"
 maintainer="Mohamed Sobh <m@sobh.dev>"
 license="GPL-3.0-or-later"
 homepage="https://github.com/sobh/upkg"
 distfiles="https://github.com/sobh/upkg/archive/v${version}.tar.gz"
 # The release workflow sets the checksum.
 checksum=0000000000000000000000000000000000000000000000000000000000000000
-# The user that syncs the catalog, and the cache it owns.
+# The user that syncs the package index, and the cache it owns.
 system_accounts="_upkg"
 _upkg_homedir="/var/cache/upkg"
 make_dirs="/var/cache/upkg 0755 _upkg _upkg"

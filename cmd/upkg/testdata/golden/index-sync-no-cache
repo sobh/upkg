@@ -1,0 +1,5 @@
+$ upkg index sync
+exit 2
+--- stdout
+--- stderr
+upkg: error: There is no cache TMP/cache: install upkg's package, or run install.sh -S.

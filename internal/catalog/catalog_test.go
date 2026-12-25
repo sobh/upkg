@@ -62,13 +62,13 @@ func TestShared(t *testing.T) {
 	if got := l.Shared(); got != filepath.Join(root, "share", "upkg", "packages") {
 		t.Errorf("installed: %s", got)
 	}
-	// An older version's catalog, without package files, is not used.
-	write(t, filepath.Join(root, "cache", "catalog", "bat"), "name: bat\n")
+	// Synced package files without TOML ones, as an older version's, are not used.
+	write(t, filepath.Join(root, "cache", "sources", "packages", "bat"), "name: bat\n")
 	if got := l.Shared(); got != filepath.Join(root, "share", "upkg", "packages") {
 		t.Errorf("an older synced catalog: %s", got)
 	}
-	write(t, filepath.Join(root, "cache", "catalog", "bat.toml"), "name = \"bat\"\n")
-	if got := l.Shared(); got != filepath.Join(root, "cache", "catalog") {
+	write(t, filepath.Join(root, "cache", "sources", "packages", "bat.toml"), "name = \"bat\"\n")
+	if got := l.Shared(); got != filepath.Join(root, "cache", "sources", "packages") {
 		t.Errorf("synced: %s", got)
 	}
 	write(t, filepath.Join(root, "bin", "packages", "bat.toml"), "name = \"bat\"\n")

@@ -1,6 +1,6 @@
-$ upkg catalog schedule bogus
+$ upkg index schedule bogus
 exit 1
 --- stdout
 --- stderr
-upkg: error: catalog schedule takes on, off, or status.
-Usage: upkg catalog schedule [on|off|status]
+upkg: error: index schedule takes on or off.
+Usage: upkg index schedule [on|off]

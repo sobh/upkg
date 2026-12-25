@@ -12,7 +12,7 @@ their latest commit. -d installs them as dependencies, not by name, so that
 prune removes them once nothing needs them; those installed already keep
 how they were installed.
 
-A PACKAGE is a catalog id, used under its name on this system; else this
+A PACKAGE is a package id, used under its name on this system; else this
 system's package of that name; else an Arch package name, such as fd, or a
 Repology project, used under its package name on this system, such as
 fd-find on Debian; else any other name, passed on as it is.
@@ -21,7 +21,8 @@ Options:
   -d, --asdeps       Install them as dependencies, for prune to remove
                      once nothing needs them
   -f, --force        Reinstall them, and build AUR packages again
-  -s, --sort FIELD   Sort what it prints by FIELD, such as size or rank
+  -s, --sort FIELD   Sort what it prints by FIELD, such as size or rank;
+                     -FIELD reverses
 
 Examples:
   upkg add bat delta

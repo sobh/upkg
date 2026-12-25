@@ -65,7 +65,12 @@ func (b *fedora) Upgrade(r *system.Runner, o UpgradeOptions) error {
 
 // Search asks dnf repoquery for the packages whose names have the term:
 // with real tabs, as dnf5 prints \t as it is.
+// Search reads the index, when it is current, as dnf repoquery '*term*'
+// does: the names that match it; else asks it.
 func (b *fedora) Search(term string) (Records, error) {
+	if records, ok := b.searchIndex(term); ok {
+		return records, nil
+	}
 	out, err := query("dnf", "repoquery", "--quiet", "--latest-limit", "1",
 		"--qf", "%{name}\t%{version}-%{release}\t%{repoid}\t%{summary}\n", "*"+term+"*")
 	installed := map[string]bool{}
@@ -86,7 +91,12 @@ func (b *fedora) Search(term string) (Records, error) {
 	return records, err
 }
 
+// Info reads the index, when it is current, else dnf repoquery.
 func (b *fedora) Info(names []string) (Records, error) {
+	return indexInfo(b.env.Cache, names, b.dnfInfo)
+}
+
+func (b *fedora) dnfInfo(names []string) (Records, error) {
 	out, err := query(append([]string{"dnf", "repoquery", "--quiet", "--latest-limit", "1", "--qf",
 		"%{name}\t%{version}-%{release}\t%{repoid}\t%{installsize}\t%{license}\t%{url}\t\t%{summary}\n"},
 		names...)...)
@@ -142,11 +152,21 @@ func (b *fedora) Installed() []string {
 	return uniqueSorted(lines(out))
 }
 
-func (b *fedora) Available() []string {
-	return cachedNames(b.env.Cache, "fedora", func() []string {
-		out, _ := quiet("dnf", "repoquery", "--quiet", "--qf", "%{name}\n")
-		return lines(out)
-	})
+func (b *fedora) Available() []string { return b.AvailableWith("") }
+
+// AvailableWith returns the installable names that start with a prefix:
+// from the index, else from the package manager.
+func (b *fedora) AvailableWith(prefix string) []string {
+	if names, ok := indexAvailable(b.env.Cache, prefix); ok {
+		return names
+	}
+	return withPrefix(b.listAvailable(), prefix)
+}
+
+// listAvailable asks the package manager for the installable names.
+func (b *fedora) listAvailable() []string {
+	out, _ := quiet("dnf", "repoquery", "--quiet", "--qf", "%{name}\n")
+	return lines(out)
 }
 
 // Upgradable reads dnf list --upgrades: "name.arch version repository".
@@ -163,6 +183,9 @@ func (b *fedora) Upgradable() []string {
 }
 
 func (b *fedora) Has(name string) bool {
+	if has, ok := indexHas(b.env.Cache, name); ok {
+		return has
+	}
 	out, _ := quiet("dnf", "repoquery", "--quiet", "--", name)
 	return strings.TrimSpace(out) != ""
 }

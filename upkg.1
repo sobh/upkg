@@ -3,7 +3,7 @@
 .Os
 .Sh NAME
 .Nm upkg
-.Nd one package command and package catalog for several systems
+.Nd one package command and package index for several systems
 .Sh SYNOPSIS
 .Nm
 .Op Fl hnVy
@@ -19,14 +19,14 @@
 runs the same package commands on Arch Linux, with the AUR,
 Void Linux, Debian and its derivatives, Fedora and its relatives, and
 .Ox .
-A catalog maps each package to its name on every system, with details such
-as its description, category, tags, url, repository, language, license,
-size, and lines of code.
-Groups are lists of catalog ids to install together.
+Its package index knows each package's name on every system, with details
+such as its description, category, tags, url, repository, language, license,
+size, lines of code, and popularity.
+Groups are lists of package ids to install together.
 .Pp
 A
 .Ar package
-is a catalog id, used under its name on this system; else this system's
+is a package id, used under its name on this system; else this system's
 package of that name; else an Arch package name, such as
 .Cm fd ,
 or a Repology project, used under its package name on this system, such as
@@ -56,16 +56,10 @@ for
 .Cm autoremove
 for
 .Cm prune ,
+and
 .Cm group install
 for
-.Cm group add ,
-.Cm catalog search
-for
-.Cm catalog find ,
-and
-.Cm catalog update
-for
-.Cm catalog fill .
+.Cm group add .
 An unknown command is reported with the commands it may be a misspelling
 of.
 .Pp
@@ -306,6 +300,10 @@ as their repository, for the packages whose name or description has every
 .Ar term ,
 ignoring case: the package manager searches for the first, and the others
 filter its results.
+The package index adds the packages whose package file's id, tags, or
+category have the first
+.Ar term ,
+and the others may be in the tags or category too.
 For a single
 .Ar term ,
 the package named
@@ -355,6 +353,10 @@ so, such as
 .Ql repo
 for
 .Cm repository .
+A
+.Ql -
+before it reverses the order, as in
+.Ql -s -size .
 With
 .Fl e
 .Pq Fl \-explicit ,
@@ -362,7 +364,7 @@ only the packages installed by name, not as dependencies; with
 .Fl u
 .Pq Fl \-upgradable ,
 only those with an update.
-Arch reads pacman's local database, and the repository from the snapshot:
+Arch reads pacman's local database, and the repository from the index:
 a package in none is
 .Ql aur
 when the AUR has it, else
@@ -434,7 +436,7 @@ or
 .Ss Group commands
 A
 .Ar group
-is a file in the groups directory, or a path to one, listing one catalog id
+is a file in the groups directory, or a path to one, listing one package id
 per line;
 .Ql #
 starts a comment.
@@ -447,32 +449,39 @@ Install the packages of the groups.
 Print the groups' package names for this system, or with
 .Fl S
 .Pq Fl \-system
-for another column of the catalog, such as
+for another system's column of the package files, such as
 .Cm aur .
 .It Cm group show Ar group ...
-Print the groups' catalog rows with aligned columns.
+Print the groups' package files with aligned columns.
 .El
-.Ss Catalog commands
+.Ss Index commands
+The package index,
+.Pa /var/cache/upkg/index.tsv ,
+is what
+.Nm
+knows of every package this system can install, built from its sources: the
+package files, the package manager's lists, the popularity tables, and
+Repology; see
+.Sx PACKAGE INDEX .
 .Bl -tag -width Ds
-.It Cm catalog
-Print the help of the catalog commands.
-.It Cm catalog show Op Ar id ...
-Print catalog rows with aligned columns, all of them by default.
-.It Cm catalog find Ar term ...
-Print the ids whose id, name, description, category, or tags contain every
-.Ar term ,
-ignoring case.
-.It Cm catalog tags
+.It Cm index
+Print the index's state: its file, its packages, when it was built and
+whether it is current, the package files it was built from and their number,
+and the daily sync's method, state, log, last run, and source.
+.It Cm index show Op Ar id ...
+Print package files with aligned columns, all of them by default.
+.It Cm index tags
 Print the tags, in name order, each with its number of packages.
-.It Cm catalog sync Oo Fl flv Oc Op Fl j Ar jobs
-Download the latest catalog into the system's cache, refresh it from this
-system, and use it in place of the catalog that came with
-.Nm ;
-see
+.It Cm index sync Oo Fl flv Oc Op Fl j Ar jobs
+Download the latest package files and the popularity tables that are due
+into the system's cache, refresh the package files from this system, use
+them in place of those that came with
+.Nm ,
+and build the index; see
 .Sx SYNC .
 .Bl -tag -width Ds
 .It Fl f , Fl \-force
-Download even when the server says the catalog has not changed.
+Download even when the server says the package files have not changed.
 .It Fl j Ar jobs , Fl \-jobs Ns = Ns Ar jobs
 Refresh up to
 .Ar jobs
@@ -483,9 +492,10 @@ Ask only the package manager: no Repology or git host lookups.
 Print each package as it is refreshed, and each detail that changes;
 otherwise a sync prints only what it downloads and a summary.
 .El
-.It Cm catalog schedule Op Cm on | off | status
-Turn the daily sync on or off, or print its state, the default: the method,
-whether it is on, the last sync and its source, and the number of packages.
+.It Cm index schedule Op Cm on | off
+Turn the daily sync on or off; without either, print the index's state, as
+.Cm index
+does.
 On systemd it enables
 .Pa upkg-sync.timer ;
 elsewhere it adds a line, at a random time of day, to the crontab of
@@ -500,36 +510,38 @@ It needs root, through
 .Xr doas 1
 or
 .Xr sudo 8 .
-.It Cm catalog clean Op Fl a
+.It Cm index clean Op Fl a
 Remove the expired Repology answers from the cache, those older than a week,
-the package name lists older than a day, and the leftovers of interrupted
-downloads, then print the cache's size.
+the leftovers of interrupted downloads, and what older versions kept, then
+print the cache's size;
+.Cm index sync
+does so too.
 With
 .Fl a
 .Pq Fl \-all ,
-remove every answer and name list, so the next lookups ask Repology again;
-the synced catalog stays.
+remove every answer, so the next lookups ask Repology again; the index and
+its sources stay.
 It runs as the cache's owner; see
 .Sx SYNC .
 .El
 .Ss Maintenance commands
-The catalog's upkeep, and the commands that completions and hooks run;
+The package files' upkeep, and the commands that completions and hooks run;
 .Cm names ,
-.Cm catalog ids ,
+.Cm index ids ,
 and
-.Cm catalog snapshot
+.Cm index update
 are left out of the help and the completions.
 .Bl -tag -width Ds
-.It Cm catalog check
+.It Cm index check
 Check the package files for bad ids, TOML errors, unknown fields, values of
 the wrong type, and items of
 .Cm tags
 or
 .Cm groups
 that are not one word.
-.It Cm catalog fill Oo Fl f Oc Oo Fl j Ar jobs Oc Op Ar directory
-Fill the details of a directory of package files, by default the catalog
-that came with
+.It Cm index fill Oo Fl f Oc Oo Fl j Ar jobs Oc Op Ar directory
+Fill the details of a directory of package files, by default those that came
+with
 .Nm ,
 from this system, fetching up to
 .Ar jobs
@@ -585,16 +597,16 @@ A package name can belong to another project than the one meant; review
 the changes with
 .Fl n
 first.
-.It Cm catalog rank Op Ar directory
+.It Cm index rank Op Ar directory
 Write the
 .Cm rank
-of each package file in a directory, by default the catalog that came with
+of each package file in a directory, by default those that came with
 .Nm ,
 from its share of Arch's and Debian's systems that have it installed, as the
-popularity index does; see
+index does; see
 .Sx POPULARITY .
-The weekly catalog workflow runs it, and
-.Cm catalog sync
+The weekly package files workflow runs it, and
+.Cm index sync
 brings the ranks to every system.
 .It Cm names Oo Fl i Oc Op Ar prefix
 Print the names of the packages this system's package manager can install,
@@ -603,31 +615,39 @@ or with
 .Pq Fl \-installed
 the installed ones, all or those starting with
 .Ar prefix .
-On Arch Linux, the installable ones include the AUR's, and come from the
-snapshot and the AUR's dump that
-.Cm catalog sync
-keeps; elsewhere they are cached for a day in
-.Pa /var/cache/upkg/names/ ,
-and kept longer when the cache cannot be written.
+They come from the package index, on Arch Linux the AUR's too, else from the
+package manager.
 The ksh completion uses it for package arguments.
-.It Cm catalog ids Oo Fl d Oc Op Ar prefix
-Print every id, or those starting with
+.It Cm index ids Oo Fl d Oc Op Ar prefix
+Print every package id, or those starting with
 .Ar prefix ;
 with
 .Fl d
 .Pq Fl \-descriptions ,
 each with its description after a tab.
-.It Cm catalog snapshot
-On Arch, write pacman's package lists to the cache:
+.It Cm index update
+Build the package index,
+.Pa /var/cache/upkg/index.tsv ,
+from the sources already on this system, without the network: a line for
+each package, sorted by name, with what the package manager knows of it, its
+popularity, and its package file's id, category, tags, lines of code, and
+language; on Arch Linux, the AUR's too.
 .Cm find ,
 .Cm info ,
-and
-.Cm ls
-read them instead of asking pacman, which takes a quarter of a second to read
-its sync databases, while no sync database is newer.
-pacman's hook runs it after every transaction, and
-.Cm catalog sync
-daily.
+.Cm ls ,
+and completion read it instead of asking the package manager, while no package
+list is newer; the popularity holds either way.
+On Debian,
+.Cm find
+still asks
+.Xr apt-cache 8 ,
+which matches the long descriptions; on
+.Ox ,
+the index has the names and popularity alone.
+Changes to your own package files reach the index with it.
+On Arch Linux, pacman's hook runs it after every transaction, and
+.Cm index sync
+builds the index daily.
 It runs as the cache's owner; see
 .Sx SYNC .
 .El
@@ -636,10 +656,11 @@ The query commands print the same fields on every system, parsed from the
 package manager's output:
 .Bl -tag -width owner -compact
 .It Cm find
-name, version, repository, installed, description, and the popularity fields
+name, version, repository, installed, description, the popularity fields,
+and the installed size, from the package index
 .It Cm info
 name, version, repository, size, license, url, depends, description, from
-the catalog source, language, loc, and category, and the popularity fields
+the index source, language, loc, and category, and the popularity fields
 .It Cm ls
 name, version, repository, size, explicit, description, and the popularity
 fields
@@ -653,10 +674,10 @@ So do
 .Cm names ,
 .Cm group ,
 .Cm group packages ,
-.Cm catalog find ,
-.Cm catalog ids ,
+.Cm index tags ,
+.Cm index ids ,
 and
-.Cm catalog show ,
+.Cm index show ,
 with every field.
 A system that lacks a field leaves it empty; sizes are in bytes, and in
 human output in B, KiB, MiB, or GiB.
@@ -677,10 +698,11 @@ columns, and every other row shaded, fitted to the terminal: the description,
 then the widest column, wraps.
 Listings show a few columns:
 .Cm find
-the name, version, installed, repository, rank, rank per loc, and description,
+the name, version, installed, repository, size, rank, rank per loc, and
+description,
 .Cm ls
-the same with the size in place of installed, and
-.Cm catalog show
+the same without installed, and
+.Cm index show
 the id, name, category, this system's package, rank, rank per loc, and
 description;
 .Fl c ,
@@ -734,14 +756,14 @@ The share of Debian systems that have it installed, from popcon.
 .It Cm aur_votes , aur_popularity
 The AUR's votes and popularity score.
 .It Cm stars
-Stars on the project's git host, from the catalog.
+Stars on the project's git host, from the package files.
 .It Cm rank
 From 0 to 100: 20 more for each tenfold share of systems with the package
 installed, 100 for all of them, 80 for a tenth, 60 for a hundredth, down to 0
 for a hundred thousandth; the average of Arch's and Debian's, else the AUR's
 popularity on the same scale.
 .It Cm rank_per_loc
-The rank per 10,000 lines of code, for catalog packages.
+The rank per 10,000 lines of code, where the package files know it.
 .It Cm outdated
 Why the version is out of date:
 .Cm update ,
@@ -749,21 +771,31 @@ a newer version is installable;
 .Cm flagged
 on the AUR; or
 .Cm upstream ,
-behind the project's newest release, from Repology, for catalog packages.
+behind the project's newest release, from Repology, for packages with a
+package file.
 .El
 .Pp
-.Cm catalog sync
-downloads pkgstats', popcon's, and the AUR's tables weekly, and indexes every
-package this system can install in
-.Pa /var/cache/upkg/popularity/ ,
-so that the figures are there on every system.
-A package is found in them by the catalog's names for it, else by its own
+.Cm index sync
+downloads pkgstats' and popcon's tables weekly, and the AUR's daily, into
+.Pa /var/cache/upkg/sources/popularity/ ,
+and adds every package's figures to the package index, so that they are there
+on every system.
+A package is found in them by its package file's names for it, else by its own
 name, with Debian's
 .Ql python3-
 for Arch's
 .Ql python- .
-.Sh CATALOG
-The catalog is a directory with one TOML file per package, named after the
+.Sh PACKAGE INDEX
+The package index is a file of tab-separated lines,
+.Pa /var/cache/upkg/index.tsv .
+Its first line, which starts with a tab, lists the package lists it was read
+from; the index is current while none is newer.
+Then each package this system can install has a line, sorted by name, so
+that a name is found by halving the file: the package manager's details, its
+popularity, and, for the packages a package file names on this system, the
+file's id, category, tags, lines of code, and language.
+.Pp
+The package files are a directory with one TOML file per package, named after the
 package's id and
 .Ql .toml :
 the id is lowercase letters, digits, and
@@ -814,11 +846,13 @@ are integers; the others are strings.
 .Pp
 Files in
 .Pa ~/.config/upkg/packages/
-add to the shared catalog, and replace its files with the same name.
+add to the shared ones, and replace those with the same name;
+.Cm index update
+puts their changes in the index.
 .Sh REPOLOGY
 Repology tracks the packages of hundreds of repositories and matches them
 up into projects.
-For a name that is not a catalog id,
+For a name that is not a package id,
 .Nm
 keeps it when this system has a package of that name; otherwise it asks
 Repology for the project of the Arch package of that name, else of the
@@ -858,9 +892,10 @@ Everyone reads it; only
 .Cm _upkg
 writes to it, so that downloads and lookups never run as root.
 Others run
-.Cm catalog sync
+.Cm index sync ,
+.Cm index update ,
 and
-.Cm catalog clean
+.Cm index clean
 as
 .Cm _upkg
 through
@@ -874,7 +909,7 @@ The Repology lookups of other users are not cached.
 A sync downloads the main branch's tarball, or
 .Ev UPKG_SYNC_URL ,
 and stops there when its ETag says nothing changed.
-It then refreshes the catalog from this system's package manager: sizes
+It then refreshes the package files from this system's package manager: sizes
 always, and descriptions, urls, and licenses where empty.
 For the packages that still miss details, it asks the git hosts for the
 repository, language, and lines of code, and Repology for this system's
@@ -882,26 +917,29 @@ package name.
 Without a logged-in
 .Xr gh 1 ,
 GitHub answers 60 requests an hour.
-The new catalog replaces the old one at once, in
-.Pa /var/cache/upkg/catalog/ ,
-and a fresh list of installable names follows.
+The new package files replace the old ones at once, in
+.Pa /var/cache/upkg/sources/packages/ ,
+where
+.Pa .sync
+holds their URL and ETag; the popularity tables that are due follow, then
+the index is built.
 .Pp
-The shared catalog is
-.Ev UPKG_CATALOG ,
+The shared package files are
+.Ev UPKG_INDEX ,
 else a checkout's
 .Pa packages/ ,
-else the synced catalog, else the one that came with
+else the synced ones, else those that came with
 .Nm .
 .Sh ENVIRONMENT
-.Bl -tag -width UPKG_CATALOG
-.It Ev UPKG_CATALOG
-The shared catalog's directory.
+.Bl -tag -width UPKG_INDEX
+.It Ev UPKG_INDEX
+The directory of the shared package files.
 .It Ev UPKG_CACHE
 The cache's directory, by default
 .Pa /var/cache/upkg .
 .It Ev UPKG_SYNC_URL
 The tarball
-.Cm catalog sync
+.Cm index sync
 downloads, with a
 .Pa packages/
 directory under its top directory.
@@ -934,6 +972,11 @@ takes
 (red) as it grows and
 .Cm shrinks
 (green) as it shrinks.
+.It Ev UPKG_FOOTER
+The number of rows over which a table in
+.Cm human
+output repeats its header at the bottom, where a long list ends above the
+prompt; default 4.
 .It Ev UPKG_TABLE
 The style of tables in
 .Cm human
@@ -982,7 +1025,7 @@ The columns of
 .Cm find ,
 .Cm ls ,
 and
-.Cm catalog show
+.Cm index show
 in
 .Cm human
 output, separated by commas or spaces.
@@ -1010,7 +1053,7 @@ or
 which is Arch, showing the AUR's names in
 .Cm group packages
 and
-.Cm catalog show .
+.Cm index show .
 By default,
 .Nm
 finds it from the package manager.
@@ -1031,7 +1074,7 @@ The base of
 .Sh FILES
 .Bl -tag -width Ds -compact
 .It Pa /usr/local/share/upkg/packages/
-The shared catalog, or
+The shared package files, or
 .Pa packages/
 next to
 .Nm
@@ -1053,14 +1096,16 @@ the value may be in quotes, and lines starting with
 are comments.
 The user's file wins over the system's, and the environment over both.
 The files are read, never run.
-.It Pa /var/cache/upkg/catalog/
-The synced catalog.
+.It Pa /var/cache/upkg/index.tsv
+The package index; its first line lists the package lists it was read from.
+.It Pa /var/cache/upkg/sources/packages/
+The synced package files;
+.Pa .sync
+in it holds where they came from and their ETag, dated by the last sync.
+.It Pa /var/cache/upkg/sources/popularity/
+pkgstats', popcon's, and the AUR's tables, which the index is made from.
 .It Pa /var/cache/upkg/repology/
 Repology's answers, kept for a week.
-.It Pa /var/cache/upkg/names/
-The installable package names but on Arch, kept for a day.
-.It Pa /var/cache/upkg/sync/
-The sync's ETag and time stamp.
 .It Pa /usr/local/share/upkg/upkg.ksh
 Completion for
 .Ox Ns 's
@@ -1075,13 +1120,13 @@ Success, or the help was printed.
 .It 1
 Invalid usage.
 .It 2
-An unsupported system, or a missing catalog, group, package, or tool.
+An unsupported system, or missing package files, group, package, or tool.
 .It 3
 A package command failed.
 .El
 .Sh EXAMPLES
 .Ss Installing and removing
-Install packages by their catalog ids, as
+Install packages by their package ids, as
 .Cm git-delta
 on Arch Linux and
 .Cm delta
@@ -1093,7 +1138,7 @@ Print the commands first, without running them:
 .Pp
 .Dl $ upkg -n add delta bat
 .Pp
-Install a package that is not in the catalog: by its name on this system,
+Install a package without a package file: by its name on this system,
 by its Arch name, or by its Repology project, such as
 .Cm fd ,
 which is
@@ -1124,7 +1169,7 @@ The long names work too:
 Print a command's usage, options, and examples:
 .Pp
 .Dl $ upkg help add
-.Dl $ upkg catalog sync -h
+.Dl $ upkg index sync -h
 .Ss Upgrading and cleaning up
 Sync the package lists and upgrade everything, on Arch Linux the AUR's
 packages too:
@@ -1214,7 +1259,7 @@ Choose the columns of human search listings:
 .Pp
 .Dl $ UPKG_SEARCH_COLUMNS=name,version,rank,description upkg find fd
 .Ss Groups
-Make a group: one catalog id a line, with comments:
+Make a group: one package id a line, with comments:
 .Pp
 .Dl $ printf 'bat # the cat\endelta\en' > ~/.config/upkg/groups/tools
 .Pp
@@ -1222,7 +1267,7 @@ List the groups, and the number of packages in each:
 .Pp
 .Dl $ upkg group
 .Pp
-Show a group's catalog rows:
+Show a group's package files:
 .Pp
 .Dl $ upkg group show tools
 .Pp
@@ -1237,54 +1282,59 @@ AUR:
 .Dl $ upkg group packages tools
 .Dl $ upkg group packages -S void tools
 .Dl $ upkg group packages -S aur tools
-.Ss The catalog
-Show the whole catalog, or some packages:
+.Ss The index
+Print the index's state, and the daily sync's:
 .Pp
-.Dl $ upkg catalog show
-.Dl $ upkg catalog show bat delta
+.Dl $ upkg index
 .Pp
-Find packages about fonts:
+Show every package file, or some:
 .Pp
-.Dl $ upkg catalog find font
+.Dl $ upkg index show
+.Dl $ upkg index show bat delta
 .Pp
-Print the ids starting with de, with their descriptions:
+Find packages about fonts, by their names, descriptions, or tags:
 .Pp
-.Dl $ upkg catalog ids -d de
+.Dl $ upkg find font
 .Pp
-Add a package of your own, then install it:
+List the tags:
 .Pp
-.Dl $ printf 'arch: foo-bin\envoid: foo\en' > ~/.config/upkg/packages/foo
+.Dl $ upkg index tags
+.Pp
+Add a package file of your own, put it in the index, then install it:
+.Pp
+.Dl $ printf 'arch = \(dqfoo-bin\(dq\envoid = \(dqfoo\(dq\en' > ~/.config/upkg/packages/foo.toml
+.Dl $ upkg index update
 .Dl $ upkg add foo
 .Pp
 Show the package names another system would install:
 .Pp
 .Dl $ UPKG_SYSTEM=debian upkg -n add fd delta
 .Ss The sync and the cache
-Sync the catalog now, from the package manager alone, or printing every
+Sync the index now, from the package manager alone, or printing every
 package and change:
 .Pp
-.Dl $ upkg catalog sync
-.Dl $ upkg catalog sync -l
-.Dl $ upkg catalog sync -v
+.Dl $ upkg index sync
+.Dl $ upkg index sync -l
+.Dl $ upkg index sync -v
 .Pp
-Download the catalog and the popularity sources even when unchanged:
+Download the package files and the popularity tables even when unchanged:
 .Pp
-.Dl $ upkg catalog sync -f
+.Dl $ upkg index sync -f
 .Pp
 Turn the daily sync on, print its state, or turn it off:
 .Pp
-.Dl $ upkg catalog schedule on
-.Dl $ upkg catalog schedule
-.Dl $ upkg catalog schedule off
+.Dl $ upkg index schedule on
+.Dl $ upkg index
+.Dl $ upkg index schedule off
 .Pp
 Read the sync's log, on systemd:
 .Pp
 .Dl $ journalctl -u upkg-sync.service
 .Pp
-Remove the expired Repology answers and name lists, or all of them:
+Remove the expired Repology answers, or all of them:
 .Pp
-.Dl $ upkg catalog clean
-.Dl $ upkg catalog clean -a
+.Dl $ upkg index clean
+.Dl $ upkg index clean -a
 .Ss Configuration
 Make the human tables plain, for this user: add this line to
 .Pa ~/.config/upkg/config ,
@@ -1307,23 +1357,24 @@ Complete the names of installable packages, or of installed ones:
 .Dl $ upkg names rip
 .Dl $ upkg names -i zsh
 .Pp
-Check the catalog's package files:
+Check the package files:
 .Pp
-.Dl $ upkg catalog check
+.Dl $ upkg index check
 .Pp
 Fill the details of a directory of package files, 16 at a time, overwriting
 those that have a value:
 .Pp
-.Dl $ upkg catalog fill -f -j 16 packages
+.Dl $ upkg index fill -f -j 16 packages
 .Pp
 Rank a directory of package files by their installs on Arch and Debian:
 .Pp
-.Dl $ upkg catalog rank packages
+.Dl $ upkg index rank packages
 .Pp
-On Arch Linux, write the snapshot of pacman's package lists now, as pacman's
-hook does after every transaction:
+Build the package index now from the sources here, as after
+.Ql xbps-install -S ;
+on Arch Linux, pacman's hook does after every transaction:
 .Pp
-.Dl $ upkg catalog snapshot
+.Dl $ upkg index update
 .Sh SEE ALSO
 .Xr apt-get 8 ,
 .Xr dnf 8 ,

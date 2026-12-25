@@ -10,7 +10,8 @@ first prints what it would remove, and asks; -s sorts that by a field, as ls
 does.
 
 Options:
-  -s, --sort FIELD   Sort what it prints by FIELD, such as size or rank
+  -s, --sort FIELD   Sort what it prints by FIELD, such as size or rank;
+                     -FIELD reverses
 
 Examples:
   upkg -n prune

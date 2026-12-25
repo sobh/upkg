@@ -1,5 +1,0 @@
-$ upkg catalog find font mono
-exit 0
---- stdout
-terminus-font	Monospace bitmap font (for X11 and console)
---- stderr

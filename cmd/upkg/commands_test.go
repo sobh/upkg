@@ -27,59 +27,73 @@ func TestConfigFile(t *testing.T) {
 	os.Mkdir(catalog, 0o755)
 	os.WriteFile(filepath.Join(catalog, "only-in-config.toml"), []byte("name = \"Test\"\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "upkg", "config"),
-		[]byte("# a comment\nUPKG_CATALOG=\""+catalog+"\"\n"), 0o644)
+		[]byte("# a comment\nUPKG_INDEX=\""+catalog+"\"\n"), 0o644)
 	env := []string{"XDG_CONFIG_HOME=" + dir, "UPKG_SYSTEM=debian"}
 
-	out, err := upkgIn(t, env, "catalog", "ids")
+	out, err := upkgIn(t, env, "index", "ids")
 	if err != nil || out != "only-in-config\n" {
 		t.Errorf("from the config file: %q, %v", out, err)
 	}
-	fixture, _ := filepath.Abs("testdata/catalog")
-	out, err = upkgIn(t, append(env, "UPKG_CATALOG="+fixture), "catalog", "ids", "delta")
+	fixture, _ := filepath.Abs("testdata/packages")
+	out, err = upkgIn(t, append(env, "UPKG_INDEX="+fixture), "index", "ids", "delta")
 	if err != nil || out != "delta\n" {
 		t.Errorf("from the environment: %q, %v", out, err)
 	}
 }
 
-// catalog sync puts a tarball's packages/ in the cache, offline: on Void,
+// index sync puts a tarball's packages/ in the cache, offline: on Void,
 // whose package manager is a stub here, without lookups, and with fresh
 // popularity sources, which it does not download again: the AUR's dump
 // too, recent and with its descriptions.
 func TestSyncFromTarball(t *testing.T) {
 	dir := t.TempDir()
-	fixture, _ := filepath.Abs("testdata/catalog")
+	fixture, _ := filepath.Abs("testdata/packages")
 	tarball := filepath.Join(dir, "main.tar.gz")
 	writeTarball(t, tarball, "upkg-main/packages", fixture)
 	root := filepath.Join(dir, "cache")
+	// An older version's place for them, which the sync moves.
 	os.MkdirAll(filepath.Join(root, "popularity"), 0o755)
-	os.WriteFile(filepath.Join(root, "popularity", "stamp"), nil, 0o644)
+	os.WriteFile(filepath.Join(root, "popularity", "pkgstats.tsv"), []byte("ripgrep\t79.79\n"), 0o644)
+	os.WriteFile(filepath.Join(root, "popularity", "popcon.tsv"), []byte("\t2\nripgrep\t1\t1\n"), 0o644)
 	os.WriteFile(filepath.Join(root, "popularity", "aur.tsv"),
 		[]byte("yay-bin\t372\t2.559136\t13.1.0-1\t\thttps://github.com/Jguer/yay\tAn AUR helper\n"), 0o644)
 	stubs := filepath.Join(dir, "bin")
 	os.Mkdir(stubs, 0o755)
 	os.WriteFile(filepath.Join(stubs, "xbps-query"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
 
-	cmd := exec.Command(buildUpkg(t), "catalog", "sync", "-l")
+	cmd := exec.Command(buildUpkg(t), "index", "sync", "-l")
 	cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
 		"UPKG_SYSTEM=void", "UPKG_REPOLOGY=off", "UPKG_CACHE=" + root,
 		"UPKG_SYNC_URL=file://" + tarball}
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("catalog sync: %v\n%s", err, out)
+		t.Fatalf("index sync: %v\n%s", err, out)
 	}
 	want, _ := os.ReadDir(fixture)
 	for _, e := range want {
-		got, err := os.ReadFile(filepath.Join(root, "catalog", e.Name()))
+		got, err := os.ReadFile(filepath.Join(root, "sources", "packages", e.Name()))
 		expected, _ := os.ReadFile(filepath.Join(fixture, e.Name()))
 		if err != nil || string(got) != string(expected) {
 			t.Errorf("%s: not synced as it was (%v)", e.Name(), err)
 		}
-		if info, err := os.Stat(filepath.Join(root, "catalog", e.Name())); err == nil &&
+		if info, err := os.Stat(filepath.Join(root, "sources", "packages", e.Name())); err == nil &&
 			info.Mode().Perm() != 0o644 {
 			t.Errorf("%s: mode %v, not readable by everyone", e.Name(), info.Mode().Perm())
 		}
 	}
-	if stamp, _ := os.ReadFile(filepath.Join(root, "sync", "stamp")); !strings.Contains(string(stamp), tarball) {
-		t.Errorf("sync/stamp = %q", stamp)
+	if state, _ := os.ReadFile(filepath.Join(root, "sources", "packages", ".sync")); !strings.HasPrefix(string(state), "file://"+tarball+"\t") {
+		t.Errorf("sources/packages/.sync = %q", state)
+	}
+	if _, err := os.Stat(filepath.Join(root, "sources", "popularity", "aur.tsv")); err != nil {
+		t.Errorf("the popularity was not moved: %v", err)
+	}
+	// Nothing but what the cache keeps.
+	var kept []string
+	entries, _ := os.ReadDir(root)
+	for _, e := range entries {
+		kept = append(kept, e.Name())
+	}
+	if strings.Join(kept, " ") != "sources" {
+		t.Errorf("the cache has: %v", kept)
 	}
 }
 
@@ -114,12 +128,12 @@ func TestDryRunInstalled(t *testing.T) {
 	// No preview: -Sp fails, so add asks as pacman does.
 	os.WriteFile(filepath.Join(stubs, "pacman"), []byte("#!/bin/sh\n[ \"$1\" = -Qq ] && echo bat\n[ \"$1\" = -Sp ] && exit 1\nexit 0\n"), 0o755)
 	os.WriteFile(filepath.Join(stubs, "sudo"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
-	fixture, _ := filepath.Abs("testdata/catalog")
+	fixture, _ := filepath.Abs("testdata/packages")
 	run := func(args ...string) string {
 		cmd := exec.Command(buildUpkg(t), args...)
 		cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
 			"XDG_CONFIG_HOME=" + dir, "UPKG_CACHE=" + filepath.Join(dir, "cache"),
-			"UPKG_CATALOG=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
+			"UPKG_INDEX=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
 		out, _ := cmd.CombinedOutput()
 		return string(out)
 	}
@@ -148,11 +162,11 @@ case "$1" in
 esac
 exit 1
 `), 0o755)
-	fixture, _ := filepath.Abs("testdata/catalog")
+	fixture, _ := filepath.Abs("testdata/packages")
 	cmd := exec.Command(buildUpkg(t), "rm", "odin")
 	cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
 		"XDG_CONFIG_HOME=" + dir, "UPKG_CACHE=" + filepath.Join(dir, "cache"),
-		"UPKG_CATALOG=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
+		"UPKG_INDEX=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("succeeded:\n%s", out)
@@ -182,12 +196,12 @@ case "$1" in
 *) echo "$@" >>`+log+` ;;
 esac
 `), 0o755)
-	fixture, _ := filepath.Abs("testdata/catalog")
+	fixture, _ := filepath.Abs("testdata/packages")
 	run := func(stdin string, args ...string) (string, error) {
 		cmd := exec.Command(buildUpkg(t), args...)
 		cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
 			"XDG_CONFIG_HOME=" + dir, "UPKG_CACHE=" + filepath.Join(dir, "cache"),
-			"UPKG_CATALOG=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
+			"UPKG_INDEX=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
 		cmd.Stdin = strings.NewReader(stdin)
 		out, err := cmd.CombinedOutput()
 		return string(out), err

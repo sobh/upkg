@@ -1,0 +1,6 @@
+$ upkg index update x
+exit 1
+--- stdout
+--- stderr
+upkg: error: index update takes no arguments.
+Usage: upkg index update

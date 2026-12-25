@@ -89,9 +89,9 @@ func (c *Client) FetchPkgstats(dir string) error {
 	return cache.Write(filepath.Join(dir, "pkgstats.tsv"), []byte(out.String()))
 }
 
-// FetchPopcon writes popcon.tsv: each Debian package's name, its installs,
-// and its regular users; and popcon.total, the systems that report: dpkg's
-// installs, as every system has dpkg.
+// FetchPopcon writes popcon.tsv: first, after a tab, the systems that
+// report, dpkg's installs, as every system has dpkg; then each Debian
+// package's name, its installs, and its regular users.
 func (c *Client) FetchPopcon(dir string) error {
 	body, err := c.get(PopconURL)
 	if err != nil {
@@ -126,10 +126,7 @@ func (c *Client) FetchPopcon(dir string) error {
 	if out.Len() == 0 || total == "" {
 		return fmt.Errorf("popcon: no packages")
 	}
-	if err := cache.Write(filepath.Join(dir, "popcon.total"), []byte(total+"\n")); err != nil {
-		return err
-	}
-	return cache.Write(filepath.Join(dir, "popcon.tsv"), []byte(out.String()))
+	return cache.Write(filepath.Join(dir, "popcon.tsv"), []byte("\t"+total+"\n"+out.String()))
 }
 
 // FetchAUR writes aur.tsv: each AUR package's name, votes, popularity,
@@ -208,21 +205,26 @@ func HasDescriptions(file string) bool {
 	return strings.Count(line, "\t")+1 >= AURFields
 }
 
-// Refresh downloads the sources into dir when they are older than Days, or
-// with force; the AUR's dump when older than AURHours, or at once when it
-// lacks the descriptions. A source that fails keeps its last download, and
-// is named.
+// Refresh downloads the sources into dir that are due, or all of them with
+// force: Arch's and Debian's when older than Days, or Debian's at once
+// without its total; the AUR's dump when older than AURHours, or at once
+// without the descriptions. A source that fails keeps its last download,
+// and is named.
 func (c *Client) Refresh(dir string, force bool) (failed []string) {
-	sources := map[string]func(string) error{
-		"pkgstats": c.FetchPkgstats, "popcon": c.FetchPopcon, "aur": c.FetchAUR,
+	sources := map[string]func(string) error{}
+	if force || !cache.Recent(filepath.Join(dir, "pkgstats.tsv"), Days) {
+		sources["pkgstats"] = c.FetchPkgstats
 	}
-	// The stamp is empty: only its time counts.
-	if !force && cache.Recent(filepath.Join(dir, "stamp"), Days) {
-		aur := filepath.Join(dir, "aur.tsv")
-		if within(aur, AURHours*time.Hour) && HasDescriptions(aur) {
-			return nil
-		}
-		sources = map[string]func(string) error{"aur": c.FetchAUR}
+	popcon := filepath.Join(dir, "popcon.tsv")
+	if force || !cache.Recent(popcon, Days) || !HasTotal(popcon) {
+		sources["popcon"] = c.FetchPopcon
+	}
+	aur := filepath.Join(dir, "aur.tsv")
+	if force || !within(aur, AURHours*time.Hour) || !HasDescriptions(aur) {
+		sources["aur"] = c.FetchAUR
+	}
+	if len(sources) == 0 {
+		return nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		for name := range sources {
@@ -235,14 +237,20 @@ func (c *Client) Refresh(dir string, force bool) (failed []string) {
 			failed = append(failed, name)
 		}
 	}
-	// The stamp is of every source.
-	if len(failed) == 0 && len(sources) > 1 {
-		stamp := filepath.Join(dir, "stamp")
-		cache.Write(stamp, nil)
-		now := time.Now()
-		os.Chtimes(stamp, now, now)
-	}
 	return failed
+}
+
+// HasTotal reports whether a popcon.tsv starts with its total, as older
+// versions' did not: they kept it in popcon.total.
+func HasTotal(file string) bool {
+	f, err := os.Open(file)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	first := make([]byte, 1)
+	_, err = f.Read(first)
+	return err == nil && first[0] == '\t'
 }
 
 // within reports whether a file changed within a duration.
@@ -277,11 +285,14 @@ func Read(dir string) *Sources {
 		}
 	})
 	each(filepath.Join(dir, "popcon.tsv"), func(f []string) {
-		if len(f) >= 2 {
+		switch {
+		case len(f) >= 2 && f[0] == "":
+			s.total, _ = strconv.ParseFloat(f[1], 64)
+		case len(f) >= 2:
 			s.debianInstalls[f[0]], _ = strconv.ParseFloat(f[1], 64)
 		}
 	})
-	if data, err := os.ReadFile(filepath.Join(dir, "popcon.total")); err == nil {
+	if data, err := os.ReadFile(filepath.Join(dir, "popcon.total")); err == nil && s.total == 0 {
 		s.total, _ = strconv.ParseFloat(strings.TrimSpace(string(data)), 64)
 	}
 	each(filepath.Join(dir, "aur.tsv"), func(f []string) {
@@ -384,13 +395,14 @@ func ForgeRepository(url string) string {
 	return strings.TrimSuffix(forge.FindString(url), ".git")
 }
 
-// Index writes the popularity index of a system's packages: each name, its
-// popularity fields and rank, why it is out of date, and its homepage,
-// source repository, and page. A name maps to Arch's, Debian's, and the
-// AUR's through the catalog, else as it is, with python- on Arch for
-// python3- elsewhere; the catalog's stars, homepage, and repository win.
-func Index(dir, system string, cat output.Table, names []string, behind map[string]bool,
-	homepages map[string]Homepage, s *Sources) error {
+// Fields returns the popularity of a system's packages, by name: its
+// arch_installs, debian_installs, aur_votes, aur_popularity, stars, rank,
+// why it is out of date, and its homepage, source repository, and page. A
+// name maps to Arch's, Debian's, and the AUR's through the catalog, else
+// as it is, with python- on Arch for python3- elsewhere; the catalog's
+// stars, homepage, and repository win.
+func Fields(system string, cat output.Table, names []string, behind map[string]bool,
+	homepages map[string]Homepage, s *Sources) map[string][]string {
 	type entry struct {
 		names            Names
 		stars, url, repo string
@@ -411,7 +423,7 @@ func Index(dir, system string, cat output.Table, names []string, behind map[stri
 			}
 		}
 	}
-	var out strings.Builder
+	all := make(map[string][]string, len(names))
 	for _, name := range names {
 		e, inCatalog := mapped[name]
 		if !inCatalog {
@@ -453,11 +465,10 @@ func Index(dir, system string, cat output.Table, names []string, behind map[stri
 		if source == "" {
 			source = ForgeRepository(home.Home)
 		}
-		fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", name,
-			fields[0], fields[1], fields[2], fields[3], e.stars, rank, outdated,
-			url, source, home.Page)
+		all[name] = []string{fields[0], fields[1], fields[2], fields[3], e.stars, rank, outdated,
+			url, source, home.Page}
 	}
-	return cache.Write(filepath.Join(dir, "index.tsv"), []byte(out.String()))
+	return all
 }
 
 func first(cell string) string {

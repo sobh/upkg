@@ -3,6 +3,8 @@
 package catalog
 
 import (
+	"github.com/sobh/upkg/internal/cache"
+
 	"fmt"
 	"math"
 	"os"
@@ -25,7 +27,7 @@ var Fields = []string{
 
 // Locations are where the catalog and the groups live.
 type Locations struct {
-	// Override is UPKG_CATALOG.
+	// Override is UPKG_INDEX.
 	Override string
 	// ExeDir is the directory of the upkg binary: a checkout's packages/
 	// sits next to it, an installed one's in ../share/upkg/packages.
@@ -39,7 +41,7 @@ type Locations struct {
 	Groups string
 }
 
-// Shared returns the shared catalog's directory: UPKG_CATALOG, else a
+// Shared returns the shared catalog's directory: UPKG_INDEX, else a
 // checkout's packages/, else the synced catalog when it has package files,
 // not only an older version's, else the one that came with upkg.
 func (l Locations) Shared() string {
@@ -49,14 +51,14 @@ func (l Locations) Shared() string {
 	if isDir(filepath.Join(l.ExeDir, "packages")) {
 		return filepath.Join(l.ExeDir, "packages")
 	}
-	synced := filepath.Join(l.Cache, "catalog")
+	synced := cache.Packages(l.Cache)
 	if len(PackageFiles(synced)) > 0 {
 		return synced
 	}
 	return l.Shipped()
 }
 
-// Shipped returns the catalog that came with upkg: UPKG_CATALOG, else a
+// Shipped returns the catalog that came with upkg: UPKG_INDEX, else a
 // checkout's packages/, else ../share/upkg/packages from the binary.
 func (l Locations) Shipped() string {
 	if l.Override != "" {

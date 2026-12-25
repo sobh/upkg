@@ -1,0 +1,14 @@
+# Refresh upkg's package index from pacman's package lists after every
+# transaction: find, info, ls, and completion read it instead of asking
+# pacman, while it is newer than the sync databases.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Refreshing upkg's package index...
+When = PostTransaction
+Exec = @BINDIR@/upkg index update
