@@ -88,6 +88,12 @@ each command's own options follow its name below:
 Print the help, or with a command its own, and exit.
 .It Fl n , Fl \-dry\-run
 Dry run: print the commands that change the system, without running them.
+A dry run of
+.Cm add
+or
+.Cm group add
+then names the packages installed already, which the package manager skips,
+and when there are some, those it would install.
 .It Fl y , Fl \-yes
 Let the package managers answer their own questions, for running
 unattended:

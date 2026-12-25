@@ -104,3 +104,30 @@ func writeTarball(t *testing.T, file, under, dir string) {
 	tw.Close()
 	gz.Close()
 }
+
+// A dry run of add names the packages installed already, and then those it
+// would install; not with -f, which reinstalls them.
+func TestDryRunInstalled(t *testing.T) {
+	dir := t.TempDir()
+	stubs := filepath.Join(dir, "bin")
+	os.Mkdir(stubs, 0o755)
+	os.WriteFile(filepath.Join(stubs, "pacman"), []byte("#!/bin/sh\n[ \"$1\" = -Qq ] && echo bat\nexit 0\n"), 0o755)
+	os.WriteFile(filepath.Join(stubs, "sudo"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	fixture, _ := filepath.Abs("testdata/catalog")
+	run := func(args ...string) string {
+		cmd := exec.Command(buildUpkg(t), args...)
+		cmd.Env = []string{"PATH=" + stubs + ":/usr/bin:/bin", "LC_ALL=C", "HOME=" + dir,
+			"XDG_CONFIG_HOME=" + dir, "UPKG_CACHE=" + filepath.Join(dir, "cache"),
+			"UPKG_CATALOG=" + fixture, "UPKG_SYSTEM=arch", "UPKG_REPOLOGY=off"}
+		out, _ := cmd.CombinedOutput()
+		return string(out)
+	}
+	want := "Dry run: sudo pacman -S --needed bat git-delta\n" +
+		"upkg: Installed already, 1 of 2: bat\nupkg: To install, 1 of 2: git-delta\n"
+	if got := run("-n", "add", "bat", "delta"); got != want {
+		t.Errorf("add:\n%s\nwant\n%s", got, want)
+	}
+	if got := run("-n", "add", "-f", "bat"); got != "Dry run: sudo pacman -S bat\n" {
+		t.Errorf("add -f:\n%s", got)
+	}
+}

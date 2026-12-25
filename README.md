@@ -119,10 +119,13 @@ also runs `upkg up`, as `-Syu --devel`, so that AUR packages upgrade too, and
 `-git` ones when their repository has new commits; without one, `pacman -Syu`.
 `upkg add -f` (`--force`, or `--reinstall`) reinstalls, and builds AUR packages
 again from fresh build files. Commands that change the system run through `doas`
-or `sudo`, unless you are root, and `-n` prints them without running them:
+or `sudo`, unless you are root, and `-n` prints them without running them. A dry
+run of `add` or `group add` then names the packages installed already, which the
+package manager skips, and when there are some, those it would install:
 
 ```sh
 upkg -n add neovim
+upkg -n group add base    # Installed already, 28 of 31: … / To install, 3 of 31: …
 ```
 
 The package managers ask before they change the system. `-y` (`--yes`) lets them

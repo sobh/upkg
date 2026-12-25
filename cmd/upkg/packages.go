@@ -234,7 +234,9 @@ func (a *app) systemNames(packages []string) []string {
 	return unique
 }
 
-// install installs packages by their names here, and on Arch the AUR ones.
+// install installs packages by their names here, and on Arch the AUR ones;
+// a dry run then names those installed already, which the package manager
+// skips, and when there are some, those it would install.
 func (a *app) install(names, aurNames []string, reinstall bool) int {
 	if len(names) > 0 {
 		if err := a.backend().Install(a.runner, names, reinstall); err != nil {
@@ -245,6 +247,27 @@ func (a *app) install(names, aurNames []string, reinstall bool) int {
 		if aur, ok := a.backend().(aurBackend); ok {
 			if err := aur.InstallAUR(a.runner, aurNames, reinstall); err != nil {
 				return a.failure(err)
+			}
+		}
+	}
+	if a.runner.DryRun && !reinstall {
+		all := append(append([]string{}, names...), aurNames...)
+		installed := map[string]bool{}
+		for _, name := range a.backend().Installed() {
+			installed[name] = true
+		}
+		var already, missing []string
+		for _, name := range all {
+			if installed[name] {
+				already = append(already, name)
+			} else {
+				missing = append(missing, name)
+			}
+		}
+		if len(already) > 0 {
+			a.ui.Info("Installed already, %d of %d: %s", len(already), len(all), strings.Join(already, " "))
+			if len(missing) > 0 {
+				a.ui.Info("To install, %d of %d: %s", len(missing), len(all), strings.Join(missing, " "))
 			}
 		}
 	}
