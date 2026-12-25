@@ -125,12 +125,12 @@ package manager's output:
 | `owner`    | path, package, version                                                                                                                            |
 
 So do upkg's own: `names` (name), `group` (group, packages), `group packages`
-(id, package), `catalog find` (id, description), `catalog ids` (id, and with
-`-d` description), and `catalog show` (every field). A system that lacks a field
-leaves it empty, such as Debian's search versions. Sizes are in MiB, but the
-catalog's `size` is in bytes, and in MiB only in human output. In `info`,
-`repository` is the system's package repository, such as Arch's `extra`, and
-`source` the project's code repository, from the catalog.
+(id, package), `catalog find` (id, description), `catalog tags` (tag, packages),
+`catalog ids` (id, and with `-d` description), and `catalog show` (every field).
+A system that lacks a field leaves it empty, such as Debian's search versions.
+Sizes are in MiB, but the catalog's `size` is in bytes, and in MiB only in human
+output. In `info`, `repository` is the system's package repository, such as
+Arch's `extra`, and `source` the project's code repository, from the catalog.
 
 ### 📈 Popularity
 
@@ -313,8 +313,9 @@ upkg add foo
 | --------------------------------- | ------------------------------------------------------------------------- |
 | `upkg catalog show [ID…]`         | Prints packages as aligned columns; all of them by default                |
 | `upkg catalog find TERM…`         | Prints the ids whose id, name, description, category, or tags match       |
+| `upkg catalog tags`               | Prints the tags, each with its number of packages                         |
 | `upkg catalog ids [PREFIX]`       | Prints every id, or those starting with PREFIX                            |
-| `upkg catalog check`              | Checks for bad ids, TOML errors, unknown fields, and values of wrong type |
+| `upkg catalog check`              | Checks ids, TOML syntax, field types, and one-word tags and groups        |
 | `upkg catalog fill [DIRECTORY]`   | Fills the details from this system; see below                             |
 | `upkg catalog rank [DIRECTORY]`   | Ranks the packages by their installs across systems; see below            |
 | `upkg catalog sync [-f] [-l]`     | Downloads the latest catalog and refreshes it from this system; see below |

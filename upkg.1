@@ -270,6 +270,8 @@ Print catalog rows with aligned columns, all of them by default.
 Print the ids whose id, name, description, category, or tags contain every
 .Ar term ,
 ignoring case.
+.It Cm catalog tags
+Print the tags, in name order, each with its number of packages.
 .It Cm catalog sync Oo Fl flv Oc Op Fl j Ar jobs
 Download the latest catalog into the system's cache, refresh it from this
 system, and use it in place of the catalog that came with
@@ -327,8 +329,12 @@ and
 are left out of the help and the completions.
 .Bl -tag -width Ds
 .It Cm catalog check
-Check the package files for bad ids, TOML errors, unknown fields, and values
-of the wrong type.
+Check the package files for bad ids, TOML errors, unknown fields, values of
+the wrong type, and items of
+.Cm tags
+or
+.Cm groups
+that are not one word.
 .It Cm catalog fill Oo Fl f Oc Oo Fl j Ar jobs Oc Op Ar directory
 Fill the details of a directory of package files, by default the catalog
 that came with

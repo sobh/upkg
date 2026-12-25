@@ -65,7 +65,8 @@ func TestCheck(t *testing.T) {
 	write(t, filepath.Join(dir, "good.toml"), "name = \"good\"\ntags = [\"a\"]\nloc = 3\narch = [\"a\", \"b\"]\n")
 	write(t, filepath.Join(dir, "Bad.toml"), "name = 1\ntags = \"a\"\nloc = \"3\"\nweird = \"z\"\nurl = \"a\\tb\"\n")
 	write(t, filepath.Join(dir, "broken.toml"), "name = \"x\"\nname = \"y\"\n")
-	files := []string{"good.toml", "Bad.toml", "broken.toml"}
+	write(t, filepath.Join(dir, "words.toml"), "tags = [\"dev search\", \"\", \"a,b\"]\ngroups = [\"base\"]\n")
+	files := []string{"good.toml", "Bad.toml", "broken.toml", "words.toml"}
 	for i, file := range files {
 		files[i] = filepath.Join(dir, file)
 	}
@@ -75,13 +76,14 @@ func TestCheck(t *testing.T) {
 		"Bad.toml: bad id", "Bad.toml: \"loc\" is not an integer",
 		"Bad.toml: \"name\" is not a string", "Bad.toml: \"tags\" is not an array of strings",
 		"Bad.toml: unknown field \"weird\"", "Bad.toml: a tab or line break in \"url\"",
-		"broken.toml: toml:",
+		"broken.toml: toml:", `words.toml: "tags" has "dev search": one word per item`,
+		`words.toml: "tags" has "": one word`, `words.toml: "tags" has "a,b": one word`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
 		}
 	}
-	if len(problems) != 7 {
+	if len(problems) != 10 {
 		t.Errorf("%d problems:\n%s", len(problems), text)
 	}
 }

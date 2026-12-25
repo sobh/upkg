@@ -78,8 +78,8 @@ func (k kind) String() string {
 
 // decodeTOML reads a package file's fields as the rest of upkg reads
 // them, as text, and the problems catalog check prints: unknown fields,
-// values of the wrong kind, which it leaves out, and tabs or line breaks,
-// which become spaces.
+// values of the wrong kind, which it leaves out, items of tags or groups
+// that are not one word, and tabs or line breaks, which become spaces.
 func decodeTOML(file string) (map[string]string, []string, error) {
 	var raw map[string]any
 	if _, err := toml.DecodeFile(file, &raw); err != nil {
@@ -101,6 +101,13 @@ func decodeTOML(file string) (map[string]string, []string, error) {
 		if !ok {
 			problems = append(problems, fmt.Sprintf("\"%s\" is not %s", key, kinds[key]))
 			continue
+		}
+		if kinds[key] == list {
+			for _, item := range raw[key].([]any) {
+				if word := item.(string); word == "" || strings.ContainsAny(word, " \t,") {
+					problems = append(problems, fmt.Sprintf("\"%s\" has %q: one word per item", key, word))
+				}
+			}
 		}
 		if strings.ContainsAny(value, "\t\n\r") {
 			problems = append(problems, fmt.Sprintf("a tab or line break in \"%s\"", key))

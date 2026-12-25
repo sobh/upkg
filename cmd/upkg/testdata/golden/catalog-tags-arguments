@@ -1,0 +1,6 @@
+$ upkg catalog tags dev
+exit 1
+--- stdout
+--- stderr
+upkg: error: catalog tags takes no arguments.
+Usage: upkg catalog tags

@@ -68,6 +68,8 @@ var goldenCases = []goldenCase{
 	c("catalog-search-human", "", "-o", "human", "catalog", "find", "font"),
 	c("catalog-search-without-term", "", "catalog", "find"),
 	c("catalog-ids", "", "catalog", "ids"),
+	c("catalog-tags", "", "catalog", "tags"),
+	c("catalog-tags-arguments", "", "catalog", "tags", "dev"),
 	c("catalog-ids-descriptions", "", "catalog", "ids", "-d", "de"),
 	c("catalog-ids-json", "", "-o", "json", "catalog", "ids", "z"),
 	c("catalog-check", "", "catalog", "check"),

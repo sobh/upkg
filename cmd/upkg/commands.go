@@ -549,6 +549,9 @@ description after a tab.`}, nil,
 			long: `Print the ids whose id, name, description, category, or tags contain every
 term.`,
 			example: `  upkg catalog find font`}, nil, a.catalogSearch), "search"),
+		a.command("tags", "List the tags and their numbers of packages", details{
+			example: `  upkg catalog tags
+  upkg -o human catalog tags`}, nil, a.catalogTags),
 		sync,
 		a.command("schedule [on|off|status]", "Turn the daily sync on or off, or print its state", details{
 			long: `Turn the daily sync on or off, with a systemd timer or else _upkg's
@@ -559,8 +562,8 @@ crontab, logging to the journal or syslog; or print its state, by default.`,
 		clean)...)
 	cat.AddCommand(in(maintenanceGroup,
 		a.command("check", "Check the package files", details{
-			long: `Check the package files for bad ids, TOML errors, unknown fields, and
-values of the wrong type.`}, nil, a.catalogCheck),
+			long: `Check the package files for bad ids, TOML errors, unknown fields, values
+of the wrong type, and items of tags or groups that are not one word.`}, nil, a.catalogCheck),
 		fill,
 		a.command("rank [DIRECTORY]", "Rank the package files by popularity", details{
 			long: `Rank the package files from 0 to 100 by their installs on Arch and Debian;

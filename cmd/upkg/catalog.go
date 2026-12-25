@@ -2,8 +2,10 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -198,6 +200,30 @@ func (a *app) catalogCheck(args []string) int {
 	}
 	a.ui.Info("The catalog is fine: %d packages.", len(files))
 	return exitOK
+}
+
+// catalogTags prints the tags and their numbers of packages, in name order.
+func (a *app) catalogTags(args []string) int {
+	if len(args) > 0 {
+		return a.usage("%s takes no arguments.", a.name())
+	}
+	cat, err := a.locations().Load()
+	if err != nil {
+		return a.fail(err)
+	}
+	count := map[string]int{}
+	for _, row := range cat.Rows {
+		for _, tag := range strings.Split(cat.Get(row, "tags"), ",") {
+			if tag = strings.TrimSpace(tag); tag != "" {
+				count[tag]++
+			}
+		}
+	}
+	t := output.Table{Fields: []string{"tag", "packages"}}
+	for _, tag := range slices.Sorted(maps.Keys(count)) {
+		t.Rows = append(t.Rows, []string{tag, strconv.Itoa(count[tag])})
+	}
+	return a.done(a.render(t, false, a.opts.columns))
 }
 
 // groupList prints the groups and their numbers of packages.
