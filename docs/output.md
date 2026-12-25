@@ -207,14 +207,20 @@ copies and greps, without its icon; only a header can be an icon alone:
 | `unicode` | `+ install`, `~ drift`   | `✓ yes`   | `↑` before an out-of-date version, `Σ Totals` |
 | `emoji`   | `📥 install`, `🔶 drift` | `✅ yes`  | `🔺`, `📊`, `📦 aur`                          |
 | `nerd`    | Nerd Font glyphs         | ``        | the system's logo before its repositories     |
-| `off`     | `install`, `drift`       | `yes`     | none                                          |
 
-`style.icons.set` (`UPKG_ICONS`) picks one; `auto`, the default, is `nerd` on
-Ghostty and WezTerm, which bundle Nerd Font symbols, and `unicode` on other
-UTF-8 terminals: fonts cannot be told from outside, so set `nerd` or `emoji`
-where yours has them. What the terminal cannot show caps it: no icons without
-UTF-8, nor on the Linux console, whatever is set. Emoji are only those that show
-as emoji by themselves, which terminals agree are two columns wide.
+Two settings, apart:
+
+- `style.icons.show` (`UPKG_ICONS`) is whether icons show: `auto`, the default,
+  shows them where the terminal can, and the words alone where it cannot:
+  without UTF-8, or on the Linux console; `off`, never.
+- `style.icons.set` (`UPKG_ICON_SET`) is which: `auto`, the default, is `nerd`
+  on Ghostty and WezTerm, which bundle Nerd Font symbols, and `unicode`
+  elsewhere: fonts cannot be told from outside, so set `nerd` or `emoji` where
+  yours has them. The set never turns icons on where the terminal cannot show
+  them.
+
+Emoji are only those that show as emoji by themselves, which terminals agree are
+two columns wide.
 
 `[style.icons]` changes single icons, by `field.value` or by field, and `""`
 drops one; a theme's `[icons]` does too, under the settings':

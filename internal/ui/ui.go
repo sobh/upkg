@@ -50,7 +50,7 @@ const defaultColors = "zebra=zebra:name=bold accent:package=bold accent:version=
 // Defaults are the values of the settings Setup reads, when not set.
 var Defaults = map[string]string{
 	"output": Auto, "search_order": "last", "table": "box", "footer": "4", "links": "auto",
-	"style.color": Auto, "style.theme": Auto, "style.icons.set": Auto, "style.dark": "dark", "style.light": "light",
+	"style.color": Auto, "style.theme": Auto, "style.icons.show": Auto, "style.icons.set": Auto, "style.dark": "dark", "style.light": "light",
 	"style.heatmap": strings.Join(Heatable, ","),
 }
 
@@ -162,8 +162,11 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 			u.Style.Links = s.Get("links") != "off"
 		}
 	}
-	if set := s.Or("style.icons.set", Defaults["style.icons.set"]); set != Auto && set != "off" && IconSets[set] == nil {
-		return nil, &Problem{fmt.Sprintf("Unknown style.icons.set: %s (auto, nerd, emoji, unicode, or off)", set), 1}
+	if show := s.Or("style.icons.show", Defaults["style.icons.show"]); show != Auto && show != "off" {
+		return nil, &Problem{fmt.Sprintf("Unknown style.icons.show: %s (auto or off)", show), 1}
+	}
+	if set := s.Or("style.icons.set", Defaults["style.icons.set"]); set != Auto && IconSets[set] == nil {
+		return nil, &Problem{fmt.Sprintf("Unknown style.icons.set: %s (auto, nerd, emoji, or unicode)", set), 1}
 	}
 	// The colors: style.color, else the terminal's, capped by what the
 	// terminal can show.
@@ -471,15 +474,16 @@ var IconSets = map[string]map[string]string{
 // IconSet picks the icon set, as Setup does, for config terminal.
 func IconSet(s config.Settings, f term.Facts) (set, why string) { return iconSet(s, f) }
 
-// iconSet picks the icon set: style.icons.set, else, for auto, nerd on
-// terminals that bundle Nerd Font symbols, unicode on other UTF-8 ones;
-// capped by the terminal: none without UTF-8, nor on the Linux console,
-// whose fonts have few symbols. It returns the set and why.
+// iconSet picks the icon set, or off: none for style.icons.show off, nor,
+// for auto, where the terminal cannot show them: without UTF-8, or on the
+// Linux console, whose fonts have few symbols; else style.icons.set, or,
+// for auto, nerd on terminals that bundle Nerd Font symbols, unicode on
+// the rest. It returns the set and why.
 func iconSet(s config.Settings, f term.Facts) (set, why string) {
 	set = s.Or("style.icons.set", Defaults["style.icons.set"])
 	switch {
-	case set == "off":
-		return "off", "style.icons.set is off"
+	case s.Or("style.icons.show", Defaults["style.icons.show"]) == "off":
+		return "off", "style.icons.show is off"
 	case !f.UTF8:
 		return "off", "the locale is not UTF-8"
 	case f.Term == "linux":
@@ -508,7 +512,7 @@ func icons(set string, s config.Settings, t *theme.Theme) map[string]string {
 		}
 	}
 	for key, icon := range s.Table("style.icons") {
-		if key != "set" {
+		if key != "set" && key != "show" {
 			m[key] = icon
 		}
 	}

@@ -20,7 +20,8 @@ style.theme	UPKG_THEME	auto	default
 style.dark		dark	default
 style.light		light	default
 style.heatmap	UPKG_HEATMAP	size,rank,aur_votes,aur_popularity,arch_installs,debian_installs	default
-style.icons.set	UPKG_ICONS	auto	default
+style.icons.show	UPKG_ICONS	auto	default
+style.icons.set	UPKG_ICON_SET	auto	default
 style.labels.repository		REPOSITORY	TMP/config/upkg/config.toml
 style.fields.action.drift		33	TMP/config/upkg/config.toml
 style.fields.name		1;36	TMP/config/upkg/config.toml

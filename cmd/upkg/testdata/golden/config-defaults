@@ -63,9 +63,12 @@ exit 0
 # heatmap = ["size", "rank", "aur_votes", "aur_popularity", "arch_installs", "debian_installs"]
 
 [style.icons]
-# The icons beside the words: auto (nerd on terminals with Nerd Font symbols,
-# else unicode), nerd, emoji, unicode, or off; none without UTF-8 or on the
-# Linux console.
+# Whether icons go beside the words: auto (where the terminal shows them: UTF-8,
+# not the Linux console; else the words alone) or off.
+# show = "auto"
+
+# Which icons: auto (nerd on terminals with Nerd Font symbols, else unicode),
+# nerd, emoji, or unicode.
 # set = "auto"
 
 # Single icons over the set's, by field.value, or field; "" for none.

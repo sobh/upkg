@@ -252,8 +252,14 @@ for none.
 A field set in
 .Ic style.fields
 keeps that style.
-.It Ic style.icons.set , Ev UPKG_ICONS
-The icons beside the words:
+.It Ic style.icons.show , Ev UPKG_ICONS
+Whether icons go beside the words:
+.Cm auto ,
+the default, where the terminal shows them, and the words alone without
+UTF-8 or on the Linux console; or
+.Cm off .
+.It Ic style.icons.set , Ev UPKG_ICON_SET
+Which icons:
 .Cm auto ,
 the default,
 .Cm nerd
@@ -261,10 +267,8 @@ on Ghostty and WezTerm, which bundle Nerd Font symbols, else
 .Cm unicode ;
 .Cm nerd ,
 .Cm emoji ,
-.Cm unicode ,
 or
-.Cm off .
-None without UTF-8, nor on the Linux console, whatever is set.
+.Cm unicode .
 .It Ic style.icons . Ns Ar key
 A single icon over the set's, by
 .Ar field . Ns Ar value

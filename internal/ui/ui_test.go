@@ -142,35 +142,41 @@ func TestNoColorAndConsole(t *testing.T) {
 	}
 }
 
-// The icon set: auto is nerd where the terminal has Nerd Font symbols, else
-// unicode; none without UTF-8 or on the console, whatever is set.
+// Icons: style.icons.show auto shows them where the terminal can, not
+// without UTF-8 nor on the console, whatever the set; off, nowhere. The set
+// is style.icons.set; auto, nerd where the terminal has Nerd Font symbols,
+// else unicode.
 func TestIconSet(t *testing.T) {
 	for _, c := range []struct {
-		set  string
-		env  []string
-		want string
+		show, set string
+		env       []string
+		want      string
 	}{
-		{"", []string{"TERM=foot", "LANG=en_US.UTF-8"}, "unicode"},
-		{"", []string{"TERM=xterm-ghostty", "LANG=en_US.UTF-8"}, "nerd"},
-		{"", []string{"TERM=xterm-256color", "TERM_PROGRAM=WezTerm", "LANG=en_US.UTF-8"}, "nerd"},
-		{"emoji", []string{"TERM=foot", "LANG=en_US.UTF-8"}, "emoji"},
-		{"emoji", []string{"TERM=foot", "LANG=C"}, "off"},
-		{"nerd", []string{"TERM=linux", "LANG=en_US.UTF-8"}, "off"},
-		{"off", []string{"TERM=xterm-ghostty", "LANG=en_US.UTF-8"}, "off"},
+		{"", "", []string{"TERM=foot", "LANG=en_US.UTF-8"}, "unicode"},
+		{"", "", []string{"TERM=xterm-ghostty", "LANG=en_US.UTF-8"}, "nerd"},
+		{"", "", []string{"TERM=xterm-256color", "TERM_PROGRAM=WezTerm", "LANG=en_US.UTF-8"}, "nerd"},
+		{"", "emoji", []string{"TERM=foot", "LANG=en_US.UTF-8"}, "emoji"},
+		{"auto", "emoji", []string{"TERM=foot", "LANG=C"}, "off"},
+		{"", "nerd", []string{"TERM=linux", "LANG=en_US.UTF-8"}, "off"},
+		{"off", "", []string{"TERM=xterm-ghostty", "LANG=en_US.UTF-8"}, "off"},
+		{"off", "emoji", []string{"TERM=foot", "LANG=en_US.UTF-8"}, "off"},
 	} {
-		u, err := Setup("", config.Settings{"style.icons.set": c.set, "style.icons.Totals": "T"}, c.env, terminal(true, true, 80))
+		s := config.Settings{"style.icons.show": c.show, "style.icons.set": c.set, "style.icons.Totals": "T"}
+		u, err := Setup("", s, c.env, terminal(true, true, 80))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if u.IconSet != c.want {
-			t.Errorf("%q with %v: %s, want %s", c.set, c.env, u.IconSet, c.want)
+			t.Errorf("%q, %q with %v: %s, want %s", c.show, c.set, c.env, u.IconSet, c.want)
 		}
 		if (u.Style.Icons != nil) != (c.want != "off") || c.want != "off" && u.Style.Icons["Totals"] != "T" {
-			t.Errorf("%q with %v: icons %v", c.set, c.env, u.Style.Icons)
+			t.Errorf("%q, %q with %v: icons %v", c.show, c.set, c.env, u.Style.Icons)
 		}
 	}
-	if _, err := Setup("", config.Settings{"style.icons.set": "fancy"}, nil, terminal(true, true, 80)); err == nil {
-		t.Error("style.icons.set fancy")
+	for _, s := range []config.Settings{{"style.icons.set": "fancy"}, {"style.icons.set": "off"}, {"style.icons.show": "always"}} {
+		if _, err := Setup("", s, nil, terminal(true, true, 80)); err == nil {
+			t.Errorf("%v: no problem", s)
+		}
 	}
 }
 

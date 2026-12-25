@@ -126,7 +126,7 @@ func (a *app) showConfig() int {
 }
 
 // tableSettings returns a table's entries, without the settings named
-// under it, as style.icons.set under style.icons.
+// under it, as style.icons.set and .show under style.icons.
 func (a *app) tableSettings(table string) map[string]string {
 	entries := a.settings.Table(table)
 	for key := range entries {
