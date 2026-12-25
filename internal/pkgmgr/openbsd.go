@@ -11,10 +11,14 @@ import (
 // openbsd is OpenBSD: pkg_add, pkg_delete, and pkg_info.
 type openbsd struct{ env Env }
 
-func (b *openbsd) Install(r *system.Runner, names []string, reinstall bool) error {
+// Install installs with pkg_add, -a as dependencies.
+func (b *openbsd) Install(r *system.Runner, names []string, o InstallOptions) error {
 	args := []string{"pkg_add"}
-	if reinstall {
+	if o.Reinstall {
 		args = append(args, "-r", "-D", "installed")
+	}
+	if o.AsDeps {
+		args = append(args, "-a")
 	}
 	return r.RunRoot(append(args, names...)...)
 }
@@ -31,6 +35,17 @@ func (b *openbsd) Remove(r *system.Runner, names []string, cascade bool) error {
 		return err
 	}
 	return r.RunRoot("pkg_delete", "-a")
+}
+
+// Mark tags installed packages with pkg_add: -aa as installed
+// automatically; without, as installed manually, which pkg_add does to an
+// installed package it is given.
+func (b *openbsd) Mark(r *system.Runner, names []string, asDeps bool) error {
+	args := []string{"pkg_add"}
+	if asDeps {
+		args = append(args, "-aa")
+	}
+	return r.RunRoot(append(args, names...)...)
 }
 
 // Dependents reads pkg_info -qR, the packages that require each, as

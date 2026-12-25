@@ -28,17 +28,21 @@ type arch struct {
 	snapshotRead bool   // whether the snapshot was read
 }
 
-func (b *arch) Install(r *system.Runner, names []string, reinstall bool) error {
-	if reinstall {
-		return r.RunRoot(append([]string{"pacman", "-S"}, names...)...)
+func (b *arch) Install(r *system.Runner, names []string, o InstallOptions) error {
+	args := []string{"pacman", "-S"}
+	if !o.Reinstall {
+		args = append(args, "--needed")
 	}
-	return r.RunRoot(append([]string{"pacman", "-S", "--needed"}, names...)...)
+	if o.AsDeps {
+		args = append(args, "--asdeps")
+	}
+	return r.RunRoot(append(args, names...)...)
 }
 
 // InstallAUR installs AUR packages with yay or paru, which run as the user
 // and ask for root themselves; reinstalling builds them again from fresh
 // build files, so that a -git package builds from its latest commit.
-func (b *arch) InstallAUR(r *system.Runner, names []string, reinstall bool) error {
+func (b *arch) InstallAUR(r *system.Runner, names []string, o InstallOptions) error {
 	helper := b.Helper()
 	if helper == "" {
 		if !r.DryRun {
@@ -48,10 +52,14 @@ func (b *arch) InstallAUR(r *system.Runner, names []string, reinstall bool) erro
 	} else if _, err := b.env.LookPath(helper); err != nil && !r.DryRun {
 		return &Problem{fmt.Sprintf("The AUR helper '%s' is not installed.", helper), 2}
 	}
-	if reinstall {
-		return r.Run(append([]string{helper, "-S", "--rebuild", "--redownload"}, names...)...)
+	args := []string{helper, "-S", "--needed"}
+	if o.Reinstall {
+		args = []string{helper, "-S", "--rebuild", "--redownload"}
 	}
-	return r.Run(append([]string{helper, "-S", "--needed"}, names...)...)
+	if o.AsDeps {
+		args = append(args, "--asdeps")
+	}
+	return r.Run(append(args, names...)...)
 }
 
 // Helper returns the AUR helper: UPKG_AUR_HELPER, else the first installed
@@ -76,6 +84,15 @@ func (b *arch) Remove(r *system.Runner, names []string, cascade bool) error {
 		flags = "-Rsnc"
 	}
 	return r.RunRoot(append([]string{"pacman", flags}, names...)...)
+}
+
+// Mark changes the install reason with pacman -D.
+func (b *arch) Mark(r *system.Runner, names []string, asDeps bool) error {
+	reason := "--asexplicit"
+	if asDeps {
+		reason = "--asdeps"
+	}
+	return r.RunRoot(append([]string{"pacman", "-D", reason}, names...)...)
 }
 
 // Dependents reads the Required By of pacman -Qi.

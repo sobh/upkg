@@ -1,0 +1,6 @@
+$ upkg mark bat
+exit 1
+--- stdout
+--- stderr
+upkg: error: mark needs one of -d and -e.
+Usage: upkg mark -d|-e PACKAGE...

@@ -12,12 +12,27 @@ import (
 // debian is Debian and its derivatives: apt and dpkg.
 type debian struct{ env Env }
 
-func (b *debian) Install(r *system.Runner, names []string, reinstall bool) error {
+// Install installs with apt-get; as dependencies, apt-mark auto then marks
+// those that were not installed before.
+func (b *debian) Install(r *system.Runner, names []string, o InstallOptions) error {
+	marked := newOnes(b, names, o.AsDeps)
 	args := []string{"apt-get", "install"}
-	if reinstall {
+	if o.Reinstall {
 		args = append(args, "--reinstall")
 	}
-	return r.RunRoot(append(args, names...)...)
+	if err := r.RunRoot(append(args, names...)...); err != nil || len(marked) == 0 {
+		return err
+	}
+	return r.RunRoot(append([]string{"apt-mark", "auto"}, marked...)...)
+}
+
+// Mark marks with apt-mark: auto, or manual.
+func (b *debian) Mark(r *system.Runner, names []string, asDeps bool) error {
+	mark := "manual"
+	if asDeps {
+		mark = "auto"
+	}
+	return r.RunRoot(append([]string{"apt-mark", mark}, names...)...)
 }
 
 // Remove removes with apt-get, which removes the packages that depend on

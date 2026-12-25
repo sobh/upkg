@@ -38,7 +38,7 @@ var (
 
 // aurBackend is a backend that installs from, and knows, the AUR.
 type aurBackend interface {
-	InstallAUR(r *system.Runner, names []string, reinstall bool) error
+	InstallAUR(r *system.Runner, names []string, o pkgmgr.InstallOptions) error
 	HasAUR(name string) bool
 }
 
@@ -237,20 +237,20 @@ func (a *app) systemNames(packages []string) []string {
 // install installs packages by their names here, and on Arch the AUR ones;
 // a dry run then names those installed already, which the package manager
 // skips, and when there are some, those it would install.
-func (a *app) install(names, aurNames []string, reinstall bool) int {
+func (a *app) install(names, aurNames []string, o pkgmgr.InstallOptions) int {
 	if len(names) > 0 {
-		if err := a.backend().Install(a.runner, names, reinstall); err != nil {
+		if err := a.backend().Install(a.runner, names, o); err != nil {
 			return a.failure(err)
 		}
 	}
 	if len(aurNames) > 0 {
 		if aur, ok := a.backend().(aurBackend); ok {
-			if err := aur.InstallAUR(a.runner, aurNames, reinstall); err != nil {
+			if err := aur.InstallAUR(a.runner, aurNames, o); err != nil {
 				return a.failure(err)
 			}
 		}
 	}
-	if a.runner.DryRun && !reinstall {
+	if a.runner.DryRun && !o.Reinstall {
 		all := append(append([]string{}, names...), aurNames...)
 		installed := map[string]bool{}
 		for _, name := range a.backend().Installed() {
@@ -275,11 +275,11 @@ func (a *app) install(names, aurNames []string, reinstall bool) int {
 }
 
 // installCommand installs packages, and with -f reinstalls them.
-func (a *app) installCommand(args []string, reinstall bool) int {
+func (a *app) installCommand(args []string, o pkgmgr.InstallOptions) int {
 	if len(args) == 0 {
 		return a.usage("%s needs at least one package.", a.name())
 	}
-	return a.installIDs(args, reinstall)
+	return a.installIDs(args, o)
 }
 
 // remove removes packages and their unneeded dependencies.
@@ -304,6 +304,24 @@ func (a *app) remove(args []string, cascade bool) int {
 			}
 		}
 		return code
+	}
+	return exitOK
+}
+
+// mark marks installed packages as dependencies, or as explicit.
+func (a *app) mark(args []string, asDeps, explicit bool) int {
+	if asDeps == explicit {
+		return a.usage("%s needs one of -d and -e.", a.name())
+	}
+	if len(args) == 0 {
+		return a.usage("%s needs at least one package.", a.name())
+	}
+	names := a.systemNames(args)
+	if len(names) == 0 {
+		return exitOK
+	}
+	if err := a.backend().Mark(a.runner, names, asDeps); err != nil {
+		return a.failure(err)
 	}
 	return exitOK
 }
@@ -821,11 +839,11 @@ func (a *app) clean(args []string, p pkgmgr.CleanOptions) int {
 
 // installIDs installs packages, catalog ids or this system's
 // names: on Arch, from the AUR those it names.
-func (a *app) installIDs(ids []string, reinstall bool) int {
+func (a *app) installIDs(ids []string, o pkgmgr.InstallOptions) int {
 	names := a.resolve(a.system, ids)
 	var aurNames []string
 	if a.system == "arch" {
 		aurNames = a.resolve("aur", ids)
 	}
-	return a.install(names, aurNames, reinstall)
+	return a.install(names, aurNames, o)
 }

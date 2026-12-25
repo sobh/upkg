@@ -69,3 +69,25 @@ func TestVoidName(t *testing.T) {
 		}
 	}
 }
+
+// As dependencies, Debian and Fedora mark only the packages that were not
+// installed before, as the other systems leave those as they were.
+func TestInstallAsDeps(t *testing.T) {
+	stubs(t, map[string]string{
+		"dpkg-query": `printf 'installed\tbat\n'`,
+		"rpm":        `printf 'bat\n'`,
+	})
+	for sys, want := range map[string]string{
+		"debian": "Dry run: apt-get install bat delta\nDry run: apt-mark auto delta\n",
+		"fedora": "Dry run: dnf install bat delta\nDry run: dnf mark dependency delta\n",
+	} {
+		var out bytes.Buffer
+		r := &system.Runner{DryRun: true, Out: &out, IsRoot: func() bool { return true }}
+		if err := For(sys, Env{}).Install(r, []string{"bat", "delta"}, InstallOptions{AsDeps: true}); err != nil {
+			t.Fatal(err)
+		}
+		if out.String() != want {
+			t.Errorf("%s:\n%s\nwant\n%s", sys, out.String(), want)
+		}
+	}
+}

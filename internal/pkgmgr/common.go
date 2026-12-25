@@ -97,6 +97,23 @@ func Cascade(b DependentsBackend, names []string) []string {
 	return uniqueSorted(found)
 }
 
+// newOnes returns, when wanted, the names that are not installed yet: those
+// to mark as dependencies after installing, where the package manager marks
+// in a command of its own.
+func newOnes(b Backend, names []string, wanted bool) []string {
+	if !wanted {
+		return nil
+	}
+	installed := setOf(b.Installed())
+	var fresh []string
+	for _, name := range names {
+		if !installed[name] {
+			fresh = append(fresh, name)
+		}
+	}
+	return fresh
+}
+
 // pick returns the records of the names, reporting each that is not
 // installed; with no names, every record.
 func pick(records Records, names []string) (Records, error) {

@@ -140,8 +140,29 @@ or
 .Xr sudo 8 ,
 unless run as root.
 .Bl -tag -width Ds
-.It Cm add Oo Fl f Oc Ar package ...
+.It Cm add Oo Fl df Oc Ar package ...
 Install packages.
+With
+.Fl d
+.Pq Fl \-asdeps ,
+install them as dependencies, not by name, so that
+.Cm autorm
+removes them once nothing needs them, and
+.Cm ls Fl e
+leaves them out: with
+.Xr pacman 8 Ns 's
+.Fl \-asdeps ,
+.Xr xbps-install 1 Ns 's
+.Fl A ,
+and
+.Xr pkg_add 1 Ns 's
+.Fl a ;
+on Debian and Fedora,
+.Ql apt-mark auto
+and
+.Ql dnf mark dependency
+mark the new ones after installing them.
+Packages installed already keep how they were installed.
 With
 .Fl f
 .Pq Fl \-force ,
@@ -158,6 +179,34 @@ or
 or the helper
 .Ev UPKG_AUR_HELPER
 names.
+.It Cm mark Fl d | e Ar package ...
+Mark installed packages: with
+.Fl d
+.Pq Fl \-asdeps
+as dependencies, which
+.Cm autorm
+removes once nothing needs them; with
+.Fl e
+.Pq Fl \-explicit
+as explicit, installed by name.
+It runs
+.Ql pacman -D --asdeps
+or
+.Ql --asexplicit ,
+.Ql xbps-pkgdb -m auto
+or
+.Ql manual ,
+.Ql apt-mark auto
+or
+.Ql manual ,
+.Ql dnf mark dependency
+or
+.Ql user ,
+and on OpenBSD
+.Ql pkg_add -aa ,
+or plain
+.Xr pkg_add 1 ,
+which tags an installed package as installed manually.
 .It Cm rm Oo Fl C Oc Ar package ...
 Remove packages, and the dependencies they alone needed.
 .Xr pacman 8 ,

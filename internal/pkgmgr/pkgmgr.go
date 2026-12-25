@@ -25,11 +25,14 @@ type Records [][]string
 
 // Backend is a system's package manager.
 type Backend interface {
-	// Install installs packages; with reinstall, it installs them again.
-	Install(r *system.Runner, names []string, reinstall bool) error
+	// Install installs packages.
+	Install(r *system.Runner, names []string, o InstallOptions) error
 	// Remove removes packages, and the dependencies they alone needed.
 	// With cascade, it removes the packages that depend on them too.
 	Remove(r *system.Runner, names []string, cascade bool) error
+	// Mark records installed packages as dependencies, which autoremove
+	// removes once nothing needs them, or else as installed by name.
+	Mark(r *system.Runner, names []string, asDeps bool) error
 	// Upgrade syncs the package lists and upgrades every package.
 	Upgrade(r *system.Runner) error
 	// Search returns name, version, repository, installed, description.
@@ -58,6 +61,14 @@ type Backend interface {
 	Clean(r *system.Runner, p CleanOptions) error
 	// Autoremove removes the packages nothing needs any more.
 	Autoremove(r *system.Runner) error
+}
+
+// InstallOptions are install's: install the packages again, and install
+// them as dependencies, which autoremove removes once nothing needs them;
+// those installed already keep how they were installed.
+type InstallOptions struct {
+	Reinstall bool
+	AsDeps    bool
 }
 
 // CleanOptions are clean's: all of them, the versions to keep, and only

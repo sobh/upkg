@@ -1,0 +1,5 @@
+$ upkg -n mark -e bat
+exit 0
+--- stdout
+Dry run: sudo pacman -D --asexplicit bat
+--- stderr

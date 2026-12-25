@@ -11,7 +11,17 @@ import (
 // fedora is Fedora and its relatives: dnf and rpm.
 type fedora struct{ env Env }
 
-func (b *fedora) Install(r *system.Runner, names []string, reinstall bool) error {
+// Install installs with dnf; as dependencies, dnf mark dependency then
+// marks those that were not installed before.
+func (b *fedora) Install(r *system.Runner, names []string, o InstallOptions) error {
+	marked := newOnes(b, names, o.AsDeps)
+	if err := b.install(r, names, o.Reinstall); err != nil || len(marked) == 0 {
+		return err
+	}
+	return r.RunRoot(append([]string{"dnf", "mark", "dependency"}, marked...)...)
+}
+
+func (b *fedora) install(r *system.Runner, names []string, reinstall bool) error {
 	if !reinstall {
 		return r.RunRoot(append([]string{"dnf", "install"}, names...)...)
 	}
@@ -34,6 +44,15 @@ func (b *fedora) Install(r *system.Runner, names []string, reinstall bool) error
 		return r.RunRoot(append([]string{"dnf", "install"}, missing...)...)
 	}
 	return nil
+}
+
+// Mark marks with dnf mark: dependency, or user.
+func (b *fedora) Mark(r *system.Runner, names []string, asDeps bool) error {
+	reason := "user"
+	if asDeps {
+		reason = "dependency"
+	}
+	return r.RunRoot(append([]string{"dnf", "mark", reason}, names...)...)
 }
 
 // Remove removes with dnf, which removes the packages that depend on them

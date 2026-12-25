@@ -358,7 +358,8 @@ func (a *app) commandTree() *cobra.Command {
 }
 
 func (a *app) packageCommands() []*cobra.Command {
-	var reinstall, installedOnly, cascade bool
+	var installedOnly, cascade bool
+	var io pkgmgr.InstallOptions
 	var lo listOptions
 	remove := alias(a.command("rm [-C] PACKAGE...", "Remove packages and the dependencies they alone needed", details{
 		long: `Remove packages, and the dependencies nothing else needs. With -C, remove the
@@ -369,15 +370,29 @@ them, the package manager refuses, and upkg names those.` + packageNote,
   upkg -n rm -C odin`}, a.completePackages(true),
 		func(args []string) int { return a.remove(args, cascade) }), "remove")
 	remove.Flags().BoolVarP(&cascade, "cascade", "C", false, "Remove the packages that depend on them too")
-	install := alias(a.command("add [-f] PACKAGE...", "Install packages", details{
+	var asDeps, explicit bool
+	mark := a.command("mark -d|-e PACKAGE...", "Mark installed packages as dependencies or explicit", details{
+		long: `Mark installed packages: -d as dependencies, which autorm removes once nothing
+needs them; -e as explicit, installed by name.` + packageNote,
+		example: `  upkg mark -d libnotify
+  upkg mark -e git`}, a.completePackages(true),
+		func(args []string) int { return a.mark(args, asDeps, explicit) })
+	mark.Flags().BoolVarP(&asDeps, "asdeps", "d", false, "As dependencies, for autorm to remove once nothing needs them")
+	mark.Flags().BoolVarP(&explicit, "explicit", "e", false, "As explicit, installed by name")
+	install := alias(a.command("add [-df] PACKAGE...", "Install packages", details{
 		long: `Install packages, and on Arch, from the AUR with yay or paru those only the
 AUR has. -f reinstalls them, and builds AUR packages again, -git ones from
-their latest commit.` + packageNote,
+their latest commit. -d installs them as dependencies, not by name, so that
+autorm removes them once nothing needs them; those installed already keep
+how they were installed.` + packageNote,
 		example: `  upkg add bat delta
-  upkg add -f yay`}, a.completePackages(false),
-		func(args []string) int { return a.installCommand(args, reinstall) }), "install")
-	install.Flags().BoolVarP(&reinstall, "force", "f", false,
+  upkg add -f yay
+  upkg add -d libnotify`}, a.completePackages(false),
+		func(args []string) int { return a.installCommand(args, io) }), "install")
+	install.Flags().BoolVarP(&io.Reinstall, "force", "f", false,
 		"Reinstall them, and build AUR packages again")
+	install.Flags().BoolVarP(&io.AsDeps, "asdeps", "d", false,
+		"Install them as dependencies, for autorm to remove once nothing needs them")
 	// --reinstall, its old name, works too.
 	install.Flags().SetNormalizeFunc(func(_ *pflag.FlagSet, name string) pflag.NormalizedName {
 		if name == "reinstall" {
@@ -436,6 +451,7 @@ packages.`,
 	return []*cobra.Command{
 		install,
 		remove,
+		mark,
 		alias(a.command("up", "Sync the package lists and upgrade everything", details{
 			long: `Sync the package lists and upgrade every package; on Arch with yay or paru,
 the AUR's too, and -git packages from their latest commits.`,

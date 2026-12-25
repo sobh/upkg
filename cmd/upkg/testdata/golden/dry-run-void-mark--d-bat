@@ -1,0 +1,5 @@
+$ upkg -n mark -d bat
+exit 0
+--- stdout
+Dry run: sudo xbps-pkgdb -m auto bat
+--- stderr

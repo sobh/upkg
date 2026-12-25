@@ -78,6 +78,7 @@ does not know is passed on as it is.
 | ----------------------- | --------------------- | ------------------ | ----------------------------- | ----------------------- | ------------------------- |
 | `upkg add PACKAGE…`     | `pacman -S --needed`  | `xbps-install -S`  | `apt-get install`             | `dnf install`           | `pkg_add`                 |
 | `upkg add -f PKG…`      | `pacman -S`           | `xbps-install -Sf` | `apt-get install --reinstall` | `dnf reinstall`         | `pkg_add -r -D installed` |
+| `upkg add -d PKG…`      | `pacman -S --asdeps`  | `xbps-install -SA` | then `apt-mark auto`          | `dnf mark dependency`   | `pkg_add -a`              |
 | `upkg rm PACKAGE…`      | `pacman -Rsn`         | `xbps-remove -R`   | `apt-get remove --autoremove` | `dnf remove`            | `pkg_delete`, then `-a`   |
 | `upkg up`               | `yay -Syu --devel`    | `xbps-install -Su` | `apt-get update`, `upgrade`   | `dnf upgrade --refresh` | `pkg_add -u`              |
 | `upkg find TERM…`       | `pacman -Ss`, the AUR | `xbps-query -Rs`   | `apt-cache search`            | `dnf search`            | `pkg_info -Q`             |
@@ -129,8 +130,16 @@ whichever is installed, yay first; set `UPKG_AUR_HELPER` to pick one. The helper
 also runs `upkg up`, as `-Syu --devel`, so that AUR packages upgrade too, and
 `-git` ones when their repository has new commits; without one, `pacman -Syu`.
 `upkg add -f` (`--force`, or `--reinstall`) reinstalls, and builds AUR packages
-again from fresh build files. Commands that change the system run through `doas`
-or `sudo`, unless you are root, and `-n` prints them without running them. A dry
+again from fresh build files. `upkg add -d` (`--asdeps`) installs packages as
+dependencies, not by name, so that `upkg autorm` removes them once nothing needs
+them, and `ls -e` leaves them out; packages installed already keep how they were
+installed. Debian and Fedora mark the new ones after installing them.
+`upkg mark -d` changes installed packages to dependencies, and `upkg mark -e` to
+explicit: with `pacman -D --asdeps` or `--asexplicit`, `xbps-pkgdb -m auto` or
+`manual`, `apt-mark auto` or `manual`, `dnf mark dependency` or `user`, and on
+OpenBSD `pkg_add -aa`, or plain `pkg_add`, which tags an installed package as
+installed manually. Commands that change the system run through `doas` or
+`sudo`, unless you are root, and `-n` prints them without running them. A dry
 run of `add` or `group add` then names the packages installed already, which the
 package manager skips, and when there are some, those it would install:
 

@@ -12,6 +12,7 @@ maps each package to its name on every system.
 Package commands:
   add      Install packages
   rm       Remove packages and the dependencies they alone needed
+  mark     Mark installed packages as dependencies or explicit
   up       Sync the package lists and upgrade everything
   find     Search the package lists
   info     Describe packages

@@ -13,10 +13,14 @@ import (
 // void is Void Linux: xbps.
 type void struct{ env Env }
 
-func (b *void) Install(r *system.Runner, names []string, reinstall bool) error {
+// Install installs with xbps-install, -f to reinstall, -A as dependencies.
+func (b *void) Install(r *system.Runner, names []string, o InstallOptions) error {
 	flags := "-S"
-	if reinstall {
-		flags = "-Sf"
+	if o.Reinstall {
+		flags += "f"
+	}
+	if o.AsDeps {
+		flags += "A"
 	}
 	return r.RunRoot(append([]string{"xbps-install", flags}, names...)...)
 }
@@ -28,6 +32,15 @@ func (b *void) Remove(r *system.Runner, names []string, cascade bool) error {
 		names = append(names, Cascade(b, names)...)
 	}
 	return r.RunRoot(append([]string{"xbps-remove", "-R"}, names...)...)
+}
+
+// Mark sets the packages' mode with xbps-pkgdb -m: auto, or manual.
+func (b *void) Mark(r *system.Runner, names []string, asDeps bool) error {
+	mode := "manual"
+	if asDeps {
+		mode = "auto"
+	}
+	return r.RunRoot(append([]string{"xbps-pkgdb", "-m", mode}, names...)...)
 }
 
 // Dependents reads xbps-query -X, each package's reverse dependencies.

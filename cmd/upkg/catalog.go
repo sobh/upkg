@@ -11,6 +11,7 @@ import (
 
 	"github.com/sobh/upkg/internal/catalog"
 	"github.com/sobh/upkg/internal/output"
+	"github.com/sobh/upkg/internal/pkgmgr"
 	"github.com/sobh/upkg/internal/ui"
 )
 
@@ -263,7 +264,7 @@ func (a *app) group(sub string, args []string, column string) int {
 	case "show":
 		return a.catalogShow(ids)
 	case "install":
-		return a.installIDs(ids, false)
+		return a.installIDs(ids, pkgmgr.InstallOptions{})
 	}
 	// packages: each id and its names in the column; ids without any left out.
 	t := output.Table{Fields: []string{"id", column}}
