@@ -90,7 +90,7 @@ ls = "name"
 find = ["name", 2]
 
 [style]
-theme = "dark"
+bogus = "dark"
 `)
 	settings, _, problems := Load(nil, file)
 	var got []string
@@ -102,7 +102,7 @@ theme = "dark"
 		":8: columns.find: not a list of strings: [name 2]",
 		":7: columns.ls: not a list of strings: name",
 		":2: footer: not a number: many",
-		":11: unknown setting: style.theme",
+		":11: unknown setting: style.bogus",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("problems:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

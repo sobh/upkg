@@ -40,13 +40,13 @@ func TestSGR(t *testing.T) {
 
 func TestParseErrors(t *testing.T) {
 	for spec, want := range map[string]string{
-		"bold purple": "not a color or an attribute: purple",
+		"bold purple": "not a color, an attribute, or a name: purple",
 		"red blue":    "two colors for one place",
 		"bg":          "bg without a color",
 		"bg bg red":   "bg twice",
-		"color256":    "not a color or an attribute: color256",
-		"#12345":      "not a color or an attribute: #12345",
-		"bright-gray": "not a color or an attribute: bright-gray",
+		"color256":    "not a color, an attribute, or a name: color256",
+		"#12345":      "not a color, an attribute, or a name: #12345",
+		"bright-gray": "not a color, an attribute, or a name: bright-gray",
 	} {
 		if _, err := Parse(spec); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v; want %q", spec, err, want)
@@ -67,6 +67,26 @@ func TestNearest(t *testing.T) {
 	} {
 		if got := nearest(c.r, c.g, c.b, c.first, c.last); got != c.want {
 			t.Errorf("nearest(%d,%d,%d) in %d..%d = %d, want %d", c.r, c.g, c.b, c.first, c.last, got, c.want)
+		}
+	}
+}
+
+// A theme's names: a role's style, which other words add to, its color as
+// the background after bg; and the palette's colors.
+func TestNames(t *testing.T) {
+	frost, _ := ParseColor("#88c0d0")
+	warn, _ := Parse("bold yellow")
+	names := Names{Colors: map[string]Color{"frost": frost}, Styles: map[string]Style{"warn": warn}}
+	for spec, want := range map[string]string{
+		"frost":          "38;2;136;192;208",
+		"underline warn": "1;4;33",
+		"bg frost":       "48;2;136;192;208",
+		"warn bg frost":  "1;33;48;2;136;192;208",
+		"italic bg warn": "1;3;43",
+	} {
+		s, err := ParseNames(spec, names)
+		if err != nil || s.SGR(TrueColor) != want {
+			t.Errorf("%q: %q, %v; want %q", spec, s.SGR(TrueColor), err, want)
 		}
 	}
 }

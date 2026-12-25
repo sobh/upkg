@@ -15,6 +15,7 @@ Commands:
   current   Print the settings upkg uses now, as a config.toml
   edit      Edit your config.toml, then check it
   terminal  Print what upkg finds the terminal can do
+  theme     Print a theme's file, by default the one in use
 
 Examples:
   upkg config

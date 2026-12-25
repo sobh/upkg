@@ -80,10 +80,17 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
   would do, with totals, and ask once; `-n` prints the commands, `-y` answers
   yes. Sorting is `-s FIELD`, reversed with `-s -FIELD` (`-r` means recursive
   elsewhere).
-- **Style is under `[style]`**: `color` (the depth), `[style.labels]` (header
-  labels), and `[style.fields]` (styles as words: `bold #c678dd`, `dim`,
-  `bg color236`) now; `theme`, `heatmap`, and `[style.icons]` (`set` and single
-  icons) to come on `feat/style`.
+- **Style is under `[style]`**: `color` (the depth), `theme` (with `dark` and
+  `light` for `auto`), `[style.labels]`, and `[style.fields]` (a style is a
+  table of `fg`, `bg`, and attributes, or its words) now; `heatmap` and
+  `[style.icons]` to come.
+- **Themes are TOML**: a `[palette]` of named colors and `[roles]`; fields'
+  defaults are written in roles (`bold accent`), so a theme changes them all. A
+  theme extends another, else the built-in one of its background, so a theme of
+  one role is whole. The built-in `dark` gives the colors upkg always had.
+- **The background** comes from `COLORFGBG`, the console, else an OSC 11 query
+  followed by DA1, which every terminal answers: no timeout for terminals that
+  do not know OSC 11, and no late answer left in the shell's input.
 - **Colors fit the terminal**: `internal/term` finds its depth from the
   environment; `internal/color` writes 24-bit and palette colors as the nearest
   the terminal shows, by OKLab distance. The 16 named colors stay the terminal's

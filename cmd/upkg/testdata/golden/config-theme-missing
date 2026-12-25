@@ -1,0 +1,5 @@
+$ upkg config theme nope
+exit 3
+--- stdout
+--- stderr
+upkg: error: no theme nope: not in TMP/config/upkg/themes or /etc/upkg/themes, nor built in (dark, light)

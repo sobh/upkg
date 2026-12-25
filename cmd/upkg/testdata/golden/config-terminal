@@ -8,4 +8,6 @@ colors	16 (TERM is linux)
 most colors	16
 colors used	16
 utf-8	no
+background	dark (the Linux console is)
+theme	dark (built in)
 --- stderr

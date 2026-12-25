@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+	"github.com/sobh/upkg/internal/color"
 )
 
 // Kind is a setting's TOML type.
@@ -72,10 +73,16 @@ var Keys = []Key{
 		Doc: "Repology's repository for this system, such as debian_13."},
 	{Name: "style.color", Env: "UPKG_COLOR", Kind: String,
 		Doc: "The colors: auto (the terminal's), truecolor, 256, 16, or off; never more than the terminal shows."},
+	{Name: "style.theme", Env: "UPKG_THEME", Kind: String,
+		Doc: "The theme: auto (style.dark or style.light, by the terminal's background), or a theme's name."},
+	{Name: "style.dark", Kind: String,
+		Doc: "The theme auto picks on a dark background."},
+	{Name: "style.light", Kind: String,
+		Doc: "The theme auto picks on a light background."},
 	{Name: "style.labels", Kind: Table,
 		Doc: "The human headers' labels, by field."},
 	{Name: "style.fields", Kind: Styles,
-		Doc: "The human output's styles, by field, or field.value: a table of fg and bg, colors such as red, bright-blue, color208, or #c678dd, and bold, dim, italic, and underline; or its words, \"bold #c678dd\". header is the headers', zebra the shaded rows'."},
+		Doc: "The human output's styles, by field, or field.value, over the theme's: a table of fg and bg, colors such as red, color208, #c678dd, or the theme's roles and palette, and bold, dim, italic, and underline; or its words, \"bold warn\". header is the headers', zebra the shaded rows'."},
 }
 
 // IsTable reports a table of entries, whose keys are free: Table or Styles.
@@ -248,8 +255,8 @@ func parse(name, text string, settings Settings, sources Sources) []Problem {
 			setting, known := Lookup(key)
 			sub, isTable := value.(map[string]any)
 			switch {
-			case known && setting.Kind == Styles && isTable && key != setting.Name && styleKeys(sub):
-				if words, err := styleWords(sub); err != nil {
+			case known && setting.Kind == Styles && isTable && key != setting.Name && color.IsTable(sub):
+				if words, err := color.FromTable(sub); err != nil {
 					bad(key, fmt.Sprintf("%s: %v", key, err))
 				} else {
 					set(key, words)
@@ -279,51 +286,6 @@ func parse(name, text string, settings Settings, sources Sources) []Problem {
 	}
 	walk("", data)
 	return problems
-}
-
-// styleAttributes are a style table's boolean keys, in the order its words
-// are written.
-var styleAttributes = []string{"bold", "dim", "italic", "underline"}
-
-// styleKeys reports a table that is a style: its keys all fg, bg, or an
-// attribute. Another table holds fields, as action holds drift.
-func styleKeys(table map[string]any) bool {
-	for key := range table {
-		if key != "fg" && key != "bg" && !slices.Contains(styleAttributes, key) {
-			return false
-		}
-	}
-	return len(table) > 0
-}
-
-// styleWords writes a style table as a style's words: { fg = "red", bold =
-// true } as "bold red".
-func styleWords(table map[string]any) (string, error) {
-	var words []string
-	for _, attribute := range styleAttributes {
-		if value, ok := table[attribute]; ok {
-			on, isBool := value.(bool)
-			if !isBool {
-				return "", fmt.Errorf("%s: not true or false: %v", attribute, value)
-			}
-			if on {
-				words = append(words, attribute)
-			}
-		}
-	}
-	for _, place := range []string{"fg", "bg"} {
-		if value, ok := table[place]; ok {
-			c, isString := value.(string)
-			if !isString || strings.ContainsAny(c, " \t") || c == "" {
-				return "", fmt.Errorf("%s: not a color: %v", place, value)
-			}
-			if place == "bg" {
-				words = append(words, "bg")
-			}
-			words = append(words, c)
-		}
-	}
-	return strings.Join(words, " "), nil
 }
 
 // convert writes a TOML value of a kind as text, reporting whether it is

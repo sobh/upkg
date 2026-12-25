@@ -88,6 +88,9 @@ enabled = true
 
 [style]
 color = "auto"                   # truecolor, 256, 16, or off
+theme = "auto"                   # dark, light, or a theme's name
+dark  = "dark"                   # what auto picks on a dark background
+light = "light"                  # and on a light one
 
 [style.labels]                   # header labels, by field
 repository = "REPO"
@@ -132,6 +135,9 @@ zebra        = { bg = "color236" }            # the shaded rows; "" for none
 | `repology.enabled`   | `UPKG_REPOLOGY`           | boolean | `true`                         | Whether upkg asks [Repology](index.md#-repology)                                                            |
 | `repology.repo`      | `UPKG_REPOLOGY_REPO` only | string  | from `/etc/os-release`         | Repology's repository for this system, such as `debian_13`                                                  |
 | `style.color`        | `UPKG_COLOR`              | string  | `auto`                         | The colors: `auto` (the terminal's), `truecolor`, `256`, `16`, or `off`; never more than the terminal shows |
+| `style.theme`        | `UPKG_THEME`              | string  | `auto`                         | The theme: `auto` (`style.dark` or `style.light`, by the terminal's background), or a theme's name          |
+| `style.dark`         |                           | string  | `dark`                         | The theme `auto` picks on a dark background                                                                 |
+| `style.light`        |                           | string  | `light`                        | The theme `auto` picks on a light background                                                                |
 | `style.labels.FIELD` |                           | string  | `REPO`, `INS`                  | A header's label                                                                                            |
 | `style.fields.FIELD` |                           | string  | see [output](output.md)        | A field's style, or `FIELD.VALUE`'s: words such as `bold #c678dd`                                           |
 

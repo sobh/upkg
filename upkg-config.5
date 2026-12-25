@@ -217,6 +217,25 @@ or
 Never more than the terminal is known to show: the Linux console shows 16.
 .Ic upkg config terminal
 prints what upkg finds.
+.It Ic style.theme , Ev UPKG_THEME
+The theme:
+.Cm auto ,
+the default, which picks
+.Ic style.dark
+or
+.Ic style.light
+by the terminal's background, or a theme's name.
+upkg tells the background from
+.Ev COLORFGBG ,
+the Linux console, which is dark, or the terminal's answer to OSC 11, asked
+only on a terminal and waiting at most 150 milliseconds; else it is dark.
+.It Ic style.dark , Ic style.light
+The themes
+.Cm auto
+picks on a dark and on a light background; by default
+.Cm dark
+and
+.Cm light .
 .It Ic style.labels . Ns Ar field
 The label of a field's header, which adds to or changes the built-in ones:
 .Cm repository
@@ -228,11 +247,11 @@ and
 .It Ic style.fields . Ns Ar field
 The style of a field in human output, or with
 .Ic style.fields . Ns Ar field . Ns Ar value ,
-of one value: a table of
+of one value, over the theme's: a table of
 .Cm fg
 and
 .Cm bg ,
-colors, and
+colors, the theme's palette's, or its roles, and
 .Cm bold ,
 .Cm dim ,
 .Cm italic ,
@@ -270,29 +289,27 @@ and
 which makes the next color the background.
 A value of digits and semicolons alone is an SGR code, as it is.
 upkg writes colors the terminal cannot show as the nearest it can.
-These add to or change the defaults:
+These add to or change the defaults, in the theme's roles:
 .Bd -literal -offset indent
-name=bold magenta package=bold magenta version=cyan
-repository=blue size=cyan path=cyan license=yellow
-url=underline blue source=underline depends=dim
-aur_votes=yellow aur_popularity=green arch_installs=green
-debian_installs=green rank=bold green installed=green
-Totals=bold magenta grows=red shrinks=green
-action.install=bold green action.install-dep=green
-action.mark=bold cyan action.mark-dep=cyan
-action.drift=bold yellow action.remove=bold red
-action.keep=dim action.absent=dim
-action.ambiguous=bold magenta action.unknown=bold red
-setting=bold from.environment=bold yellow from.default=dim
-zebra=bg color236
+name=bold accent package=bold accent version=value
+repository=info size=value path=value license=note
+url=link source=underline depends=muted
+aur_votes=note aur_popularity=good arch_installs=good
+debian_installs=good rank=bold good installed=good
+Totals=bold accent grows=bad shrinks=good
+action.install=bold good action.install-dep=good
+action.mark=bold value action.mark-dep=value
+action.drift=bold warn action.remove=bold bad
+action.keep=muted action.absent=muted
+action.ambiguous=bold accent action.unknown=bold bad
+setting=bold from.environment=bold warn from.default=muted
+zebra=zebra
 .Ed
 .Pp
 .Cm header
-sets the headers' style, by default
-.Ql bold blue ,
-and
-.Ql bold underline blue
-in a plain table;
+sets the headers' style, by default the
+.Cm header
+role, underlined in a plain table;
 .Cm zebra
 shades every other row, and an empty
 .Cm zebra
@@ -302,6 +319,46 @@ and
 .Cm shrinks
 color a change by its sign, such as the totals' net upgrade size.
 .El
+.Sh THEMES
+A theme is a TOML file,
+.Pa ~/.config/upkg/themes/ Ns Ar NAME Ns Pa .toml
+or
+.Pa /etc/upkg/themes/ Ns Ar NAME Ns Pa .toml ;
+upkg has two built in,
+.Cm dark
+and
+.Cm light .
+.Ic upkg config theme Ar NAME
+prints one.
+Its keys:
+.Bl -tag -width Ds
+.It Ic background
+.Cm dark
+or
+.Cm light :
+what
+.Cm auto
+picks it for.
+.It Ic extends
+The theme it takes its palette and roles from; by default the built-in theme
+of its background.
+.It Ic palette . Ns Ar name
+A color, named for the roles.
+.It Ic roles . Ns Ar role
+A style, as for
+.Ic style.fields ,
+which may name the palette's colors and the base's roles.
+upkg's roles are
+.Cm accent , value , info , note , good , warn , bad , muted , link , header ,
+.Cm key , zebra , heat-low ,
+and
+.Cm heat-high ;
+a theme may add its own, for
+.Ic style.fields
+to name.
+.El
+.Pp
+A problem in a theme is reported, and the role keeps its base's style.
 .Sh ENVIRONMENT
 Besides the settings' variables:
 .Bl -tag -width Ds
@@ -317,6 +374,8 @@ Where the user's config file and lists are, instead of
 The system's settings, for every user.
 .It Pa ~/.config/upkg/config.toml
 The user's settings.
+.It Pa ~/.config/upkg/themes/ , Pa /etc/upkg/themes/
+Themes.
 .It Pa ~/.config/upkg/hosts/ Ns Ar HOST
 This host's packages; else
 .Pa hosts/default .

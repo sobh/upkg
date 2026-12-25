@@ -62,7 +62,14 @@ problems.`,
 and the most it can, whether it takes UTF-8, and the colors human output
 uses, which style.color asks for and the terminal caps.`,
 		example: `  upkg config terminal`}, nil, a.showTerminal)
-	cfg.AddCommand(in(catCommands, get, defaults, current, edit, terminal)...)
+	themeCmd := a.command("theme [NAME]", "Print a theme's file, by default the one in use", details{
+		long: `Print a theme's file: the theme in use, or NAME's, from ~/.config/upkg/themes/,
+/etc/upkg/themes/, or built in (dark, light). Its text is a file to start
+your own from.`,
+		example: `  upkg config theme
+  upkg config theme light > ~/.config/upkg/themes/paper.toml`}, values(
+		"dark\tthe built-in dark theme", "light\tthe built-in light theme"), a.showTheme)
+	cfg.AddCommand(in(catCommands, get, defaults, current, edit, terminal, themeCmd)...)
 	return cfg
 }
 
@@ -453,6 +460,15 @@ func (a *app) showTerminal(args []string) int {
 			used = min(depth, f.Max)
 		}
 	}
+	u := a.ui
+	if u.Theme == nil {
+		u = &ui.UI{}
+		u.SetTheme(a.settings, a.environ, ui.RealTerminal.IsTerminal(os.Stdin), ui.RealTerminal.Background)
+	}
+	where := "built in"
+	if u.Theme.File != "" {
+		where = u.Theme.File
+	}
 	rows := [][]string{
 		{"term", f.Term},
 		{"colorterm", f.ColorTerm},
@@ -461,6 +477,35 @@ func (a *app) showTerminal(args []string) int {
 		{"most colors", f.Max.String()},
 		{"colors used", used.String()},
 		{"utf-8", yes[f.UTF8]},
+		{"background", strings.TrimSpace(u.Background + " (" + u.BackgroundWhy + ")")},
+		{"theme", u.Theme.Name + " (" + where + ")"},
+	}
+	if u.Background == "" {
+		rows[len(rows)-2][1] = "not asked: style.theme names one"
 	}
 	return a.done(a.render(output.Table{Fields: []string{"fact", "value"}, Rows: rows}, false, a.columnsFor("", "")))
+}
+
+// showTheme prints a theme's file: NAME's, else the one in use.
+func (a *app) showTheme(args []string) int {
+	if len(args) > 1 {
+		return a.usage("%s takes a theme's name, or none.", a.name())
+	}
+	u := a.ui
+	if u.Theme == nil || len(args) == 1 {
+		u = &ui.UI{}
+		s := a.settings
+		if len(args) == 1 {
+			s = config.Settings{"style.theme": args[0]}
+		}
+		u.SetTheme(s, a.environ, ui.RealTerminal.IsTerminal(os.Stdin), ui.RealTerminal.Background)
+		if len(u.Warnings) > 0 && (len(args) == 1 && u.Theme.Name != args[0]) {
+			for _, w := range u.Warnings {
+				a.ui.Error("%s", w)
+			}
+			return exitFailed
+		}
+	}
+	_, err := a.ui.Out.Write([]byte(u.Theme.Text))
+	return a.done(err)
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/sobh/upkg/internal/config"
 	"github.com/sobh/upkg/internal/output"
 	"github.com/sobh/upkg/internal/term"
+	"github.com/sobh/upkg/internal/theme"
 )
 
 // Formats.
@@ -25,29 +27,29 @@ const (
 	Auto  = "auto" // human on a terminal, else text
 )
 
-// defaultColors are each field's style in human output, and zebra the
-// shaded rows'; [style.fields] adds to them or changes them, and header
-// sets the headers'.
-const defaultColors = "zebra=bg color236:name=bold magenta:package=bold magenta:version=cyan:" +
-	"repository=blue:size=cyan:path=cyan:" +
-	"license=yellow:url=underline blue:source=underline:" +
-	"depends=dim:aur_votes=yellow:aur_popularity=green:" +
-	"arch_installs=green:debian_installs=green:" +
-	"rank=bold green:" +
-	// apply's actions: green adds, cyan only records, yellow is drift,
-	// red removes or fails, dim leaves alone.
-	"action.install=bold green:action.install-dep=green:action.mark=bold cyan:action.mark-dep=cyan:" +
-	"action.drift=bold yellow:" +
-	"action.remove=bold red:action.keep=dim:action.absent=dim:action.ambiguous=bold magenta:" +
-	"action.unknown=bold red:" +
-	"installed=green:Totals=bold magenta:grows=red:shrinks=green:" +
+// defaultColors are each field's style in human output, in the theme's
+// roles, and zebra the shaded rows'; [style.fields] adds to them or changes
+// them, and header sets the headers'.
+const defaultColors = "zebra=zebra:name=bold accent:package=bold accent:version=value:" +
+	"repository=info:size=value:path=value:" +
+	"license=note:url=link:source=underline:" +
+	"depends=muted:aur_votes=note:aur_popularity=good:" +
+	"arch_installs=good:debian_installs=good:" +
+	"rank=bold good:" +
+	// apply's actions: good adds, value only records, warn is drift, bad
+	// removes or fails, muted leaves alone.
+	"action.install=bold good:action.install-dep=good:action.mark=bold value:action.mark-dep=value:" +
+	"action.drift=bold warn:" +
+	"action.remove=bold bad:action.keep=muted:action.absent=muted:action.ambiguous=bold accent:" +
+	"action.unknown=bold bad:" +
+	"installed=good:Totals=bold accent:grows=bad:shrinks=good:" +
 	// config's: what you set stands out, the defaults do not.
-	"setting=bold:from.environment=bold yellow:from.default=dim"
+	"setting=bold:from.environment=bold warn:from.default=muted"
 
 // Defaults are the values of the settings Setup reads, when not set.
 var Defaults = map[string]string{
 	"output": Auto, "search_order": "last", "table": "box", "footer": "4", "links": "auto",
-	"style.color": Auto,
+	"style.color": Auto, "style.theme": Auto, "style.dark": "dark", "style.light": "light",
 }
 
 // defaultLabels are the human headers' labels; [style.labels] adds to them.
@@ -63,6 +65,10 @@ type UI struct {
 	// output uses: style.color, capped by the terminal; None when piped.
 	Terminal term.Facts
 	Depth    color.Depth
+	// Background is the terminal's, dark or light, and why upkg thinks so;
+	// Theme the theme human output uses, and where it is.
+	Background, BackgroundWhy string
+	Theme                     *theme.Theme
 	// Warnings are settings upkg cannot use and leaves out, such as a style
 	// it cannot read.
 	Warnings []string
@@ -71,14 +77,16 @@ type UI struct {
 	dim, command         string // the dry runs'
 }
 
-// Terminal tells whether a stream is a terminal, and its width.
+// Terminal tells whether a stream is a terminal, its width, and, asked,
+// whether its background is dark or light.
 type Terminal struct {
 	IsTerminal func(*os.File) bool
 	Width      func() int
+	Background func() (background, why string) // nil: not asked
 }
 
 // RealTerminal asks the system.
-var RealTerminal = Terminal{IsTerminal: isTerminal, Width: ttyWidth}
+var RealTerminal = Terminal{IsTerminal: isTerminal, Width: ttyWidth, Background: term.QueryBackground}
 
 // Problem is a setting upkg cannot use; Code is the exit code.
 type Problem struct {
@@ -161,29 +169,32 @@ func Setup(formatOption string, s config.Settings, environ []string, tty Termina
 	}
 	if human {
 		u.Depth = depth
+		u.setTheme(s, env, tty.IsTerminal(os.Stdin), tty.Background)
+		names := u.Theme.Names
 		specs := overlay(pairs(defaultColors), s.Table("style.fields"))
 		// header and zebra are the headers' and the shaded rows' styles, not
 		// fields'; an empty zebra shades none.
 		if _, set := specs["header"]; !set {
-			specs["header"] = "bold underline blue"
+			specs["header"] = "underline header"
 			if u.Style.Box {
-				specs["header"] = "bold blue"
+				specs["header"] = "header"
 			}
 		}
 		colors := map[string]string{}
 		defaults := pairs(defaultColors)
 		for field, spec := range specs {
-			style, err := color.Parse(spec)
+			style, err := color.ParseNames(spec, names)
 			if err != nil {
 				u.Warnings = append(u.Warnings, fmt.Sprintf("style.fields.%s: %v", field, err))
-				style, _ = color.Parse(defaults[field])
+				style, _ = color.ParseNames(defaults[field], names)
 			}
 			colors[field] = style.SGR(depth)
 		}
 		u.Style.Head, u.Style.Zebra = colors["header"], colors["zebra"]
 		delete(colors, "header")
 		delete(colors, "zebra")
-		u.Style.Key = "1;34"
+		key, _ := color.ParseNames("key", names)
+		u.Style.Key = key.SGR(depth)
 		u.Style.Colors = colors
 		u.dim, u.command, u.reset = "\x1b[2m", "\x1b[33m", "\x1b[0m"
 	}
@@ -235,13 +246,59 @@ func (u *UI) DryRunStyle() (dim, command, reset string) {
 	return u.dim, u.command, u.reset
 }
 
+// SetTheme picks the theme, as Setup does, for config's commands, which
+// print it whatever the output.
+func (u *UI) SetTheme(s config.Settings, environ []string, stdinTerminal bool, ask func() (string, string)) {
+	u.setTheme(s, environMap(environ), stdinTerminal, ask)
+}
+
+// setTheme picks the theme: style.theme, else, for auto, style.dark or
+// style.light by the background: the environment's word on it, else the
+// terminal's answer, asked only with stdin a terminal too. A theme that
+// is not there is a warning, and the built-in one of the background.
+func (u *UI) setTheme(s config.Settings, env map[string]string, stdinTerminal bool, ask func() (string, string)) {
+	name := s.Or("style.theme", Defaults["style.theme"])
+	if name == Auto {
+		u.Background, u.BackgroundWhy = term.Background(env)
+		if u.Background == "" && stdinTerminal && ask != nil {
+			u.Background, u.BackgroundWhy = ask()
+		}
+		if u.Background == "" {
+			u.Background, u.BackgroundWhy = "dark", "nothing says otherwise"
+		}
+		name = s.Or("style."+u.Background, u.Background)
+	}
+	dirs := []string{filepath.Join(filepath.Dir(config.UserFile(environ(env))), "themes"), "/etc/upkg/themes"}
+	t, problems := theme.Load(name, dirs)
+	for _, p := range problems {
+		u.Warnings = append(u.Warnings, p.Error())
+	}
+	if t == nil {
+		fallback := "dark"
+		if u.Background == "light" {
+			fallback = "light"
+		}
+		t, _ = theme.Load(fallback, nil)
+	}
+	u.Theme = t
+}
+
+// environ returns an environment map as KEY=value entries.
+func environ(env map[string]string) []string {
+	var entries []string
+	for key, value := range env {
+		entries = append(entries, key+"="+value)
+	}
+	return entries
+}
+
 // DefaultLabels returns the built-in labels, in order.
 func DefaultLabels() [][2]string { return orderedPairs(defaultLabels) }
 
 // DefaultColors returns the built-in colors, in order, with the headers'
 // in a box.
 func DefaultColors() [][2]string {
-	return append(orderedPairs(defaultColors), [2]string{"header", "bold blue"})
+	return append(orderedPairs(defaultColors), [2]string{"header", "header"})
 }
 
 // orderedPairs reads field=value pairs separated by colons, in order.

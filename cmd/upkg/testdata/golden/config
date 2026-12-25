@@ -16,4 +16,7 @@ columns.find	UPKG_FIND_COLUMNS	name,version,installed,repository,size,rank,descr
 repology.enabled	UPKG_REPOLOGY	false	environment
 repology.repo	UPKG_REPOLOGY_REPO	arch	default
 style.color	UPKG_COLOR	auto	default
+style.theme	UPKG_THEME	auto	default
+style.dark		dark	default
+style.light		light	default
 --- stderr

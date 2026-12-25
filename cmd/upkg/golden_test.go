@@ -56,6 +56,8 @@ var goldenCases = []goldenCase{
 	c("config-defaults", "UPKG_HOST=hera", "config", "defaults"),
 	c("config-current", "XDG_CONFIG_HOME=TESTDATA/config UPKG_HOST=hera UPKG_TABLE=box", "config", "current"),
 	c("config-terminal", "TERM=linux LANG=C.UTF-8 UPKG_COLOR=truecolor", "config", "terminal"),
+	c("config-theme-light", "", "config", "theme", "light"),
+	c("config-theme-missing", "", "config", "theme", "nope"),
 	c("config-edit", "XDG_CONFIG_HOME=TMP/edit-config EDITOR=true", "config", "edit"),
 	c("config-edit-problems", "XDG_CONFIG_HOME=TESTDATA/config EDITOR=true", "config", "edit"),
 	c("config-edit-dry-run", "XDG_CONFIG_HOME=TESTDATA/config EDITOR=nano", "-n", "config", "edit"),

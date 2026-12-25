@@ -48,49 +48,59 @@ enabled = false  # environment
 # the terminal shows.
 # color = "auto"
 
+# The theme: auto (style.dark or style.light, by the terminal's background), or
+# a theme's name.
+# theme = "auto"
+
+# The theme auto picks on a dark background.
+# dark = "dark"
+
+# The theme auto picks on a light background.
+# light = "light"
+
 [style.labels]
 # The human headers' labels, by field.
 repository = "REPOSITORY"  # TMP/config/upkg/config.toml
 # installed = "INS"
 
 [style.fields]
-# The human output's styles, by field, or field.value: a table of fg and bg,
-# colors such as red, bright-blue, color208, or #c678dd, and bold, dim, italic,
-# and underline; or its words, "bold #c678dd". header is the headers', zebra the
-# shaded rows'.
-# zebra = { bg = "color236" }
+# The human output's styles, by field, or field.value, over the theme's: a table
+# of fg and bg, colors such as red, color208, #c678dd, or the theme's roles and
+# palette, and bold, dim, italic, and underline; or its words, "bold warn".
+# header is the headers', zebra the shaded rows'.
+# zebra = { fg = "zebra" }
 name = "1;36"  # TMP/config/upkg/config.toml
-# package = { fg = "magenta", bold = true }
-# version = { fg = "cyan" }
-# repository = { fg = "blue" }
-# size = { fg = "cyan" }
-# path = { fg = "cyan" }
-# license = { fg = "yellow" }
-# url = { fg = "blue", underline = true }
+# package = { fg = "accent", bold = true }
+# version = { fg = "value" }
+# repository = { fg = "info" }
+# size = { fg = "value" }
+# path = { fg = "value" }
+# license = { fg = "note" }
+# url = { fg = "link" }
 # source = { underline = true }
-# depends = { dim = true }
-# aur_votes = { fg = "yellow" }
-# aur_popularity = { fg = "green" }
-# arch_installs = { fg = "green" }
-# debian_installs = { fg = "green" }
-# rank = { fg = "green", bold = true }
-# action.install = { fg = "green", bold = true }
-# action.install-dep = { fg = "green" }
-# action.mark = { fg = "cyan", bold = true }
-# action.mark-dep = { fg = "cyan" }
+# depends = { fg = "muted" }
+# aur_votes = { fg = "note" }
+# aur_popularity = { fg = "good" }
+# arch_installs = { fg = "good" }
+# debian_installs = { fg = "good" }
+# rank = { fg = "good", bold = true }
+# action.install = { fg = "good", bold = true }
+# action.install-dep = { fg = "good" }
+# action.mark = { fg = "value", bold = true }
+# action.mark-dep = { fg = "value" }
 action.drift = "33"  # TMP/config/upkg/config.toml
-# action.remove = { fg = "red", bold = true }
-# action.keep = { dim = true }
-# action.absent = { dim = true }
-# action.ambiguous = { fg = "magenta", bold = true }
-# action.unknown = { fg = "red", bold = true }
-# installed = { fg = "green" }
-# Totals = { fg = "magenta", bold = true }
-# grows = { fg = "red" }
-# shrinks = { fg = "green" }
+# action.remove = { fg = "bad", bold = true }
+# action.keep = { fg = "muted" }
+# action.absent = { fg = "muted" }
+# action.ambiguous = { fg = "accent", bold = true }
+# action.unknown = { fg = "bad", bold = true }
+# installed = { fg = "good" }
+# Totals = { fg = "accent", bold = true }
+# grows = { fg = "bad" }
+# shrinks = { fg = "good" }
 # setting = { bold = true }
-# from.environment = { fg = "yellow", bold = true }
-# from.default = { dim = true }
-# header = { fg = "blue", bold = true }
+# from.environment = { fg = "warn", bold = true }
+# from.default = { fg = "muted" }
+# header = { fg = "header" }
 --- stderr
 upkg: error: TMP/config/upkg/config.toml:4: unknown setting: bogus

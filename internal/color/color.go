@@ -6,13 +6,15 @@
 // the 16 named ones (red, bright-blue), color0 to color255 of the 256-color
 // palette, and #rrggbb or #rgb; and bg, which makes the next color the
 // background. A value of digits and semicolons alone is an SGR code, used
-// as it is.
+// as it is. A theme adds names: its palette's colors, and its roles, styles
+// a word stands for, such as accent or warn.
 package color
 
 import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -66,8 +68,19 @@ var (
 	index   = regexp.MustCompile(`^colou?r([0-9]{1,3})$`)
 )
 
+// Names are the words a theme adds: colors by name, and styles by name,
+// whose words a style takes on.
+type Names struct {
+	Colors map[string]Color
+	Styles map[string]Style
+}
+
 // Parse reads a style; an error names the word it cannot read.
-func Parse(spec string) (Style, error) {
+func Parse(spec string) (Style, error) { return ParseNames(spec, Names{}) }
+
+// ParseNames reads a style whose words may be names: a style's name takes
+// on its attributes and colors, its foreground as the background after bg.
+func ParseNames(spec string, names Names) (Style, error) {
 	var s Style
 	if sgrCode.MatchString(spec) {
 		s.raw = &spec
@@ -95,9 +108,32 @@ func Parse(spec string) (Style, error) {
 			background = true
 			continue
 		}
-		c, ok := parseColor(word)
+		if named, ok := names.Styles[word]; ok && named.raw == nil {
+			s.Bold, s.Dim = s.Bold || named.Bold, s.Dim || named.Dim
+			s.Italic, s.Underline = s.Italic || named.Italic, s.Underline || named.Underline
+			if background {
+				if named.FG.kind != unset {
+					s.BG = named.FG
+				} else {
+					s.BG = named.BG
+				}
+				background = false
+				continue
+			}
+			if named.FG.kind != unset {
+				s.FG = named.FG
+			}
+			if named.BG.kind != unset {
+				s.BG = named.BG
+			}
+			continue
+		}
+		c, ok := names.Colors[word]
 		if !ok {
-			return s, fmt.Errorf("not a color or an attribute: %s", word)
+			c, ok = parseColor(word)
+		}
+		if !ok {
+			return s, fmt.Errorf("not a color, an attribute, or a name: %s", word)
 		}
 		target := &s.FG
 		if background {
@@ -148,6 +184,54 @@ func parseColor(word string) (Color, bool) {
 		return Color{kind: rgb, r: uint8(v >> 16), g: uint8(v >> 8), b: uint8(v)}, true
 	}
 	return Color{}, false
+}
+
+// ParseColor reads a color's word, for a theme's palette.
+func ParseColor(word string) (Color, bool) { return parseColor(strings.ToLower(word)) }
+
+// Attributes are a style table's boolean keys, in the order its words are
+// written.
+var Attributes = []string{"bold", "dim", "italic", "underline"}
+
+// IsTable reports a TOML table that is a style: its keys all fg, bg, or an
+// attribute.
+func IsTable(table map[string]any) bool {
+	for key := range table {
+		if key != "fg" && key != "bg" && !slices.Contains(Attributes, key) {
+			return false
+		}
+	}
+	return len(table) > 0
+}
+
+// FromTable writes a style table as its words: { fg = "red", bold = true }
+// as "bold red".
+func FromTable(table map[string]any) (string, error) {
+	var words []string
+	for _, attribute := range Attributes {
+		if value, ok := table[attribute]; ok {
+			on, isBool := value.(bool)
+			if !isBool {
+				return "", fmt.Errorf("%s: not true or false: %v", attribute, value)
+			}
+			if on {
+				words = append(words, attribute)
+			}
+		}
+	}
+	for _, place := range []string{"fg", "bg"} {
+		if value, ok := table[place]; ok {
+			c, isString := value.(string)
+			if !isString || strings.ContainsAny(c, " \t") || c == "" {
+				return "", fmt.Errorf("%s: not a color: %v", place, value)
+			}
+			if place == "bg" {
+				words = append(words, "bg")
+			}
+			words = append(words, c)
+		}
+	}
+	return strings.Join(words, " "), nil
 }
 
 // SGR returns the style's SGR code for a depth: "" for none, or for a style

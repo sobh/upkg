@@ -124,25 +124,78 @@ The 16 colors are named, black, red, green, yellow, blue, magenta, cyan, and
 white, each with a `bright-` one. A value of digits and semicolons alone, such
 as `"1;35"`, is an SGR code, used as it is.
 
-The defaults:
+A word may also be one of the theme's roles, such as `warn`, or a color of its
+palette (see [themes](#-themes)): `action.drift = "bold warn"`. The defaults are
+in roles, so a theme changes them all:
 
 ```text
-name=bold magenta  package=bold magenta  version=cyan  repository=blue
-size=cyan  path=cyan  license=yellow  url=underline blue  source=underline
-depends=dim  aur_votes=yellow  aur_popularity=green  arch_installs=green
-debian_installs=green  rank=bold green  installed=green  Totals=bold magenta
-grows=red  shrinks=green
-action.install=bold green  action.install-dep=green  action.mark=bold cyan
-action.mark-dep=cyan  action.drift=bold yellow  action.remove=bold red
-action.keep=dim  action.absent=dim  action.ambiguous=bold magenta
-action.unknown=bold red
-setting=bold  from.environment=bold yellow  from.default=dim
-zebra=bg color236
+name=bold accent  package=bold accent  version=value  repository=info
+size=value  path=value  license=note  url=link  source=underline
+depends=muted  aur_votes=note  aur_popularity=good  arch_installs=good
+debian_installs=good  rank=bold good  installed=good  Totals=bold accent
+grows=bad  shrinks=good
+action.install=bold good  action.install-dep=good  action.mark=bold value
+action.mark-dep=value  action.drift=bold warn  action.remove=bold bad
+action.keep=muted  action.absent=muted  action.ambiguous=bold accent
+action.unknown=bold bad
+setting=bold  from.environment=bold warn  from.default=muted
+zebra=zebra
 ```
 
-`header` sets the headers' style, by default `bold blue`, and
-`bold underline blue` in a plain table; `zebra` shades every other row, and
-`zebra = ""` shades none.
+`header` sets the headers' style, by default the `header` role, underlined in a
+plain table; `zebra` shades every other row, and `zebra = ""` shades none.
+
+### 🌗 Themes
+
+A theme is a TOML file: a `[palette]` of named colors, and `[roles]`, the styles
+the fields take. upkg has two, `dark`, the terminal's own colors with a gray
+zebra, which `upkg` has always looked like, and `light`, darker colors from the
+256-color palette where the terminal's fade on white, with a light gray zebra.
+
+```toml
+# ~/.config/upkg/themes/nord.toml
+background = "dark"            # what style.theme = "auto" picks it for
+
+[palette]
+frost  = "#88c0d0"
+aurora = "#bf616a"
+polar  = "#3b4252"
+
+[roles]
+accent = { fg = "frost", bold = true }
+bad    = { fg = "aurora" }
+zebra  = { bg = "polar" }
+```
+
+| Role                    | The fields that take it                                |
+| ----------------------- | ------------------------------------------------------ |
+| `accent`                | Names, totals, ambiguous names                         |
+| `value`                 | Versions, sizes, paths, what apply marks               |
+| `info`                  | Repositories                                           |
+| `note`                  | Licenses, votes                                        |
+| `good`                  | Installs, ranks, what apply installs, a shrinking size |
+| `warn`                  | Drift, what the environment sets                       |
+| `bad`                   | Removals, unknown names, a growing size                |
+| `muted`                 | Dependencies, what stays, defaults                     |
+| `link`                  | URLs                                                   |
+| `header`, `key`         | Tables' headers, and `info`'s field names              |
+| `zebra`                 | Every other row                                        |
+| `heat-low`, `heat-high` | The ends of heatmaps, to come                          |
+
+- A theme takes the palette and roles of the theme it `extends`, else of the
+  built-in theme of its `background`, and changes what it sets: a theme of one
+  role is a whole theme. A role may name the palette's colors and the base's
+  roles.
+- Themes are in `~/.config/upkg/themes/NAME.toml`, `/etc/upkg/themes/`, or built
+  in, in that order. `upkg config theme NAME` prints one, to start from:
+  `upkg config theme light > ~/.config/upkg/themes/paper.toml`.
+- `style.theme` (`UPKG_THEME`) picks one by name; `auto`, the default, picks
+  `style.dark` or `style.light`, by default `dark` and `light`, by the
+  terminal's background: `COLORFGBG`, the Linux console (dark), else the
+  terminal's answer to OSC 11, asked only on a terminal, waiting at most 150 ms;
+  else dark. `upkg config terminal` says which, and why.
+- A problem in a theme, such as a color that is not one, is a warning; that role
+  keeps its base's style.
 
 ### 🖥️ Colors and the terminal
 

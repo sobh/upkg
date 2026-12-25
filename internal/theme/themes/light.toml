@@ -1,0 +1,29 @@
+# upkg's light theme, for a light background: darker colors from the
+# 256-color palette where the terminal's own fade on white, such as yellow,
+# and a light gray to shade every other row.
+
+background = "light"
+
+[palette]
+plum   = "color90"
+teal   = "color30"
+amber  = "color130"
+forest = "color28"
+crimson = "color160"
+shade  = "color254"
+
+[roles]
+accent    = { fg = "plum" }
+value     = { fg = "teal" }
+info      = { fg = "blue" }
+note      = { fg = "amber" }
+good      = { fg = "forest" }
+warn      = { fg = "amber" }
+bad       = { fg = "crimson" }
+muted     = { dim = true }
+link      = { fg = "blue", underline = true }
+header    = { fg = "blue", bold = true }
+key       = { fg = "blue", bold = true }
+zebra     = { bg = "shade" }
+heat-low  = { fg = "forest" }
+heat-high = { fg = "crimson" }
