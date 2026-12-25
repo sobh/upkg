@@ -54,6 +54,18 @@ func TestDryRun(t *testing.T) {
 	}
 }
 
+// Rewrite changes a command once, before doas or sudo.
+func TestRewrite(t *testing.T) {
+	var out bytes.Buffer
+	r := &Runner{DryRun: true, Out: &out, IsRoot: func() bool { return false }, LookPath: lookFor("sudo"),
+		Rewrite: func(args []string) []string { return append([]string{args[0], "--yes"}, args[1:]...) }}
+	r.RunRoot("pacman", "-S", "bat")
+	r.Run("yay", "-S", "foo")
+	if want := "Dry run: sudo pacman --yes -S bat\nDry run: yay --yes -S foo\n"; out.String() != want {
+		t.Errorf("out = %q, want %q", out.String(), want)
+	}
+}
+
 func TestRootCommand(t *testing.T) {
 	r := &Runner{IsRoot: func() bool { return false }, LookPath: lookFor("doas", "sudo")}
 	if root, _ := r.RootCommand(); root != "doas" {

@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -87,6 +88,27 @@ func For(name string, env Env) Backend {
 		return &openbsd{env: env}
 	}
 	return nil
+}
+
+// yesOptions are the options that make a package manager answer its own
+// questions: pacman and its AUR helpers take each question's default.
+var yesOptions = map[string]string{
+	"pacman": "--noconfirm", "yay": "--noconfirm", "paru": "--noconfirm",
+	"xbps-install": "-y", "xbps-remove": "-y", "apt-get": "-y", "dnf": "-y",
+	"pkg_add": "-I", "pkg_delete": "-I",
+}
+
+// Yes returns a command with its package manager's option to answer its
+// own questions, after the command's name; other commands stay as they are.
+func Yes(args []string) []string {
+	if len(args) == 0 {
+		return args
+	}
+	option, ok := yesOptions[filepath.Base(args[0])]
+	if !ok {
+		return args
+	}
+	return append([]string{args[0], option}, args[1:]...)
 }
 
 // Status is a query whose package manager failed: its exit status. Its

@@ -1,0 +1,5 @@
+$ upkg -n -y rm bat
+exit 0
+--- stdout
+Dry run: sudo apt-get -y remove --autoremove bat
+--- stderr

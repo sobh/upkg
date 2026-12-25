@@ -27,6 +27,8 @@ Groups and the catalog:
 Options:
   -n, --dry-run           Print the commands that change the system,
                           without running them
+  -y, --yes               Let the package manager answer its own
+                          questions, for running unattended
   -o, --output FORMAT     Output FORMAT: human (aligned, colored tables),
                           text (tab-separated), or json
   -c, --columns COLUMNS   Print these COLUMNS, in this order, separated by

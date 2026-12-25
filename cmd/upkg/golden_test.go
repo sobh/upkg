@@ -134,6 +134,15 @@ var dryRuns = [][]string{
 	{"group", "add", "base"},
 }
 
+// The commands with -y, whose package managers answer their own questions.
+var dryRunsYes = [][]string{
+	{"add", "bat", "delta"},
+	{"rm", "bat"},
+	{"up"},
+	{"clean", "-a"},
+	{"autorm"},
+}
+
 // built is upkg, built once for the tests that run it.
 var built struct {
 	once   sync.Once
@@ -199,6 +208,11 @@ func TestGolden(t *testing.T) {
 			name := "dry-run-" + system + "-" + strings.Join(args, "-")
 			cases = append(cases, goldenCase{name, []string{"UPKG_SYSTEM=" + system},
 				append([]string{"-n"}, args...)})
+		}
+		for _, args := range dryRunsYes {
+			name := "dry-run-yes-" + system + "-" + strings.Join(args, "-")
+			cases = append(cases, goldenCase{name, []string{"UPKG_SYSTEM=" + system},
+				append([]string{"-n", "-y"}, args...)})
 		}
 	}
 	// Paths that differ from run to run.

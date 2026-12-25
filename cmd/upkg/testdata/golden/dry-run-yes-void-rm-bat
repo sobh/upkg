@@ -1,0 +1,5 @@
+$ upkg -n -y rm bat
+exit 0
+--- stdout
+Dry run: sudo xbps-remove -y -R bat
+--- stderr

@@ -85,6 +85,10 @@ type Runner struct {
 	// tests.
 	IsRoot   func() bool
 	LookPath func(string) (string, error)
+	// Rewrite, when set, changes each command before it runs or prints,
+	// before doas or sudo: such as to give a package manager its option to
+	// answer its questions itself.
+	Rewrite func(args []string) []string
 }
 
 // New returns a runner on the process's standard streams.
@@ -99,6 +103,17 @@ func New(dryRun bool) *Runner {
 // Run runs a command, with the terminal's streams, or prints it in a dry
 // run.
 func (r *Runner) Run(args ...string) error {
+	return r.run(r.rewrite(args))
+}
+
+func (r *Runner) rewrite(args []string) []string {
+	if r.Rewrite == nil {
+		return args
+	}
+	return r.Rewrite(args)
+}
+
+func (r *Runner) run(args []string) error {
 	if r.DryRun {
 		_, err := fmt.Fprintf(r.Out, "%sDry run:%s %s%s%s\n",
 			r.Dim, r.Reset, r.Command, Quote(args...), r.Reset)
@@ -137,8 +152,9 @@ func (r *Runner) RunRoot(args ...string) error {
 	if err != nil {
 		return err
 	}
+	args = r.rewrite(args)
 	if root != "" {
 		args = append([]string{root}, args...)
 	}
-	return r.Run(args...)
+	return r.run(args)
 }

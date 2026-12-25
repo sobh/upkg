@@ -1,0 +1,5 @@
+$ upkg -n -y autorm
+exit 0
+--- stdout
+Dry run: sudo xbps-remove -y -o
+--- stderr

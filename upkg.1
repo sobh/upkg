@@ -6,7 +6,7 @@
 .Nd one package command and package catalog for several systems
 .Sh SYNOPSIS
 .Nm
-.Op Fl hnV
+.Op Fl hnVy
 .Op Fl c Ar columns
 .Op Fl o Ar format
 .Ar command
@@ -88,6 +88,29 @@ each command's own options follow its name below:
 Print the help, or with a command its own, and exit.
 .It Fl n , Fl \-dry\-run
 Dry run: print the commands that change the system, without running them.
+.It Fl y , Fl \-yes
+Let the package managers answer their own questions, for running
+unattended:
+.Xr pacman 8 ,
+.Xr yay 8 ,
+and
+.Xr paru 8
+with
+.Fl \-noconfirm ,
+which takes each question's default;
+.Xr xbps-install 1 ,
+.Xr xbps-remove 1 ,
+.Xr apt-get 8 ,
+and
+.Xr dnf 8
+with
+.Fl y ;
+and
+.Xr pkg_add 1
+and
+.Xr pkg_delete 1
+with
+.Fl I .
 .It Fl c Ar columns , Fl \-columns Ns = Ns Ar columns
 Print these columns, in this order, separated by commas, such as
 .Ql name,version,rank ,

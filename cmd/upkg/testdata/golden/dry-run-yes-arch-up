@@ -1,0 +1,5 @@
+$ upkg -n -y up
+exit 0
+--- stdout
+Dry run: yay --noconfirm -Syu --devel
+--- stderr

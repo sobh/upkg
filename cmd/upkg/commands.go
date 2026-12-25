@@ -253,6 +253,9 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 			u.Error("%v", problem)
 		}
 		a.runner = system.New(a.opts.dryRun)
+		if a.opts.yes {
+			a.runner.Rewrite = pkgmgr.Yes
+		}
 		a.runner.Dim, a.runner.Command, a.runner.Reset = u.DryRunStyle()
 		a.ready = true
 	}
@@ -336,6 +339,8 @@ func (a *app) commandTree() *cobra.Command {
 	flags := root.PersistentFlags()
 	flags.BoolVarP(&a.opts.dryRun, "dry-run", "n", false,
 		"Print the commands that change the system, without running them")
+	flags.BoolVarP(&a.opts.yes, "yes", "y", false,
+		"Let the package manager answer its own questions, for running unattended")
 	flags.StringVarP(&a.opts.output, "output", "o", "",
 		"Output `FORMAT`: human (aligned, colored tables), text (tab-separated), or json")
 	flags.StringVarP(&a.opts.columns, "columns", "c", "",

@@ -5,6 +5,26 @@ import (
 	"testing"
 )
 
+func TestYes(t *testing.T) {
+	for _, test := range []struct{ args, want string }{
+		{"pacman -S --needed bat", "pacman --noconfirm -S --needed bat"},
+		{"/usr/bin/paru -Syu", "/usr/bin/paru --noconfirm -Syu"},
+		{"xbps-remove -R bat", "xbps-remove -y -R bat"},
+		{"apt-get install bat", "apt-get -y install bat"},
+		{"dnf upgrade", "dnf -y upgrade"},
+		{"pkg_delete -a", "pkg_delete -I -a"},
+		{"paccache -rk3", "paccache -rk3"},
+		{"sh -c rm", "sh -c rm"},
+	} {
+		if got := strings.Join(Yes(strings.Fields(test.args)), " "); got != test.want {
+			t.Errorf("Yes(%s) = %s, want %s", test.args, got, test.want)
+		}
+	}
+	if got := Yes(nil); len(got) != 0 {
+		t.Errorf("Yes(nil) = %v", got)
+	}
+}
+
 func TestSplitPkgver(t *testing.T) {
 	for pkgver, want := range map[string]string{
 		"ripgrep-16.0.0_1":   "ripgrep|16.0.0_1",

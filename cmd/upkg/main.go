@@ -31,6 +31,7 @@ const (
 type options struct {
 	version bool
 	dryRun  bool
+	yes     bool
 	output  string
 	columns string
 }

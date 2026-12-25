@@ -111,6 +111,16 @@ or `sudo`, unless you are root, and `-n` prints them without running them:
 upkg -n add neovim
 ```
 
+The package managers ask before they change the system. `-y` (`--yes`) lets them
+answer their own questions, for scripts and unattended installs: pacman, yay,
+and paru with `--noconfirm`, which takes each question's default;
+`xbps-install`, `xbps-remove`, `apt-get`, and `dnf` with `-y`; and `pkg_add` and
+`pkg_delete` with `-I`.
+
+```sh
+upkg -y group add base
+```
+
 ### 🖨️ Output
 
 The query commands print the same fields on every system, parsed from the

@@ -1,0 +1,5 @@
+$ upkg -n -y add bat delta
+exit 0
+--- stdout
+Dry run: sudo apt-get -y install bat git-delta
+--- stderr
