@@ -27,11 +27,11 @@ var (
 	popularityFields = []string{"arch_installs", "debian_installs", "aur_votes",
 		"aur_popularity", "rank", "outdated"}
 	searchFields = append(append([]string{"name", "version", "repository", "installed",
-		"description"}, popularityFields...), "size")
-	infoFields = append([]string{"name", "version", "repository", "size",
-		"license", "url", "depends", "description", "source"}, popularityFields...)
-	listFields = append([]string{"name", "version", "repository", "size", "explicit",
-		"description"}, popularityFields...)
+		"description"}, popularityFields...), "size", "origin")
+	infoFields = append(append([]string{"name", "version", "repository", "size",
+		"license", "url", "depends", "description", "source"}, popularityFields...), "origin")
+	listFields = append(append([]string{"name", "version", "repository", "size", "explicit",
+		"description"}, popularityFields...), "origin")
 	filesFields = []string{"package", "path"}
 	ownerFields = []string{"path", "package", "version"}
 )
@@ -813,6 +813,7 @@ func (a *app) badSort(field *string) (code int, bad bool) {
 // output, as search does, numbers the largest last, just above the prompt.
 // A - before the field reverses the order.
 func (a *app) sortBy(rows [][]string, field string) {
+	a.addOrigins(output.Table{Fields: listFields, Rows: rows})
 	field, reverse := strings.CutPrefix(field, "-")
 	key := slices.Index(listFields, field)
 	numeric := sortRows(rows, key, reverse)
@@ -1267,6 +1268,6 @@ func (a *app) installIDs(ids []string, o pkgmgr.InstallOptions) int {
 
 // ls's and find's human columns, unless set.
 const (
-	lsColumns     = "name,version,repository,size,rank,description"
-	searchColumns = "name,version,installed,repository,size,rank,description"
+	lsColumns     = "name,version,origin,size,rank,description"
+	searchColumns = "name,version,installed,origin,size,rank,description"
 )

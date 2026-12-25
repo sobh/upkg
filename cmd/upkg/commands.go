@@ -266,13 +266,13 @@ func (a *app) setup(cmd *cobra.Command, words []string) error {
 		for _, warning := range u.Warnings {
 			u.Error("%s", warning)
 		}
-		// The repository's icon, unless set: this system's logo, in its
-		// color.
+		// The system's own packages' icon, unless set: this system's logo,
+		// in its color.
 		if icons := u.Style.Icons; icons != nil {
-			if _, set := icons["repository"]; !set && icons["system."+a.system] != "" {
-				icons["repository"] = icons["system."+a.system]
-				if code, set := u.Style.Colors["icon.system."+a.system]; set && u.Style.Colors["icon.repository"] == "" {
-					u.Style.Colors["icon.repository"] = code
+			if _, set := icons["origin.official"]; !set && icons["system."+a.system] != "" {
+				icons["origin.official"] = icons["system."+a.system]
+				if code, set := u.Style.Colors["icon.system."+a.system]; set && u.Style.Colors["icon.origin.official"] == "" {
+					u.Style.Colors["icon.origin.official"] = code
 				}
 			}
 		}
@@ -739,7 +739,7 @@ func (a *app) completeColumns(_ *cobra.Command, _ []string, word string) ([]cobr
 		done, prefix = word[:i+1], word[i+1:]
 	}
 	var columns []cobra.Completion
-	for _, column := range []string{"name", "version", "repository", "installed", "description",
+	for _, column := range []string{"name", "version", "repository", "origin", "installed", "description",
 		"arch_installs", "debian_installs", "aur_votes", "aur_popularity", "rank",
 		"outdated"} {
 		if strings.HasPrefix(column, prefix) {

@@ -101,6 +101,10 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
   without UTF-8, no Nerd glyphs or emoji on the Linux console, colors
   downsampled to the terminal's depth, nothing when piped or for text and json.
   A theme is a choice, not a capability, so it is never overridden.
+- **`origin` over `repository`**: `repository` is each system's own name, kept
+  for scripts; `origin` (`official`, `community`, `local`) means the same on
+  every system, so the default columns and icons use it. Each backend tells it
+  in `pkgmgr.Origin`.
 - **Heatmaps** color size, rank, and popularity by their rank among the table's
   different values, not by value, so outliers don't flatten the rest; a ramp
   from `heat-low` to `heat-high` mixed in OKLab, reversed where high is good.
@@ -109,10 +113,9 @@ user-facing docs are in [`docs/`](docs/); the layout and checks are in
 - **Icons go beside words, never instead**: every cell reads without its icon,
   and copying and grepping still work. Headers have icons beside their labels
   (`header.FIELD`). A cell may be an icon alone only where its column is in
-  `style.icons.alone` (by default `action`, `installed`, and `repository`):
-  there the icon is the cell, so the repository's is the system's logo or the
-  AUR's, and core or extra is not told; the header is its icon alone too. Where
-  icons are capped, the words are back; text and json keep every word.
+  `style.icons.alone` (by default `action`, `installed`, and `origin`): there
+  the icon is the cell; the header is its icon alone too. Where icons are
+  capped, the words are back; text and json keep every word.
 
 ## ✍️ Conventions
 

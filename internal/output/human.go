@@ -26,6 +26,9 @@ type Style struct {
 	// outdated before an out-of-date version; header.FIELD is a header's,
 	// beside its label, or alone where the column is in Alone. nil for none.
 	Icons map[string]string
+	// NarrowNerd is for fonts that draw Nerd Font glyphs within one column,
+	// such as Symbols Nerd Font Mono: they need no space after them.
+	NarrowNerd bool
 	// Alone are the columns whose cells show their icon without the word:
 	// the repository's, the system's logo, or the AUR's.
 	Alone map[string]bool
@@ -120,7 +123,7 @@ func (s Style) decorate(t Table, row []string, i int, field, text, heat string) 
 		}
 	case "version":
 		text = s.link(t.Get(row, "_src"), text)
-	case "repository":
+	case "repository", "origin":
 		text = s.link(t.Get(row, "_pkg"), text)
 	}
 	return text
@@ -188,9 +191,9 @@ func (s Style) text(t Table, row []string, i int) string {
 	case icon == "":
 		return text
 	case s.Alone[field]:
-		return icon
+		return s.roomy(icon)
 	}
-	return icon + " " + text
+	return s.roomy(icon) + " " + text
 }
 
 // icon returns a cell's icon and its key: field.value's, else the field's;
@@ -222,10 +225,10 @@ func (s Style) withIcon(t Table, row []string, i int, text string, color func(st
 	switch {
 	case icon == "" || code == "":
 		return color(text)
-	case text == icon:
-		return s.sgr(code, icon)
-	case strings.HasPrefix(text, icon+" "):
-		return s.sgr(code, icon) + " " + color(text[len(icon)+1:])
+	case text == s.roomy(icon):
+		return s.sgr(code, icon) + strings.TrimPrefix(text, icon)
+	case strings.HasPrefix(text, s.roomy(icon)+" "):
+		return s.sgr(code, icon) + strings.TrimPrefix(s.roomy(icon), icon) + " " + color(text[len(s.roomy(icon))+1:])
 	}
 	return color(text)
 }
@@ -270,9 +273,24 @@ func (s Style) label(field string) string {
 	case icon == "":
 		return label
 	case s.Alone[field]:
+		return s.roomy(icon)
+	}
+	return s.roomy(icon) + " " + label
+}
+
+// roomy returns an icon with a space after a Nerd Font glyph, which
+// Unicode leaves in its private use areas, one column wide, but which Nerd
+// Fonts draw wider, over the column after: so it reaches neither a border
+// nor the word beside it; but not where they fit one column, NarrowNerd.
+func (s Style) roomy(icon string) string {
+	if s.NarrowNerd {
 		return icon
 	}
-	return icon + " " + label
+	runes := []rune(icon)
+	if r := runes[len(runes)-1]; r >= 0xe000 && r <= 0xf8ff || r >= 0xf0000 && r <= 0x10fffd {
+		return icon + " "
+	}
+	return icon
 }
 
 // fullLabel returns a column's header with its label, its icon beside it,

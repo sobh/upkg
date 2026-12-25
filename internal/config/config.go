@@ -85,6 +85,8 @@ var Keys = []Key{
 		Doc: "auto (where the terminal can) or off"},
 	{Name: "style.icons.set", Env: "UPKG_ICON_SET", Kind: String,
 		Doc: "emoji, unicode, nerd, or auto"},
+	{Name: "style.icons.nerd", Kind: String,
+		Doc: "wide (a space after each Nerd Font icon) or narrow (Mono fonts)"},
 	{Name: "style.icons.alone", Kind: List,
 		Doc: "columns whose icons stand for their words; off for none"},
 	{Name: "style.icons", Kind: Table,
@@ -116,7 +118,9 @@ var Sections = map[string]Section{
 	"style.icons": {"Icons", "Icons go beside the words, never instead. show is whether: auto shows " +
 		"them where the terminal can, with UTF-8 and not on the Linux console, else the words " +
 		"alone. set is which: emoji, the default, unicode, nerd, or auto: nerd on terminals with " +
-		"Nerd Font symbols, else unicode. " +
+		"Nerd Font symbols, else unicode. nerd is how your font draws Nerd Font icons, which " +
+		"upkg cannot tell: wide, over the next column, so upkg puts a space after each, or narrow, " +
+		"within one, as Symbols Nerd Font Mono does. " +
 		"Single icons change the set's, by field.value or field; \"\" drops one; header.FIELD is a " +
 		"column's header's, beside its label. alone lists columns whose cells, and header, show the " +
 		"icon without the word: ✅ for installed, 🗼 for Arch's repositories; off for none."},

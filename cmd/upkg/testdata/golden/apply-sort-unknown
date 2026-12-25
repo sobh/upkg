@@ -2,5 +2,5 @@ $ upkg apply -s nope
 exit 1
 --- stdout
 --- stderr
-upkg: error: No such field to sort by: nope; the fields: name, version, repository, size, explicit, description, arch_installs, debian_installs, aur_votes, aur_popularity, rank, outdated
+upkg: error: No such field to sort by: nope; the fields: name, version, repository, size, explicit, description, arch_installs, debian_installs, aur_votes, aur_popularity, rank, outdated, origin
 Usage: upkg apply [--prune] [--strict] [--refresh] [--adopt -H|-l LIST] [-s FIELD]

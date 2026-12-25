@@ -47,6 +47,7 @@ func (a *app) render(t output.Table, details bool, columns string) error {
 
 // renderTo renders a table, as render does, to w.
 func (a *app) renderTo(w io.Writer, t output.Table, details bool, columns string) error {
+	a.addOrigins(t)
 	if a.ui.Format == ui.Human {
 		t = markOutdated(t)
 	}

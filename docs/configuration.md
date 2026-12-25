@@ -150,7 +150,8 @@ Every setting at its default, as `upkg config defaults` prints it, is
 | `style.heatmap`      | `UPKG_HEATMAP`            | list    | size, rank, popularity         | The columns colored by their values' place in the table, from `heat-low` to `heat-high`; `off` for none     |
 | `style.icons.show`   | `UPKG_ICONS`              | string  | `auto`                         | Whether icons show: `auto` (where the terminal can: UTF-8, not the Linux console) or `off`                  |
 | `style.icons.set`    | `UPKG_ICON_SET`           | string  | `emoji`                        | Which icons: `emoji`, `unicode`, `nerd`, or `auto` (`nerd` on Ghostty and WezTerm, else `unicode`)          |
-| `style.icons.alone`  |                           | list    | action, installed, repository  | Columns whose cells show their value's icon without the word; `off` for none                                |
+| `style.icons.nerd`   |                           | string  | `wide`                         | How your font draws Nerd Font icons: `wide`, over the next column, or `narrow` (Mono fonts)                 |
+| `style.icons.alone`  |                           | list    | action, installed, origin      | Columns whose cells show their value's icon without the word; `off` for none                                |
 | `style.icons.KEY`    |                           | string  | the set's                      | A single icon, by `field.value` or field; `""` for none; `header.FIELD` a header's                          |
 | `style.labels.FIELD` |                           | string  | `REPO`, `INS`                  | A header's label                                                                                            |
 | `style.fields.FIELD` |                           | string  | see [output](output.md)        | A field's style, or `FIELD.VALUE`'s: words such as `bold #c678dd`                                           |
@@ -246,8 +247,8 @@ search_order = "last"             # best matches first, or last by the prompt
 # The columns of ls's and find's human tables, left to right; -c changes them
 # for a run.
 [columns]
-ls   = ["name", "version", "repository", "size", "rank", "description"]
-find = ["name", "version", "installed", "repository", "size", "rank", "description"]
+ls   = ["name", "version", "origin", "size", "rank", "description"]
+find = ["name", "version", "installed", "origin", "size", "rank", "description"]
 
 # ==== Repology ================================================================
 # Repology knows each project's package names on every system. upkg asks it only
@@ -274,16 +275,18 @@ heatmap = ["size", "rank", "aur_votes", "aur_popularity", "arch_installs", "debi
 # Icons go beside the words, never instead. show is whether: auto shows them
 # where the terminal can, with UTF-8 and not on the Linux console, else the
 # words alone. set is which: emoji, the default, unicode, nerd, or auto: nerd on
-# terminals with Nerd Font symbols, else unicode. Single icons change the set's,
-# by field.value or field; "" drops one; header.FIELD is a column's header's,
-# beside its label. alone lists columns whose cells, and header, show the icon
-# without the word: ✅ for installed, 🗼 for Arch's repositories; off for
-# none.
+# terminals with Nerd Font symbols, else unicode. nerd is how your font draws
+# Nerd Font icons, which upkg cannot tell: wide, over the next column, so upkg
+# puts a space after each, or narrow, within one, as Symbols Nerd Font Mono
+# does. Single icons change the set's, by field.value or field; "" drops one;
+# header.FIELD is a column's header's, beside its label. alone lists columns
+# whose cells, and header, show the icon without the word: ✅ for installed,
+# 🗼 for Arch's repositories; off for none.
 [style.icons]
-show  = "auto"   # auto (where the terminal can) or off
-set   = "emoji"  # emoji, unicode, nerd, or auto
-# columns whose icons stand for their words; off for none:
-alone = ["action", "installed", "repository"]
+show  = "auto"                             # auto (where the terminal can) or off
+set   = "emoji"                            # emoji, unicode, nerd, or auto
+nerd  = "wide"                             # wide (a space after each Nerd Font icon) or narrow (Mono fonts)
+alone = ["action", "installed", "origin"]  # columns whose icons stand for their words; off for none
 
 action.install         = "📥"  # emoji 📥  nerd   unicode +
 action.install-dep     = "📎"  # emoji 📎  nerd   unicode +
@@ -301,8 +304,8 @@ explicit.yes           = "📌"  # emoji 📌  nerd   unicode ✓
 outdated.update        = "🆙"  # emoji 🆙  nerd 󰚰  unicode ↑
 outdated.flagged       = "📅"  # emoji 📅  nerd   unicode ⚑
 totals                 = "📊"  # emoji 📊  nerd   unicode Σ
-repository.aur         = "🚧"  # emoji 🚧  nerd 󱌢
-repository.local       = "🏠"  # emoji 🏠  nerd 
+origin.community       = "👥"  # emoji 👥  nerd 
+origin.local           = "🏠"  # emoji 🏠  nerd 
 system.arch            = "🗼"  # emoji 🗼  nerd 
 system.void            = "🌀"  # emoji 🌀  nerd 
 system.debian          = "🍥"  # emoji 🍥  nerd 
@@ -328,6 +331,7 @@ header.aur_votes       = "👍"  # emoji 👍  nerd 
 header.aur_popularity  = "🔥"  # emoji 🔥  nerd 
 header.rank            = "🏆"  # emoji 🏆  nerd 
 header.outdated        = "⏰"  # emoji ⏰  nerd 
+header.origin          = "🧭"  # emoji 🧭  nerd 
 
 # ==== Labels ==================================================================
 # The headers' labels, by field, over the built-in ones.
@@ -380,8 +384,8 @@ icon.installed.no     = { fg = "muted" }
 icon.explicit.yes     = { fg = "info" }
 icon.outdated.update  = { fg = "info" }
 icon.outdated.flagged = { fg = "warn" }
-icon.repository.aur   = { fg = "warn" }
-icon.repository.local = { fg = "note" }
+icon.origin.community = { fg = "warn" }
+icon.origin.local     = { fg = "note" }
 icon.system.arch      = { fg = "#1793d1" }
 icon.system.void      = { fg = "#478061" }
 icon.system.debian    = { fg = "#d70a53" }

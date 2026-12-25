@@ -178,7 +178,7 @@ just above the prompt.
 A list: the columns of
 .Cm ls Ns 's
 human output; by default
-.Cm name , version , repository , size , rank ,
+.Cm name , version , origin , size , rank ,
 and
 .Cm description .
 .It Ic columns.find , Ev UPKG_FIND_COLUMNS
@@ -269,13 +269,19 @@ or
 .Cm nerd
 on Ghostty and WezTerm, which bundle Nerd Font symbols, else
 .Cm unicode .
+.It Ic style.icons.nerd
+How your font draws Nerd Font icons, which upkg cannot tell:
+.Cm wide ,
+the default, over the next column, so upkg puts a space after each; or
+.Cm narrow ,
+within one column, as Symbols Nerd Font Mono does.
 .It Ic style.icons.alone
-Columns whose cells show their icon without the word: the repository's is the
-system's logo, or the AUR's, not which repository.
+Columns whose cells show their icon without the word: the origin's is the
+system's logo, the community's, or this machine's, not which repository.
 By default
 .Cm action , installed ,
 and
-.Cm repository ;
+.Cm origin ;
 .Cm off
 for none.
 Where icons are off, the words are back.
@@ -296,11 +302,13 @@ and
 .Cm outdated.flagged ,
 also an out-of-date version's, update's first,
 .Cm totals ,
-.Cm repository.aur ,
-.Cm repository.local ,
+.Cm origin.community ,
+.Cm origin.local ,
 and
 .Cm system . Ns Ar name ,
-the repository's icon on that system.
+also
+.Cm origin.official Ns 's
+on that system, unless set.
 .Cm header . Ns Ar field
 is a column's header's, beside its label, or alone where the column is in
 .Ic style.icons.alone
@@ -376,8 +384,8 @@ setting=bold from.environment=bold warn from.default=muted
 zebra=zebra
 icon.installed.yes=good icon.installed.no=muted
 icon.explicit.yes=info icon.outdated.update=info
-icon.outdated.flagged=warn icon.repository.aur=warn
-icon.repository.local=note icon.system.arch=#1793d1
+icon.outdated.flagged=warn icon.origin.community=warn
+icon.origin.local=note icon.system.arch=#1793d1
 icon.system.void=#478061 icon.system.debian=#d70a53
 icon.system.fedora=#51a2da icon.system.openbsd=#f2ca30
 .Ed

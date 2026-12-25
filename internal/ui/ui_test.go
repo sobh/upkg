@@ -205,12 +205,12 @@ func TestHeatmap(t *testing.T) {
 	}
 }
 
-// Icons stand alone in action, installed, and repository by default; off
+// Icons stand alone in action, installed, and origin by default; off
 // for none, and none without icons.
 func TestIconsAlone(t *testing.T) {
 	env := []string{"TERM=foot", "LANG=en_US.UTF-8"}
 	u, _ := Setup("", config.Settings{}, env, terminal(true, true, 80))
-	if !u.Style.Alone["action"] || !u.Style.Alone["installed"] || !u.Style.Alone["repository"] || len(u.Style.Alone) != 3 {
+	if !u.Style.Alone["action"] || !u.Style.Alone["installed"] || !u.Style.Alone["origin"] || len(u.Style.Alone) != 3 {
 		t.Errorf("alone = %v", u.Style.Alone)
 	}
 	u, _ = Setup("", config.Settings{"style.icons.alone": "off"}, env, terminal(true, true, 80))
@@ -220,5 +220,20 @@ func TestIconsAlone(t *testing.T) {
 	u, _ = Setup("", config.Settings{"style.icons.show": "off"}, env, terminal(true, true, 80))
 	if u.Style.Alone != nil {
 		t.Errorf("alone without icons: %v", u.Style.Alone)
+	}
+}
+
+// style.icons.nerd: wide by default, narrow for Mono fonts; anything else
+// is a problem.
+func TestNerdWidth(t *testing.T) {
+	env := []string{"TERM=foot", "LANG=en_US.UTF-8"}
+	if u, _ := Setup("", config.Settings{}, env, terminal(true, true, 80)); u.Style.NarrowNerd {
+		t.Error("narrow by default")
+	}
+	if u, _ := Setup("", config.Settings{"style.icons.nerd": "narrow"}, env, terminal(true, true, 80)); !u.Style.NarrowNerd {
+		t.Error("wide with narrow")
+	}
+	if _, err := Setup("", config.Settings{"style.icons.nerd": "thin"}, env, terminal(true, true, 80)); err == nil {
+		t.Error("style.icons.nerd thin")
 	}
 }

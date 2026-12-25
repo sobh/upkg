@@ -8,19 +8,41 @@ import (
 	"github.com/sobh/upkg/internal/popularity"
 )
 
-// markOutdated copies the outdated field into a hidden _outdated column,
-// which colors the version red whichever columns are shown.
-func markOutdated(t output.Table) output.Table {
-	column := -1
-	for i, name := range t.Fields {
-		if name == "outdated" {
-			column = i
-		}
+// addOrigins fills a table's origin, where it has one and it is empty, from
+// each row's repository, as this system tells where a package comes from;
+// rows short of the origin are lengthened, in place.
+func (a *app) addOrigins(t output.Table) {
+	origin, repository := slices.Index(t.Fields, "origin"), slices.Index(t.Fields, "repository")
+	if origin < 0 || repository < 0 {
+		return
 	}
+	for r, row := range t.Rows {
+		for len(row) < len(t.Fields) {
+			row = append(row, "")
+		}
+		if row[origin] == "" {
+			row[origin] = pkgmgr.Origin(a.system, row[repository])
+		}
+		t.Rows[r] = row
+	}
+}
+
+// markOutdated copies the outdated field into a hidden _outdated column,
+// which colors the version red whichever columns are shown; and the
+// repository into _repository, which links the origin to the package's
+// page whichever are.
+func markOutdated(t output.Table) output.Table {
+	return hide(hide(t, "outdated"), "repository")
+}
+
+// hide copies a field into a hidden column, _FIELD, kept whichever columns
+// are shown.
+func hide(t output.Table, field string) output.Table {
+	column := slices.Index(t.Fields, field)
 	if column < 0 {
 		return t
 	}
-	marked := output.Table{Fields: append(append([]string{}, t.Fields...), "_outdated")}
+	marked := output.Table{Fields: append(append([]string{}, t.Fields...), "_"+field)}
 	for _, row := range t.Rows {
 		value := ""
 		if column < len(row) {
@@ -53,8 +75,10 @@ func (a *app) addLinks(t output.Table) output.Table {
 			if key < 0 {
 				key = i
 			}
-		case "repository":
-			repository = i
+		case "repository", "_repository":
+			if repository < 0 {
+				repository = i
+			}
 		}
 	}
 	// The index's links, else the package manager's.

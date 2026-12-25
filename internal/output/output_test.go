@@ -442,3 +442,17 @@ func TestAloneHeaderLabel(t *testing.T) {
 		t.Errorf("headers:\n%s", out)
 	}
 }
+
+// A Nerd Font glyph has a space after it, which Nerd Fonts draw over, but
+// in narrow fonts; an emoji, two columns already, does not.
+func TestRoomy(t *testing.T) {
+	var s Style
+	for icon, want := range map[string]string{"\uf0c0": "\uf0c0 ", "\U000f1322": "\U000f1322 ", "👥": "👥"} {
+		if got := s.roomy(icon); got != want {
+			t.Errorf("%q: %q, want %q", icon, got, want)
+		}
+	}
+	if got := (Style{NarrowNerd: true}).roomy("\uf0c0"); got != "\uf0c0" {
+		t.Errorf("nerd, narrow: %q", got)
+	}
+}
