@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sobh/upkg/internal/config"
+	"github.com/sobh/upkg/internal/pkgmgr"
 	"github.com/sobh/upkg/internal/ui"
 )
 
@@ -298,5 +299,20 @@ func TestInfoColumns(t *testing.T) {
 	a.opts.columns, a.ui.Format = "", ui.Text
 	if got := a.infoColumns(); got != "" {
 		t.Errorf("text: %q", got)
+	}
+}
+
+// A package without a size, as the AUR's, takes its installed record's;
+// one not installed, or that has one, keeps its own.
+func TestFillSizes(t *testing.T) {
+	fields := []string{"name", "installed", "size"}
+	rows := [][]string{{"yay", "yes", ""}, {"akp", "no", ""}, {"fzf", "yes", "100"}}
+	var asked []string
+	fillSizes(fields, rows, func(names []string) pkgmgr.Records {
+		asked = names
+		return pkgmgr.Records{{"yay", "12.5.7-1", "aur", "9902031"}}
+	})
+	if rows[0][2] != "9902031" || rows[1][2] != "" || rows[2][2] != "100" || strings.Join(asked, " ") != "yay" {
+		t.Errorf("rows %v, asked %v", rows, asked)
 	}
 }

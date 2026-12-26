@@ -33,14 +33,16 @@ upkg -o json info ripgrep | jq -r '.[].url'
 | `owner` | path, package, version                                                                                            |
 | `apply` | action, then `ls`'s fields                                                                                        |
 
-A system that lacks a field leaves it empty. Sizes are in bytes, and in human
-output in B, KiB, MiB, or GiB, as pacman prints them, right-aligned in tables,
-as every number but the version is, so that their digits line up. `repository`
-is the system's package repository, such as Arch's `extra`, and `source` the
-project's code repository. `origin` is where a package comes from, the same on
-every system: `official`, the system's own repositories; `community`, recipes by
-the community, such as the AUR; or `local`, installed by hand from no
-repository. Arch tells it now; the other systems leave it empty until they do.
+A system that lacks a field leaves it empty: the AUR has no sizes, so an AUR
+package's size is its installed one's, and none until it is installed. Sizes are
+in bytes, and in human output in B, KiB, MiB, or GiB, as pacman prints them,
+right-aligned in tables, as every number but the version is, so that their
+digits line up. `repository` is the system's package repository, such as Arch's
+`extra`, and `source` the project's code repository. `origin` is where a package
+comes from, the same on every system: `official`, the system's own repositories;
+`community`, recipes by the community, such as the AUR; or `local`, installed by
+hand from no repository. Arch tells it now; the other systems leave it empty
+until they do.
 
 Human output shows a few columns: `find` name, version, installed, origin, size,
 rank, worth, and description; `ls` the same without installed. `-c COLUMNS`

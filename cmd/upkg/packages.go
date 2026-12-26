@@ -1090,6 +1090,7 @@ func (a *app) query(command string, names []string) int {
 	if command == "info" {
 		records, err := b.Info(names)
 		rows := a.addPopularity(records, 8, true)
+		a.addInstalledSizes(infoFields, rows)
 		a.addRecipeSources(rows)
 		a.addUpdates(infoFields, rows, false, true)
 		return a.show(output.Table{Fields: infoFields, Rows: rows}, true, a.infoColumns(), err)
@@ -1108,6 +1109,7 @@ func (a *app) search(terms []string, installedOnly bool, origins, states map[str
 	rows := a.addPopularity(records, 5, false)
 	a.addUpdates(searchFields, rows, true, true)
 	a.addSizes(rows)
+	a.addInstalledSizes(searchFields, rows)
 	// The package manager has the first term; the rows have the others too.
 	var kept [][]string
 	for _, row := range rows {
@@ -1188,6 +1190,46 @@ func (a *app) addSizes(rows [][]string) {
 			}
 		}
 		rows[i] = append(row, size)
+	}
+}
+
+// addInstalledSizes fills, in fields' size, the size of the rows' packages
+// that have none, as the AUR's do not, from the package manager's own
+// record of them where they are installed.
+func (a *app) addInstalledSizes(fields []string, rows [][]string) {
+	fillSizes(fields, rows, func(names []string) pkgmgr.Records {
+		records, _ := a.backend().Inventory(names)
+		return records
+	})
+}
+
+// fillSizes fills the sizes rows lack from their packages' installed
+// records, as inventory gives them, by name: name, version, repository,
+// size; installed, when fields has it, says which packages are.
+func fillSizes(fields []string, rows [][]string, inventory func([]string) pkgmgr.Records) {
+	size, installed := slices.Index(fields, "size"), slices.Index(fields, "installed")
+	lacking := func(row []string) bool {
+		return len(row) > size && row[size] == "" && (installed < 0 || row[installed] == "yes")
+	}
+	var names []string
+	for _, row := range rows {
+		if lacking(row) {
+			names = append(names, row[0])
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	sizes := map[string]string{}
+	for _, record := range inventory(names) {
+		if len(record) > 3 {
+			sizes[record[0]] = record[3]
+		}
+	}
+	for _, row := range rows {
+		if lacking(row) {
+			row[size] = sizes[row[0]]
+		}
 	}
 }
 
