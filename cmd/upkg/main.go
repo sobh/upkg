@@ -17,7 +17,7 @@ import (
 )
 
 // version is release-please's; packaging/local.sh sets a build's.
-var version = "0.3.0" // x-release-please-version
+var version = "0.4.0" // x-release-please-version
 
 // Exit codes.
 const (
